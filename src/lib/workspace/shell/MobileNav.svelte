@@ -88,8 +88,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 3rem;
-    padding: 0 var(--space-2) 0 var(--space-4);
+    height: calc(3rem + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--space-2) 0 var(--space-4);
     border-bottom: 1px solid var(--line);
     background: color-mix(in oklch, var(--bg) 92%, transparent);
     backdrop-filter: saturate(1.4) blur(12px);

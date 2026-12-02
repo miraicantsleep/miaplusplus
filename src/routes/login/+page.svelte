@@ -64,7 +64,7 @@
       (auth.status.state === "checking"
         ? t("Checking for a saved sign-in…")
         : auth.status.state === "signing_in"
-          ? t("Finish signing in through the myITS window.")
+          ? t("Finish signing in on the myITS page.")
           : ""),
   );
   const failed = $derived(auth.status.state === "error" || !!navigationError);
@@ -126,7 +126,7 @@
           >
           <p class="hint">
             {t(
-              "Signing in works in the desktop app. In a browser you can look around with sample data.",
+              "Signing in works in the MIA++ app. In a browser you can look around with sample data.",
             )}
           </p>
         {:else}
@@ -192,7 +192,7 @@
     <footer class="foot">
       <p>
         {t(
-          "An independent student project, not affiliated with ITS. You sign in through the official myITS window.",
+          "An independent student project, not affiliated with ITS. You sign in through the official myITS page.",
         )}
       </p>
     </footer>

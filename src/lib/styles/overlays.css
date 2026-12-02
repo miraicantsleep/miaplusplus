@@ -195,3 +195,10 @@
     color: HighlightText;
   }
 }
+
+/* Keyboard-only actions are hidden where there is no keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  .keyboard-only {
+    display: none;
+  }
+}

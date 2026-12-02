@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaEvent } from "../data";
-import { checkInNotices, dueNotices, noticeKey, classLead } from "./notify";
+import {
+  checkInNotices,
+  classLead,
+  dueNotices,
+  noticeId,
+  noticeKey,
+  plannedNotices,
+} from "./notify";
 
 const minute = 60_000;
 const now = Date.parse("2026-12-02T08:00:00+07:00");
@@ -170,5 +177,44 @@ describe("checkInNotices", () => {
     expect(
       keys(checkInNotices(live, undefined, now, new Set(), prefs)),
     ).toEqual(["checkin-9123"]);
+  });
+});
+
+describe("plannedNotices", () => {
+  it("schedules every future reminder within the horizon", () => {
+    const planned = plannedNotices(
+      [lesson(60), deadline(30 * 60), deadline(30, { id: "cls-8" })],
+      now,
+      prefs,
+    );
+    // The class at 30 min out, the deadline at 6 h and 29 h out; the
+    // 30-minute deadline's reminders are already due, not planned.
+    expect(planned.map((item) => (item.fireAt - now) / minute)).toEqual([
+      30,
+      6 * 60,
+      29 * 60,
+    ]);
+    expect(planned[1].title).toBe("Assignment due in 1 day");
+    expect(planned[2].title).toBe("Assignment due in 1 h");
+  });
+
+  it("stops at the horizon and respects preferences", () => {
+    expect(plannedNotices([lesson(8 * 24 * 60)], now, prefs)).toEqual([]);
+    expect(
+      plannedNotices([lesson(60)], now, { classes: false, deadlines: true }),
+    ).toEqual([]);
+    expect(
+      plannedNotices([deadline(120, { submission: "submitted" })], now, prefs),
+    ).toEqual([]);
+  });
+});
+
+describe("noticeId", () => {
+  it("is a stable positive 31-bit integer", () => {
+    const key = noticeKey(lesson(10), classLead);
+    expect(noticeId(key)).toBe(noticeId(key));
+    expect(noticeId(key)).toBeGreaterThan(0);
+    expect(noticeId(key)).toBeLessThan(2 ** 31);
+    expect(noticeId(key)).not.toBe(noticeId(`${key}x`));
   });
 });

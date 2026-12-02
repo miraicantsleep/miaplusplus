@@ -12,7 +12,7 @@
   import { notifications } from "../notify/notifications.svelte";
 
   const notifyOptions = $derived([
-    { name: "enabled", label: t("Desktop notifications"), icon: "bell" },
+    { name: "enabled", label: t("Show notifications"), icon: "bell" },
     {
       name: "classes",
       label: t("Classes starting soon"),
@@ -185,7 +185,7 @@
 
       <DropdownMenu.Separator class="ui-menu-separator" />
       <DropdownMenu.Item
-        class="ui-menu-item"
+        class="ui-menu-item keyboard-only"
         onSelect={() => (ws.shortcutsOpen = true)}
       >
         <Icon name="keyboard" size={16} />{t("Keyboard shortcuts")}

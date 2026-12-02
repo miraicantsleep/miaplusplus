@@ -282,8 +282,19 @@ fn local_origin(url: &tauri::Url) -> bool {
             && url.port().is_none())
         || (cfg!(debug_assertions)
             && url.scheme() == "http"
-            && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
-            && url.port() == Some(1420))
+            && url.port() == Some(1420)
+            && dev_host(url))
+}
+/// Debug builds load the Vite server from this machine, or over the LAN
+/// from a phone, where `tauri android dev` serves it on a private address.
+fn dev_host(url: &tauri::Url) -> bool {
+    match url.host_str() {
+        Some("localhost") => true,
+        Some(host) => host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback() || ip.is_private()),
+        None => false,
+    }
 }
 pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     let url = window.url().map_err(|_| "Untrusted caller")?;
@@ -293,9 +304,10 @@ pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     if !cfg!(any(
         target_os = "windows",
         target_os = "macos",
-        target_os = "linux"
+        target_os = "linux",
+        target_os = "android"
     )) {
-        return Err("Sign-in is currently supported on Windows, macOS and Linux.".into());
+        return Err("Sign-in is currently supported on Windows, macOS, Linux and Android.".into());
     }
     Ok(())
 }
@@ -381,10 +393,23 @@ fn verify(
 fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
     let cookies = window
         .cookies_for_url("https://my.its.ac.id/".parse().unwrap())
-        .map_err(|_| "Could not read the User session")?
+        .map_err(|_| "Could not read the User session")?;
+    session_from(cookies, cfg!(target_os = "android"))
+}
+/// Android's WebView reports only `name=value` for the cookies sent to a
+/// URL, so with `hostless` a cookie without a domain counts as my.its.ac.id's.
+fn session_from(
+    cookies: Vec<tauri::webview::Cookie<'static>>,
+    hostless: bool,
+) -> AuthResult<Session> {
+    let cookies = cookies
         .into_iter()
         .filter_map(|mut c| {
-            let domain = c.domain()?.to_owned();
+            let domain = match c.domain() {
+                Some(domain) => domain.to_owned(),
+                None if hostless => "my.its.ac.id".to_owned(),
+                None => return None,
+            };
             let host = domain.trim_start_matches('.');
             if host != "my.its.ac.id" || c.name() != "session" {
                 return None;
@@ -446,9 +471,13 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
         if !active(app, id) {
             return Err("Sign-in cancelled".into());
         }
+        // Android's WebView cannot set cookies; its shared store keeps them.
+        #[cfg(not(target_os = "android"))]
         if let Some(session) = saved {
             storage::restore_cookies(&window, &session)?;
         }
+        #[cfg(target_os = "android")]
+        drop(saved);
         if !active(app, id) {
             return Err("Sign-in cancelled".into());
         }
@@ -1141,6 +1170,34 @@ mod tests {
         inner.begin(Phase::SigningOut).unwrap();
         assert!(cancel.is_cancelled());
         assert!(!inner.cancel.is_cancelled());
+    }
+    #[test]
+    fn hostless_cookies_count_only_where_the_platform_omits_domains() {
+        let cookies = || {
+            vec![
+                tauri::webview::Cookie::parse("other=1".to_owned()).unwrap(),
+                tauri::webview::Cookie::parse("session=central".to_owned()).unwrap(),
+            ]
+        };
+        let session = session_from(cookies(), true).unwrap();
+        assert_eq!(session.cookies.len(), 1);
+        assert_eq!(session.cookies[0].0, "https://my.its.ac.id/");
+        let cookie = tauri::webview::Cookie::parse(session.cookies[0].1.clone()).unwrap();
+        assert_eq!(cookie.name(), "session");
+        assert_eq!(cookie.value(), "central");
+        assert!(session_from(cookies(), false).is_err());
+    }
+    #[test]
+    fn dev_origins_are_local_or_private_only() {
+        let origin = |url: &str| local_origin(&url.parse().unwrap());
+        assert!(origin("tauri://localhost"));
+        assert!(origin("http://tauri.localhost"));
+        assert!(origin("http://127.0.0.1:1420"));
+        assert!(origin("http://192.168.1.20:1420"));
+        assert!(origin("http://10.0.2.2:1420"));
+        assert!(!origin("http://8.8.8.8:1420"));
+        assert!(!origin("http://192.168.1.20:8080"));
+        assert!(!origin("http://evil.example:1420"));
     }
     #[test]
     fn snapshots_keep_only_the_exact_central_sso_cookie() {

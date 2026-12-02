@@ -153,8 +153,8 @@ export const indonesian = {
   All: "Semua",
   "All types": "Semua tipe",
   "Also due for this course": "Tugas lain untuk mata kuliah ini",
-  "An independent student project, not affiliated with ITS. You sign in through the official myITS window.":
-    "Proyek mahasiswa independen tanpa afiliasi dengan ITS. Anda masuk melalui jendela resmi myITS.",
+  "An independent student project, not affiliated with ITS. You sign in through the official myITS page.":
+    "Proyek mahasiswa independen tanpa afiliasi dengan ITS. Anda masuk melalui halaman resmi myITS.",
   Announcements: "Pengumuman",
   "Announcements from some courses could not be loaded.":
     "Pengumuman dari beberapa mata kuliah gagal dimuat.",
@@ -270,7 +270,7 @@ export const indonesian = {
     "Deadline, pengumuman, dan presensi",
   "Design system": "Sistem desain",
   "Design system · MIA++": "Sistem desain · MIA++",
-  "Desktop notifications": "Notifikasi desktop",
+  "Show notifications": "Tampilkan notifikasi",
   Details: "Detail",
   Disabled: "Nonaktif",
   Divider: "Pemisah",
@@ -300,8 +300,8 @@ export const indonesian = {
   "Finding your location took too long. Try again.":
     "Mencari lokasi terlalu lama. Coba lagi.",
   "Finding your location…": "Mencari lokasi Anda…",
-  "Finish signing in through the myITS window.":
-    "Selesaikan proses masuk lewat jendela myITS.",
+  "Finish signing in on the myITS page.":
+    "Selesaikan proses masuk di halaman myITS.",
   Finished: "Selesai",
   "finished Classroom work": "tugas Classroom yang selesai",
   "Finishing sign-in…": "Menyelesaikan proses masuk…",
@@ -568,8 +568,8 @@ export const indonesian = {
   "Signing in to MIA and Classroom.": "Sedang masuk ke MIA dan Classroom…",
   "Signing in to MIA, Classroom and Kemahasiswaan.":
     "Sedang masuk ke MIA, Classroom, dan Kemahasiswaan…",
-  "Signing in works in the desktop app. In a browser you can look around with sample data.":
-    "Gunakan aplikasi desktop untuk masuk. Di peramban, Anda dapat menjelajahi data contoh.",
+  "Signing in works in the MIA++ app. In a browser you can look around with sample data.":
+    "Gunakan aplikasi MIA++ untuk masuk. Di peramban, Anda dapat menjelajahi data contoh.",
   "SKEM credits": "Kredit SKEM",
   "SKEM credits and applications": "Kredit dan pengajuan SKEM",
   "SKEM is unavailable": "SKEM tidak tersedia",
@@ -622,8 +622,8 @@ export const indonesian = {
   "the teaching week": "minggu perkuliahan",
   "the timetable": "jadwal",
   "The transcript is unavailable": "Transkrip tidak tersedia",
-  "This browser preview shows sample data. Sign in from the desktop app to see your own.":
-    "Pratinjau ini menampilkan data contoh. Masuk dari aplikasi desktop untuk melihat data Anda.",
+  "This browser preview shows sample data. Sign in from the MIA++ app to see your own.":
+    "Pratinjau ini menampilkan data contoh. Masuk dari aplikasi MIA++ untuk melihat data Anda.",
   "This device cannot share its location.":
     "Perangkat ini tidak dapat membagikan lokasinya.",
   "This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan.":

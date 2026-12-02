@@ -9,6 +9,11 @@ const ACCOUNT: &str = "its-session-v2";
 const MAX_SECRET: usize = 2560;
 const STORE_ERROR: &str = "Could not access secure session storage. Please try again.";
 
+// Android uses keyring-core's Keystore-backed store, which mirrors keyring's API.
+#[cfg(target_os = "android")]
+use keyring_core as keyring;
+
+#[cfg(not(target_os = "android"))]
 fn entry(account: &str) -> Result<keyring::Entry, String> {
     if !cfg!(any(
         target_os = "windows",
@@ -19,6 +24,22 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
         return Err("Secure session storage is unavailable on this platform.".into());
     }
     keyring::Entry::new(SERVICE, account).map_err(|_| STORE_ERROR.into())
+}
+/// SharedPreferences encrypted with an Android Keystore key. Tauri has
+/// already initialised the NDK context the store needs.
+#[cfg(target_os = "android")]
+fn entry(account: &str) -> Result<keyring::Entry, String> {
+    static STORE: std::sync::OnceLock<Option<std::sync::Arc<keyring::CredentialStore>>> =
+        std::sync::OnceLock::new();
+    let store = STORE
+        .get_or_init(|| {
+            android_native_keyring_store::Store::new()
+                .ok()
+                .map(|store| store as std::sync::Arc<keyring::CredentialStore>)
+        })
+        .as_ref()
+        .ok_or(STORE_ERROR)?;
+    keyring::Entry::new_in_store(store, SERVICE, account).map_err(|_| STORE_ERROR.into())
 }
 fn write(account: &str, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_SECRET {

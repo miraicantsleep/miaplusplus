@@ -13,8 +13,9 @@ import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
 import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
+import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
-import { checkInNotices, dueNotices } from "./notify/notify";
+import { checkInNotices, dueNotices, plannedNotices } from "./notify/notify";
 import {
   isLiveEvent,
   openForCheckIn,
@@ -688,6 +689,27 @@ export class Workspace {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onFocus);
       };
+    });
+
+    // Android also schedules the week's reminders with the OS, so they
+    // arrive while the app is closed. Settle data changes before replanning.
+    $effect(() => {
+      if (!android || !this.auth.native || this.demo) return;
+      if (this.auth.status.state === "signed_out") {
+        untrack(() => void notifications.schedule([]));
+        return;
+      }
+      if (!this.signedIn) return;
+      const { enabled, classes, deadlines } = notifications.prefs;
+      const events = this.events;
+      const language = locale.language;
+      const timer = setTimeout(() => {
+        const planned = enabled
+          ? plannedNotices(events, Date.now(), { classes, deadlines }, language)
+          : [];
+        void notifications.schedule(planned);
+      }, 2_000);
+      return () => clearTimeout(timer);
     });
 
     $effect.pre(() => {
