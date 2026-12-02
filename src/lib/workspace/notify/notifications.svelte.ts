@@ -1,10 +1,19 @@
 import {
+  Importance,
+  Schedule,
+  cancel,
+  createChannel,
   isPermissionGranted,
+  pending,
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { toast } from "svelte-sonner";
-import type { Notice, NotifyPrefs } from "./notify";
+import type { Notice, NotifyPrefs, PlannedNotice } from "./notify";
+
+import { android } from "$lib/platform";
+
+const channelId = "reminders";
 
 const prefsKey = "mia-notifications";
 const sentKey = "mia-notified";
@@ -45,8 +54,10 @@ class Notifications {
   prefs = $state<Prefs>({ enabled: true, classes: true, deadlines: true });
   #sent = new Map<string, number>();
   #permission: Promise<boolean> | null = null;
+  #channel: Promise<void> | null = null;
+  #scheduleRun = 0;
 
-  /** Read saved state. Call once in the desktop app. */
+  /** Read saved state. Call once in the app. */
   load(now = Date.now()) {
     this.prefs = readPrefs();
     this.#sent = readSent(now);
@@ -77,7 +88,61 @@ class Notifications {
     for (const notice of notices) this.#sent.set(notice.key, notice.at);
     this.#saveSent();
     if (!(await this.#allowed())) return;
-    for (const { title, body } of notices) sendNotification({ title, body });
+    if (android) await this.#ensureChannel();
+    for (const { title, body } of notices)
+      sendNotification({
+        title,
+        body,
+        channelId: android ? channelId : undefined,
+      });
+  }
+
+  /**
+   * Hand Android the reminders to show while the app is closed: cancel the
+   * pending ones that no longer apply and schedule the new ones. Scheduled
+   * keys count as sent, so the live check does not repeat them.
+   */
+  async schedule(planned: PlannedNotice[]) {
+    if (!android) return;
+    const run = ++this.#scheduleRun;
+    if (planned.length && !(await this.#allowed())) return;
+    let waiting: number[];
+    try {
+      if (planned.length) await this.#ensureChannel();
+      waiting = (await pending()).map((item) => item.id);
+    } catch {
+      return;
+    }
+    // A newer plan arrived while this one waited; let it win.
+    if (run !== this.#scheduleRun) return;
+    const wanted = new Set(planned.map((item) => item.id));
+    const stale = waiting.filter((id) => !wanted.has(id));
+    if (stale.length) await cancel(stale).catch(() => {});
+    const scheduled = new Set(waiting);
+    for (const item of planned) {
+      if (scheduled.has(item.id)) continue;
+      sendNotification({
+        id: item.id,
+        channelId,
+        title: item.title,
+        body: item.body,
+        schedule: Schedule.at(new Date(item.fireAt), false, true),
+      });
+      this.#sent.set(item.key, item.at);
+    }
+    this.#saveSent();
+  }
+
+  #ensureChannel() {
+    this.#channel ??= createChannel({
+      id: channelId,
+      name: "Reminders",
+      description: "Classes starting soon and deadlines due soon.",
+      importance: Importance.High,
+    }).catch(() => {
+      this.#channel = null;
+    });
+    return this.#channel;
   }
 
   /** Ask the OS once per session; turn reminders off if it says no. */
@@ -91,7 +156,7 @@ class Notifications {
       }
       this.prefs.enabled = false;
       toast.error(
-        "Desktop notifications are blocked. Allow them for MIA++ in your system settings, then turn them on again.",
+        "Notifications are blocked. Allow them for MIA++ in your device settings, then turn them on again.",
       );
       return false;
     })();

@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
+  import { goto, pushState } from "$app/navigation";
   import { page } from "$app/state";
   import { prefersReducedMotion } from "svelte/motion";
   import { MediaQuery } from "svelte/reactivity";
   import { fly } from "svelte/transition";
+  import { untrack } from "svelte";
+  import { android } from "$lib/platform";
   import { isTyping } from "$lib/workspace/keys";
   import CommandMenu from "$lib/workspace/shell/CommandMenu.svelte";
   import EventSheet from "$lib/workspace/shell/EventSheet.svelte";
@@ -31,6 +33,31 @@
     ws.commandOpen || ws.sheetOpen || ws.shortcutsOpen || ws.logoutOpen,
   );
   let leader: number | undefined;
+
+  // Android's back button closes an open sheet or dialog before it leaves
+  // the page: opening one adds a shallow history entry that back removes.
+  let pushed = false;
+  $effect(() => {
+    if (!android) return;
+    const open = overlayOpen;
+    const marked = !!page.state.overlay;
+    untrack(() => {
+      if (open && !marked) {
+        if (pushed) {
+          ws.commandOpen =
+            ws.sheetOpen =
+            ws.shortcutsOpen =
+            ws.logoutOpen =
+              false;
+          pushed = false;
+        } else {
+          pushState("", { overlay: true });
+          pushed = true;
+        }
+      } else if (!open && marked) history.back();
+      else if (!open) pushed = false;
+    });
+  });
 
   function onkeydown(event: KeyboardEvent) {
     if (!ws.ready || event.defaultPrevented || event.repeat) return;

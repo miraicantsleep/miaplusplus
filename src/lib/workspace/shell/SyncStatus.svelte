@@ -16,7 +16,7 @@
         tone: "neutral",
         text: "Sample data",
         detail:
-          "This browser preview shows sample data. Sign in from the desktop app to see your own.",
+          "This browser preview shows sample data. Sign in from the MIA++ app to see your own.",
       } as const;
     if (ws.failedApps.length)
       return {

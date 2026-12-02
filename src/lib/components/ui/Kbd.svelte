@@ -30,6 +30,12 @@
     font: 500 0.625rem / 1 var(--font-mono);
     text-transform: none;
   }
+  /* Phones and tablets have no keyboard to press these on. */
+  @media (hover: none) and (pointer: coarse) {
+    .kbd {
+      display: none;
+    }
+  }
   .inverse kbd {
     background: transparent;
     border-color: color-mix(in oklch, var(--primary-on) 35%, transparent);

@@ -68,7 +68,7 @@
       (auth.status.state === "checking"
         ? "Checking for a saved sign-in…"
         : auth.status.state === "signing_in"
-          ? "Finish signing in in the myITS window."
+          ? "Finish signing in on the myITS page."
           : ""),
   );
   const failed = $derived(auth.status.state === "error" || !!navigationError);
@@ -127,8 +127,8 @@
             iconRight="arrow-right">Explore the sample workspace</Button
           >
           <p class="hint">
-            Signing in works in the desktop app. In a browser you can look
-            around with sample data.
+            Signing in works in the MIA++ app. In a browser you can look around
+            with sample data.
           </p>
         {:else}
           <Button
@@ -189,8 +189,8 @@
     <footer class="foot">
       <p>
         An independent student project, not affiliated with ITS. Sign-in uses
-        the official myITS window, and the session stays in your system
-        keychain.
+        the official myITS page, and the session stays in your device's secure
+        storage.
       </p>
     </footer>
   </main>
