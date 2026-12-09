@@ -23,6 +23,11 @@ export const wifiLookup =
  */
 export const systemLookup =
   isTauri() && /Macintosh/.test(agent) && !/iPhone|iPad/.test(agent);
+/**
+ * On Android the app asks for the location permission itself before the
+ * WebView looks: wry's own prompt asks again in a loop after a refusal.
+ */
+export const permissionLookup = isTauri() && /Android/.test(agent);
 /** What the macOS backend rejects with when location is not allowed. */
 export const systemDenied = "denied";
 
@@ -64,6 +69,7 @@ type Outcome =
 
 const fromWifi = () => invoke<Fix>("location_from_wifi");
 const fromSystem = () => invoke<Fix>("location_from_system");
+const androidAllows = () => invoke<boolean>("location_allowed");
 
 function problem(error: GeolocationPositionError | undefined): LocationProblem {
   if (error?.code === 1) return "denied";
@@ -94,8 +100,16 @@ export async function currentPosition(
     : systemLookup
       ? fromSystem
       : undefined,
+  allowed: (() => Promise<boolean>) | undefined = permissionLookup
+    ? androidAllows
+    : undefined,
 ): Promise<Outcome> {
   if (!geolocation && !wifi) return { ok: false, problem: "unsupported" };
+  if (allowed) {
+    const answer = await allowed().catch(() => undefined);
+    if (answer === undefined) return { ok: false, problem: "unavailable" };
+    if (!answer) return { ok: false, problem: "denied" };
+  }
   const deadline = Date.now() + searchMs;
   let best: Fix | undefined;
   /** The running watch's reaction to a new best fix. */

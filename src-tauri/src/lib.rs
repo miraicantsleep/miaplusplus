@@ -45,6 +45,7 @@ pub fn run() {
     let app = app
         .plugin(android_update::init())
         .plugin(auth::android_plugin())
+        .plugin(location::android::init())
         .manage(android_update::UpdateState::default());
     // Check-in reads the device's position. WebView2 asks Windows itself, and
     // on Android wry asks for the location permission declared in the manifest;
@@ -110,6 +111,8 @@ pub fn run() {
             android_update::android_update_silent,
             #[cfg(target_os = "android")]
             android_update::android_update_install,
+            #[cfg(target_os = "android")]
+            location::android::location_allowed,
         ])
         .build(context)
         .expect("error while building tauri application");

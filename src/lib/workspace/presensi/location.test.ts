@@ -122,6 +122,25 @@ describe("current position", () => {
     expect(await result).toEqual({ ok: false, problem: "timeout" });
   });
 
+  it("does not ask the webview when the system refuses location (Android)", async () => {
+    const { geolocation, watches } = device([{ at: 100, fix: wifiFix }]);
+    const result = await currentPosition(
+      geolocation,
+      undefined,
+      async () => false,
+    );
+    expect(result).toEqual({ ok: false, problem: "denied" });
+    expect(watches).toHaveLength(0);
+  });
+
+  it("reads the webview once the system allows location (Android)", async () => {
+    const { geolocation, watches } = device([{ at: 100, fix: wifiFix }]);
+    const result = currentPosition(geolocation, undefined, async () => true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await result).ok).toBe(true);
+    expect(watches).toHaveLength(1);
+  });
+
   it("reports a device without location support", async () => {
     expect(await currentPosition(undefined, undefined)).toEqual({
       ok: false,
@@ -268,6 +287,7 @@ describe("on Android", () => {
     const location = await import("./location");
     expect(location.wifiLookup).toBe(false);
     expect(location.systemLookup).toBe(false);
+    expect(location.permissionLookup).toBe(true);
     expect(location.locationMessages.denied).toContain(
       "Settings › Apps › MIA++ › Permissions",
     );
