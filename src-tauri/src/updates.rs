@@ -12,6 +12,9 @@ const RELEASE_DOWNLOAD: &str = "https://github.com/miraicantsleep/miaplusplus/re
 const CHECK_ERROR: &str = "Could not check for updates.";
 const DOWNLOAD_ERROR: &str = "Could not download the update.";
 const INSTALL_ERROR: &str = "Could not install the update.";
+/// Probe enough recent tags to skip several consecutive platform-only releases.
+const MAX_RELEASES_TO_PROBE: usize = 10;
+const MAX_FEED_BYTES: usize = 512 * 1024;
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -45,10 +48,18 @@ fn newer_releases(feed: &str, current: &Version) -> Vec<(Version, String)> {
 
 enum ReleaseCheck {
     Found(Box<Update>),
-    /// Tag has no published `latest.json` (bare tag, draft, or pre-updater release).
-    Unpublished,
+    /// Tag has no published `latest.json`, or has no build for this platform.
+    Unavailable,
     /// Network error, non-404 status, or manifest mismatch.
     Failed,
+}
+
+fn is_missing_target(err: &tauri_plugin_updater::Error) -> bool {
+    matches!(
+        err,
+        tauri_plugin_updater::Error::TargetNotFound(_)
+            | tauri_plugin_updater::Error::TargetsNotFound(_)
+    )
 }
 
 async fn check_release(
@@ -64,7 +75,7 @@ async fn check_release(
     };
     match client.head(manifest.clone()).send().await {
         Ok(response) if response.status() == reqwest::StatusCode::NOT_FOUND => {
-            return ReleaseCheck::Unpublished;
+            return ReleaseCheck::Unavailable;
         }
         Ok(response) if !response.status().is_success() => return ReleaseCheck::Failed,
         Err(_) => return ReleaseCheck::Failed,
@@ -83,7 +94,8 @@ async fn check_release(
         {
             ReleaseCheck::Found(Box::new(update))
         }
-        Ok(None) => ReleaseCheck::Unpublished,
+        Ok(None) => ReleaseCheck::Unavailable,
+        Err(ref err) if is_missing_target(err) => ReleaseCheck::Unavailable,
         Ok(Some(_)) | Err(_) => ReleaseCheck::Failed,
     }
 }
@@ -158,30 +170,41 @@ pub async fn desktop_update_check(
         .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| CHECK_ERROR)?;
-    let feed = client
+    let mut feed_response = client
         .get(RELEASE_FEED)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| CHECK_ERROR)?
-        .text()
-        .await
         .map_err(|_| CHECK_ERROR)?;
+    if feed_response
+        .content_length()
+        .is_some_and(|len| len > MAX_FEED_BYTES as u64)
+    {
+        return Err(CHECK_ERROR.into());
+    }
+    let mut feed_bytes = Vec::new();
+    while let Some(chunk) = feed_response.chunk().await.map_err(|_| CHECK_ERROR)? {
+        if feed_bytes.len().saturating_add(chunk.len()) > MAX_FEED_BYTES {
+            return Err(CHECK_ERROR.into());
+        }
+        feed_bytes.extend_from_slice(&chunk);
+    }
+    let feed = String::from_utf8(feed_bytes).map_err(|_| CHECK_ERROR)?;
     let releases = newer_releases(&feed, current);
     if releases.is_empty() {
         return Ok(None);
     }
-    // Skip unpublished draft tags or releases without a signed latest.json
-    // rather than failing the check while a new release is still building.
+    // Skip unpublished draft tags or releases without a build for this
+    // platform rather than failing the check on platform-only hotfixes.
     let mut found = None;
     let mut had_failure = false;
-    for (version, tag) in releases.iter().take(3) {
+    for (version, tag) in releases.iter().take(MAX_RELEASES_TO_PROBE) {
         match check_release(&app, &client, version, tag).await {
             ReleaseCheck::Found(update) => {
                 found = Some(*update);
                 break;
             }
-            ReleaseCheck::Unpublished => continue,
+            ReleaseCheck::Unavailable => continue,
             ReleaseCheck::Failed => had_failure = true,
         }
     }
@@ -277,6 +300,22 @@ mod tests {
         );
         assert_eq!(tags(&feed, "0.0.8"), ["v0.2.0", "v0.0.9"]);
         assert!(tags(&feed, "0.2.0").is_empty());
+    }
+
+    #[test]
+    fn missing_target_errors_are_treated_as_unavailable() {
+        assert!(is_missing_target(
+            &tauri_plugin_updater::Error::TargetNotFound("windows-x86_64-nsis".into())
+        ));
+        assert!(is_missing_target(
+            &tauri_plugin_updater::Error::TargetsNotFound(vec![
+                "windows-x86_64-nsis".into(),
+                "windows-x86_64".into()
+            ])
+        ));
+        assert!(!is_missing_target(
+            &tauri_plugin_updater::Error::EmptyEndpoints
+        ));
     }
 
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]

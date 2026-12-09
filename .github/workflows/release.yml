@@ -1,25 +1,153 @@
 name: Release
 
-# Push a tag such as v0.1.0-alpha.1 to build the Windows installer and attach
-# it to a draft GitHub release. Tags with a hyphen are marked as pre-releases.
+# Push a tag such as v0.1.0-alpha.8 (or v0.1.1) to build Windows and Linux
+# installers and attach them to a draft GitHub release. Include [linux-only] or
+# [windows-only] in the tag annotation (or commit message) for a single-OS
+# release, or run this workflow manually via workflow_dispatch to choose targets.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Platforms to build and publish"
+        type: choice
+        default: both
+        options:
+          - both
+          - windows
+          - linux
+      tag:
+        description: "Existing v* tag to release (leave blank if running directly from a tag)"
+        type: string
+        required: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      windows: ${{ steps.resolve.outputs.windows }}
+      linux: ${{ steps.resolve.outputs.linux }}
+      body: ${{ steps.resolve.outputs.body }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Resolve tag, target platforms, and release notes
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TARGETS: ${{ inputs.targets }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            echo "::error::Release must run from a v* tag (or specify the 'tag' input)."
+            exit 1
+          fi
+
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid SemVer release tag: $TAG"
+            exit 1
+          fi
+
+          if ! git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG does not exist in this repository."
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGETS="${INPUT_TARGETS:-both}"
+          else
+            TAG_MSG="$(git tag -l --format='%(contents)' "$TAG")"
+            COMMIT_MSG="$(git log -1 --format=%B "$TAG")"
+            META="$TAG_MSG"$'\n'"$COMMIT_MSG"
+            if printf '%s' "$META" | grep -Fq '[linux-only]'; then
+              TARGETS="linux"
+            elif printf '%s' "$META" | grep -Fq '[windows-only]'; then
+              TARGETS="windows"
+            else
+              TARGETS="both"
+            fi
+          fi
+
+          case "$TARGETS" in
+            both)    WIN=true;  LIN=true ;;
+            windows) WIN=true;  LIN=false ;;
+            linux)   WIN=false; LIN=true ;;
+            *)
+              echo "::error::Unsupported targets value: $TARGETS"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "tag=$TAG"
+            echo "windows=$WIN"
+            echo "linux=$LIN"
+            echo "body<<RELEASE_BODY_EOF"
+            cat <<'EOF'
+          **Early alpha.** MIA++ is in very early development. Expect missing features, rough edges and breakage whenever ITS changes its pages.
+
+          MIA++ is an independent student project. It is **not** an official ITS product.
+          EOF
+            if [ "$WIN" = "true" ]; then
+              cat <<'EOF'
+
+          ### Install (Windows)
+          1. Download `MIA++_*_x64-setup.exe` below and run it. It installs for your user only, without admin rights.
+          2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+          3. Sign in with your myITS account.
+          4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app.
+
+          ### Portable (no install)
+          Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. Your session and settings are still kept in your Windows profile, not next to the exe.
+          EOF
+            fi
+            if [ "$LIN" = "true" ]; then
+              cat <<'EOF'
+
+          ### Install (Linux)
+          1. Download `MIA++_*_amd64.AppImage`, make it executable (`chmod +x`) and run it. It updates itself, like the Windows installer.
+          2. The AppImage needs FUSE 2. On Ubuntu, install `libfuse2` (`libfuse2t64` on 24.04 and later). Without it, run the file with `--appimage-extract-and-run`.
+          3. On Ubuntu and Debian, `MIA++_*_amd64.deb` installs it into the menu instead. The deb does not update itself: download the new one when a release appears.
+          4. Linux runs on WebKitGTK 4.1, which current Ubuntu, Fedora and Arch releases ship.
+          EOF
+            fi
+            cat <<'EOF'
+
+          ### Your data
+          MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates.
+          EOF
+            echo "RELEASE_BODY_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Release plan: tag=$TAG targets=$TARGETS (windows=$WIN, linux=$LIN)"
+
   windows:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
@@ -37,7 +165,7 @@ jobs:
       - name: Verify release version
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           if ($env:RELEASE_TAG -cne "v$($config.version)") {
@@ -53,34 +181,13 @@ jobs:
         with:
           tauriScript: bun run tauri
           args: --bundles nsis
-          tagName: ${{ github.ref_name }}
-          releaseName: MIA++ ${{ github.ref_name }}
+          tagName: ${{ needs.plan.outputs.tag }}
+          releaseName: MIA++ ${{ needs.plan.outputs.tag }}
           releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(needs.plan.outputs.tag, '-') }}
           uploadUpdaterJson: true
           uploadUpdaterSignatures: true
-          releaseBody: |
-            **Early alpha.** MIA++ is in very early development. Expect missing features, rough edges and breakage whenever ITS changes its pages.
-
-            MIA++ is an independent student project. It is **not** an official ITS product.
-
-            ### Install (Windows)
-            1. Download `MIA++_*_x64-setup.exe` below and run it. It installs for your user only, without admin rights.
-            2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
-            3. Sign in with your myITS account.
-            4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app.
-
-            ### Portable (no install)
-            Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. Your session and settings are still kept in your Windows profile, not next to the exe.
-
-            ### Install (Linux)
-            1. Download `MIA++_*_amd64.AppImage`, make it executable (`chmod +x`) and run it. It updates itself, like the Windows installer.
-            2. The AppImage needs FUSE 2. On Ubuntu, install `libfuse2` (`libfuse2t64` on 24.04 and later). Without it, run the file with `--appimage-extract-and-run`.
-            3. On Ubuntu and Debian, `MIA++_*_amd64.deb` installs it into the menu instead. The deb does not update itself: download the new one when a release appears.
-            4. Linux runs on WebKitGTK 4.1, which current Ubuntu, Fedora and Arch releases ship.
-
-            ### Your data
-            MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates.
+          releaseBody: ${{ needs.plan.outputs.body }}
       # A draft release gives tauri-action only API asset links, which the
       # app rejects. Point the updater at the release's public download URL,
       # which works once the draft is published. An installed copy reads
@@ -91,7 +198,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
           gh release download $env:TAG -p latest.json -D updater --clobber
           $manifest = Get-Content updater/latest.json -Raw | ConvertFrom-Json
@@ -109,7 +216,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
           $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-portable"
           New-Item -ItemType Directory $name | Out-Null
@@ -117,14 +224,17 @@ jobs:
           Compress-Archive -Path $name -DestinationPath "$name.zip"
           gh release upload $env:TAG "$name.zip" --clobber
 
-  # Runs after Windows so the draft release and its latest.json exist: the
-  # action merges this platform into that manifest rather than replacing it.
+  # Runs after Windows when building both (so latest.json merges cleanly with
+  # no race), or directly when building linux-only (windows is skipped).
   linux:
-    needs: windows
+    needs: [plan, windows]
+    if: ${{ always() && needs.plan.outputs.linux == 'true' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
@@ -144,12 +254,17 @@ jobs:
           workspaces: src-tauri -> target
           shared-key: release-linux
       - run: bun install --frozen-lockfile
-      # The Windows job runs the full gate; this one runs the part that
-      # depends on the platform.
-      - run: bun run check:rust
+      # Run the full gate on Linux-only releases; when Windows already ran it,
+      # only the platform-specific Rust gate is needed here.
+      - name: Run full verification gate (Linux-only)
+        if: needs.plan.outputs.windows != 'true'
+        run: bun run check:all
+      - name: Run Rust verification gate
+        if: needs.plan.outputs.windows == 'true'
+        run: bun run check:rust
       - name: Verify release version
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           test "$RELEASE_TAG" = "v$version"
@@ -163,19 +278,20 @@ jobs:
           # The AppImage updates itself; the deb is installed by the package
           # manager and reports no update support.
           args: --bundles appimage,deb
-          tagName: ${{ github.ref_name }}
-          releaseName: MIA++ ${{ github.ref_name }}
+          tagName: ${{ needs.plan.outputs.tag }}
+          releaseName: MIA++ ${{ needs.plan.outputs.tag }}
           releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(needs.plan.outputs.tag, '-') }}
           uploadUpdaterJson: true
           uploadUpdaterSignatures: true
+          releaseBody: ${{ needs.plan.outputs.body }}
       # Same reason as Windows. An AppImage reads linux-x86_64-appimage first;
       # the plain key copies that entry, signature included, so it can never
       # pair the AppImage link with the deb's signature.
       - name: Fix updater download link
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
           gh release download "$TAG" -p latest.json -D updater --clobber

@@ -688,8 +688,12 @@ export class Workspace {
         this.auth.native &&
         (this.auth.status.state === "signed_out" ||
           this.auth.status.state === "error")
-      )
+      ) {
+        if (this.auth.status.state === "signed_out") {
+          untrack(() => notifications.clearAccountData());
+        }
         void goto("/login", { replaceState: true });
+      }
     });
 
     $effect(() => {

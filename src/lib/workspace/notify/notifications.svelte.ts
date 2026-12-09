@@ -167,6 +167,19 @@ class Notifications {
     return this.#permission;
   }
 
+  /** Clear account-scoped reminder history and seen material IDs on sign-out. */
+  clearAccountData() {
+    this.#sent.clear();
+    this.#seenMaterials.clear();
+    try {
+      localStorage.removeItem(sentKey);
+      localStorage.removeItem(seenMaterialsKey);
+      localStorage.removeItem("miaplusplus.materials.selection");
+    } catch {
+      // Storage may be unavailable.
+    }
+  }
+
   #saveSent() {
     try {
       localStorage.setItem(

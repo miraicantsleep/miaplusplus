@@ -9,6 +9,7 @@ use tauri::Url;
 
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
 const DOWNLOAD_LIMIT: usize = 50 * 1024 * 1024;
+const MAX_HTML_DEPTH: usize = 64;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,11 +163,11 @@ impl Connection {
 
         std::fs::create_dir_all(download_dir)
             .map_err(|_| "Could not access the Downloads folder.")?;
-        let dest = unique_path(download_dir, &filename);
-        let tmp = dest.with_extension("miadl.tmp");
-
-        let mut file =
-            std::fs::File::create(&tmp).map_err(|_| "Could not create the file in Downloads.")?;
+        let mut tmp = tempfile::Builder::new()
+            .prefix(".miadl-")
+            .suffix(".tmp")
+            .tempfile_in(download_dir)
+            .map_err(|_| "Could not create the file in Downloads.")?;
         let mut total: u64 = 0;
         let write_result: AuthResult<()> = async {
             use std::io::Write;
@@ -175,24 +176,19 @@ impl Connection {
                 if total > DOWNLOAD_LIMIT as u64 {
                     return Err("File is larger than the 50 MB direct download limit.".into());
                 }
-                file.write_all(&chunk)
+                tmp.as_file_mut()
+                    .write_all(&chunk)
                     .map_err(|_| "Could not save the downloaded file.")?;
             }
-            file.flush()
+            tmp.as_file_mut()
+                .flush()
                 .map_err(|_| "Could not finish saving the downloaded file.")?;
             Ok(())
         }
         .await;
 
-        drop(file);
-        if let Err(err) = write_result {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(err);
-        }
-        if std::fs::rename(&tmp, &dest).is_err() {
-            let _ = std::fs::remove_file(&tmp);
-            return Err("Could not move the downloaded file into Downloads.".into());
-        }
+        write_result?;
+        let dest = persist_unique(tmp, download_dir, &filename)?;
         let saved_name = dest
             .file_name()
             .and_then(|n| n.to_str())
@@ -308,7 +304,7 @@ fn extract_material_page(body: &str, origin: &Url, page_url: &str) -> MaterialPa
 
     let mut blocks = Vec::new();
     if let Some(root) = container {
-        collect_blocks(root, origin, &mut blocks);
+        collect_blocks(root, origin, 0, &mut blocks);
     }
     MaterialPageContent {
         title,
@@ -318,7 +314,10 @@ fn extract_material_page(body: &str, origin: &Url, page_url: &str) -> MaterialPa
     }
 }
 
-fn collect_blocks(root: ElementRef<'_>, origin: &Url, blocks: &mut Vec<PageBlock>) {
+fn collect_blocks(root: ElementRef<'_>, origin: &Url, depth: usize, blocks: &mut Vec<PageBlock>) {
+    if depth >= MAX_HTML_DEPTH {
+        return;
+    }
     let mut inline_buf = Vec::new();
     let flush_inline = |buf: &mut Vec<TextRun>, blocks: &mut Vec<PageBlock>| {
         let runs = normalize_runs(std::mem::take(buf));
@@ -371,7 +370,7 @@ fn collect_blocks(root: ElementRef<'_>, origin: &Url, blocks: &mut Vec<PageBlock
                     "p" => {
                         flush_inline(&mut inline_buf, blocks);
                         let mut runs = Vec::new();
-                        collect_inline(el_ref, origin, None, false, false, false, &mut runs);
+                        collect_inline(el_ref, origin, None, false, false, false, 0, &mut runs);
                         push_paragraphs_from_runs(runs, blocks);
                     }
                     "ul" | "ol" => {
@@ -383,7 +382,7 @@ fn collect_blocks(root: ElementRef<'_>, origin: &Url, blocks: &mut Vec<PageBlock
                                 continue;
                             }
                             let mut runs = Vec::new();
-                            collect_inline(li, origin, None, false, false, false, &mut runs);
+                            collect_inline(li, origin, None, false, false, false, 0, &mut runs);
                             let runs = normalize_runs(runs);
                             if !runs.is_empty() {
                                 items.push(runs);
@@ -441,7 +440,7 @@ fn collect_blocks(root: ElementRef<'_>, origin: &Url, blocks: &mut Vec<PageBlock
                     }
                     "div" | "section" | "article" | "main" => {
                         flush_inline(&mut inline_buf, blocks);
-                        collect_blocks(el_ref, origin, blocks);
+                        collect_blocks(el_ref, origin, depth + 1, blocks);
                     }
                     "br" => {
                         inline_buf.push(TextRun {
@@ -454,7 +453,16 @@ fn collect_blocks(root: ElementRef<'_>, origin: &Url, blocks: &mut Vec<PageBlock
                         });
                     }
                     _ => {
-                        collect_inline(el_ref, origin, None, false, false, false, &mut inline_buf);
+                        collect_inline(
+                            el_ref,
+                            origin,
+                            None,
+                            false,
+                            false,
+                            false,
+                            0,
+                            &mut inline_buf,
+                        );
                     }
                 }
             }
@@ -499,6 +507,7 @@ fn push_paragraphs_from_runs(runs: Vec<TextRun>, blocks: &mut Vec<PageBlock>) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_inline(
     el: ElementRef<'_>,
     origin: &Url,
@@ -506,8 +515,12 @@ fn collect_inline(
     strong: bool,
     italic: bool,
     code: bool,
+    depth: usize,
     out: &mut Vec<TextRun>,
 ) {
+    if depth >= MAX_HTML_DEPTH {
+        return;
+    }
     let tag = el.value().name();
     if matches!(tag, "script" | "style" | "noscript") {
         return;
@@ -554,6 +567,7 @@ fn collect_inline(
                         next_strong,
                         next_italic,
                         next_code,
+                        depth + 1,
                         out,
                     );
                 }
@@ -700,10 +714,53 @@ fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
+fn is_bidi_or_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+fn is_windows_reserved_stem(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 fn safe_filename(raw: &str) -> String {
     let leaf = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
     let cleaned: String = leaf
         .chars()
+        .filter(|&c| !is_bidi_or_format(c))
         .map(|c| {
             if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
                 '_'
@@ -716,6 +773,8 @@ fn safe_filename(raw: &str) -> String {
     let clipped: String = trimmed.chars().take(140).collect();
     if clipped.is_empty() {
         "material".into()
+    } else if is_windows_reserved_stem(&clipped) {
+        format!("_{clipped}")
     } else {
         clipped
     }
@@ -750,27 +809,36 @@ fn ensure_extension(filename: &str, content_type: &str) -> String {
     }
 }
 
-fn unique_path(dir: &Path, filename: &str) -> PathBuf {
-    let candidate = dir.join(filename);
-    if !candidate.exists() {
-        return candidate;
-    }
+fn persist_unique(
+    mut tmp: tempfile::NamedTempFile,
+    dir: &Path,
+    filename: &str,
+) -> AuthResult<PathBuf> {
     let path = Path::new(filename);
     let stem = path
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("material");
     let ext = path.extension().and_then(|e| e.to_str());
-    for n in 1..1000 {
-        let next = match ext {
-            Some(ext) => dir.join(format!("{stem} ({n}).{ext}")),
-            None => dir.join(format!("{stem} ({n})")),
+
+    for n in 0..1000u32 {
+        let candidate = if n == 0 {
+            dir.join(filename)
+        } else {
+            match ext {
+                Some(ext) => dir.join(format!("{stem} ({n}).{ext}")),
+                None => dir.join(format!("{stem} ({n})")),
+            }
         };
-        if !next.exists() {
-            return next;
+        match tmp.persist_noclobber(&candidate) {
+            Ok(_) => return Ok(candidate),
+            Err(err) if err.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                tmp = err.file;
+            }
+            Err(_) => return Err("Could not move the downloaded file into Downloads.".into()),
         }
     }
-    candidate
+    Err("Too many copies of this file already exist in Downloads.".into())
 }
 
 #[cfg(test)]
@@ -839,10 +907,29 @@ mod tests {
             safe_filename("Week 03: Slides?.pdf"),
             "Week 03_ Slides_.pdf"
         );
+        assert_eq!(safe_filename("notes\u{202E}fdp.exe"), "notesfdp.exe");
+        assert_eq!(safe_filename("CON.pdf"), "_CON.pdf");
+        assert_eq!(safe_filename("nul"), "_nul");
         assert_eq!(
             ensure_extension("Lecture 1", "application/pdf"),
             "Lecture 1.pdf"
         );
+    }
+
+    #[test]
+    fn extract_material_page_bounds_deeply_nested_html() {
+        let depth = MAX_HTML_DEPTH + 40;
+        let html = format!(
+            r#"<div id="region-main"><div class="generalbox">{}<p>deep</p>{}</div></div>"#,
+            "<div>".repeat(depth),
+            "</div>".repeat(depth)
+        );
+        let page = extract_material_page(
+            &html,
+            &origin(),
+            "https://classroom.its.ac.id/mod/page/view.php?id=10",
+        );
+        assert!(page.blocks.is_empty());
     }
 
     #[test]

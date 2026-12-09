@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { errorMessage } from "$lib/errors";
+import { notifications } from "$lib/workspace/notify/notifications.svelte";
 import { listen } from "@tauri-apps/api/event";
 import { untrack } from "svelte";
 
@@ -67,7 +68,11 @@ export class AuthSession {
     this.pending = true;
     const revision = this.status.revision;
     try {
-      this.#apply(await invoke<AuthStatus>(command));
+      const next = await invoke<AuthStatus>(command);
+      if (command === "auth_forget_session" && next.state === "signed_out") {
+        notifications.clearAccountData();
+      }
+      this.#apply(next);
     } catch (error) {
       if (this.#disposed || this.status.revision > revision) return;
       if (command === "auth_get_status")

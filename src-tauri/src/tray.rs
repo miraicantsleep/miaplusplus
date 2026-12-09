@@ -129,9 +129,7 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
 
 #[tauri::command]
 pub fn desktop_quit(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("Unauthorized window.".into());
-    }
+    crate::auth::authorize(&window)?;
     quit(&app);
     Ok(())
 }
@@ -142,9 +140,7 @@ pub fn desktop_set_minimize_to_tray(
     window: tauri::WebviewWindow,
     enabled: bool,
 ) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("Unauthorized window.".into());
-    }
+    crate::auth::authorize(&window)?;
     app.state::<TrayState>()
         .minimize_to_tray
         .store(enabled, Ordering::Relaxed);

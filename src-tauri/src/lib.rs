@@ -5,10 +5,6 @@ mod opener;
 mod tray;
 #[cfg(desktop)]
 mod updates;
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -35,14 +31,23 @@ pub fn run() {
         }
     };
     let app = builder
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("main-origin-guard")
+                .on_navigation(|webview, url| webview.label() != "main" || auth::local_origin(url))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init());
     // Check-in reads the device's position. WebView2 asks Windows itself;
     // WebKitGTK passes the request to the app and denies it when nothing
-    // answers, so on Linux the main window allows geolocation, and nothing else.
+    // answers, so on Linux the main window allows geolocation on the local app
+    // origin only, and nothing else.
     #[cfg(target_os = "linux")]
     let app = app.on_permission_request(|webview, kind| match kind {
-        tauri::webview::PermissionKind::Geolocation if webview.label() == "main" => {
+        tauri::webview::PermissionKind::Geolocation
+            if webview.label() == "main"
+                && webview.url().is_ok_and(|url| auth::local_origin(&url)) =>
+        {
             tauri::webview::PermissionResponse::Allow
         }
         _ => tauri::webview::PermissionResponse::Default,
@@ -50,7 +55,6 @@ pub fn run() {
     let app = app
         .manage(auth::AuthState::default())
         .invoke_handler(tauri::generate_handler![
-            greet,
             auth::auth_get_status,
             location::location_from_wifi,
             auth::auth_set_browser_agent,

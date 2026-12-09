@@ -273,7 +273,7 @@ pub(super) fn allowed(url: &tauri::Url) -> bool {
             )
         )
 }
-fn local_origin(url: &tauri::Url) -> bool {
+pub(crate) fn local_origin(url: &tauri::Url) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
         return false;
     }

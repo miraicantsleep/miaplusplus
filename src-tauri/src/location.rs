@@ -20,6 +20,7 @@ const LOOKUP_URL: &str = "https://api.beacondb.net/v1/geolocate";
 const MIN_ACCESS_POINTS: usize = 2;
 /// Strongest access points sent in one lookup, keeping crowded areas compact.
 const MAX_ACCESS_POINTS: usize = 64;
+const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 const NOT_ENOUGH_APS: &str =
     "Not enough nearby Wi-Fi networks were found to estimate your location.";
 const NOT_IN_DATABASE: &str = "Nearby Wi-Fi networks are not in the location database yet.";
@@ -152,13 +153,22 @@ async fn look_up(points: &[AccessPoint]) -> Result<Fix, String> {
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(NOT_IN_DATABASE.into());
     }
-    let response = response
-        .error_for_status()
-        .map_err(|_| LOOKUP_ERROR)?
-        .json::<Value>()
-        .await
-        .map_err(|_| LOOKUP_ERROR)?;
-    parse_response(&response)
+    let mut response = response.error_for_status().map_err(|_| LOOKUP_ERROR)?;
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_RESPONSE_BYTES as u64)
+    {
+        return Err(LOOKUP_ERROR.into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| LOOKUP_ERROR)? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+            return Err(LOOKUP_ERROR.into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body: Value = serde_json::from_slice(&bytes).map_err(|_| LOOKUP_ERROR)?;
+    parse_response(&body)
 }
 
 #[cfg(target_os = "linux")]

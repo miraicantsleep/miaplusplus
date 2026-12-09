@@ -9,6 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::Manager;
+use zeroize::Zeroizing;
 
 const MAGIC: &[u8; 4] = b"MIAS";
 const VERSION: u8 = 1;
@@ -63,7 +64,11 @@ fn encrypt(key_bytes: &[u8; 32], username: &str, plaintext: &[u8]) -> Result<Vec
     Ok(out)
 }
 
-fn decrypt(key_bytes: &[u8; 32], username: &str, blob: &[u8]) -> Result<Vec<u8>, String> {
+fn decrypt(
+    key_bytes: &[u8; 32],
+    username: &str,
+    blob: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, String> {
     if blob.len() < HEADER_LEN + AES_256_GCM.tag_len() || blob.len() > MAX_SNAPSHOT_BYTES + 1024 {
         return Err("Invalid snapshot size.".into());
     }
@@ -79,11 +84,11 @@ fn decrypt(key_bytes: &[u8; 32], username: &str, blob: &[u8]) -> Result<Vec<u8>,
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
     let aad = aad_bytes(username);
 
-    let mut in_out = blob[HEADER_LEN..].to_vec();
+    let mut in_out = Zeroizing::new(blob[HEADER_LEN..].to_vec());
     let plain = key
         .open_in_place(nonce, Aad::from(&aad), &mut in_out)
         .map_err(|_| "Snapshot decryption failed.")?;
-    Ok(plain.to_vec())
+    Ok(Zeroizing::new(plain.to_vec()))
 }
 
 fn snapshot_path(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -94,19 +99,22 @@ fn snapshot_path(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|_| "Could not create snapshot directory.")?;
-    }
-    let tmp = path.with_extension("enc.tmp");
-    std::fs::write(&tmp, bytes).map_err(|_| "Could not write snapshot.")?;
-    if std::fs::rename(&tmp, path).is_err() {
-        // Windows rename fails if the target already exists in some cases.
-        let _ = std::fs::remove_file(path);
-        std::fs::rename(&tmp, path).map_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-            "Could not replace snapshot."
-        })?;
-    }
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Could not locate snapshot directory.".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|_| "Could not create snapshot directory.")?;
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".snapshot-")
+        .suffix(".tmp")
+        .tempfile_in(parent)
+        .map_err(|_| "Could not write snapshot.")?;
+    tmp.as_file_mut()
+        .write_all(bytes)
+        .and_then(|()| tmp.as_file_mut().flush())
+        .map_err(|_| "Could not write snapshot.")?;
+    tmp.persist(path)
+        .map_err(|_| "Could not replace snapshot.")?;
     Ok(())
 }
 
@@ -118,7 +126,8 @@ pub(super) fn save(app: &tauri::AppHandle, username: &str, data: Value) -> Resul
         saved_at: now_ms(),
         data,
     };
-    let plaintext = serde_json::to_vec(&envelope).map_err(|_| "Invalid snapshot payload.")?;
+    let plaintext =
+        Zeroizing::new(serde_json::to_vec(&envelope).map_err(|_| "Invalid snapshot payload.")?);
     let key = storage::get_or_create_snapshot_key()?;
     let encrypted = encrypt(&key, username, &plaintext)?;
     let _guard = FILE_LOCK.lock().map_err(|_| "Snapshot lock poisoned.")?;
@@ -146,7 +155,8 @@ pub(super) fn clear(app: &tauri::AppHandle) {
     if let Some(path) = snapshot_path(app)
         && let Ok(_guard) = FILE_LOCK.lock()
     {
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("enc.tmp"));
     }
 }
 
@@ -167,7 +177,7 @@ mod tests {
         let blob = encrypt(&key, "5025231014", payload).unwrap();
         assert_ne!(&blob[HEADER_LEN..], payload);
         let decoded = decrypt(&key, "5025231014", &blob).unwrap();
-        assert_eq!(decoded, payload);
+        assert_eq!(decoded.as_slice(), payload);
     }
 
     #[test]
