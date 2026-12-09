@@ -256,7 +256,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding: var(--space-5) var(--space-10) var(--space-6);
+    /* Phones draw under the status bar; the insets are 0 elsewhere. */
+    padding: calc(var(--space-5) + env(safe-area-inset-top)) var(--space-10)
+      var(--space-6);
   }
   .bar {
     display: flex;
@@ -394,7 +396,8 @@
   figcaption {
     position: absolute;
     z-index: 1;
-    inset: auto var(--space-6) var(--space-5);
+    inset: auto var(--space-6)
+      calc(var(--space-5) + env(safe-area-inset-bottom));
     display: grid;
     gap: var(--space-0-5);
     color: var(--fg);
@@ -425,7 +428,8 @@
     }
     .access {
       min-height: auto;
-      padding: var(--space-4) var(--space-5) var(--space-6);
+      padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-5)
+        var(--space-6);
       gap: var(--space-6);
     }
     .copy {

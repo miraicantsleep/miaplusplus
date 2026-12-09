@@ -33,7 +33,9 @@ VERSION = TAG.removeprefix("v")
 # which always carries the same entry, signature included, so a link is never
 # paired with another bundle's signature. A deb copy never updates itself,
 # but its entry stays truthful. The universal macOS build serves both Apple
-# Silicon (aarch64) and Intel (x86_64).
+# Silicon (aarch64) and Intel (x86_64). The Android APK is universal too
+# (arm64, 32-bit arm and x86_64); src-tauri/src/android_update.rs reads the
+# key for the phone's architecture and installs the APK itself.
 BUNDLES = [
     (f"MIA++_{VERSION}_x64-setup.exe", ["windows-x86_64-nsis", "windows-x86_64"]),
     (f"MIA++_{VERSION}_amd64.AppImage", ["linux-x86_64-appimage", "linux-x86_64"]),
@@ -49,6 +51,7 @@ BUNDLES = [
             "darwin-universal",
         ],
     ),
+    (f"MIA++_{VERSION}_android.apk", ["android-aarch64", "android-armv7", "android-x86_64"]),
 ]
 
 INTRO = """\
@@ -81,9 +84,15 @@ MACOS = """\
 3. Sign in with your myITS account.
 4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app."""
 
+ANDROID = """\
+### Install (Android)
+1. On your phone, download `MIA++_*_android.apk` below and open it. Android asks to allow installing apps from your browser or Files app the first time; allow it, then tap **Install**. It needs Android 7.0 or later.
+2. Sign in with your myITS account.
+3. After that, MIA++ updates itself: new versions download in the background. Android asks you to confirm the first update; on Android 12 and later, later updates install by themselves when you leave the app."""
+
 DATA = """\
 ### Your data
-MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates."""
+MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, the Secret Service on Linux, or storage encrypted with an Android Keystore key. Signing out removes it. The installed app also contacts GitHub to download updates."""
 
 
 CHANGELOG_MARKERS = ("## What's Changed", "## New Contributors", "**Full Changelog**")
@@ -135,6 +144,8 @@ def main() -> None:
         sections.append(LINUX)
     if f"MIA++_{VERSION}_universal.dmg" in assets:
         sections.append(MACOS)
+    if f"MIA++_{VERSION}_android.apk" in assets:
+        sections.append(ANDROID)
     sections.append(DATA)
     notes = "\n\n".join(sections)
 
