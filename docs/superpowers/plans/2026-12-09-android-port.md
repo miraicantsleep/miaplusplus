@@ -10,6 +10,16 @@
 
 **Spec:** No separate spec. Decisions from the 2026-12-09 conversation are recorded under Global Constraints.
 
+## As built (differences from the tasks below)
+
+- **Updates:** Android updates itself instead of showing a notice (`src-tauri/src/android_update.rs`, `ApkInstallerPlugin.kt`). It reads the same release feed and `latest.json` as desktop and checks the APK against the Tauri update key. Android's `PackageInstaller` then installs it. The first update asks once. On Android 12+, after MIA++ has installed itself once, later updates install silently when the user leaves the app.
+- **Location:** no `tauri-plugin-geolocation`. The WebView's own geolocation is used, behind a native permission gate (`LocationPlugin.kt`, `location_allowed`). Asking natively first stops a refusal from looping the WebView prompt.
+- **Sign-in Activity:** `activity_name` takes the bare class name (`"SignInActivity"`). tao adds the package. Closing the Tauri window does not finish the Activity, so `SignInPlugin.finish` does that.
+- **versionCode:** `beta.N` maps to `500 + N`, so every beta sorts after every alpha of the same version (`0.2.0-beta.3` → `200503`). Alpha takes 0–499 and beta 500–998.
+- **Downloads:** files are saved through MediaStore to the phone's Downloads (on Android 9 and older, the public Download folder) and opened from the toast.
+- **Reminders:** scheduled through the notification plugin's `batch` command, because only batched notifications are saved and re-armed after a reboot. The plugin is pinned to upstream fix tauri-apps/plugins-workspace#3728 until a release after 2.8.1.
+- **Capabilities:** `default.json` is used on every platform. `desktop.json` holds what is desktop-only, and `mobile.json` was removed.
+
 ## Global Constraints
 
 - Work happens on `feat/android` (already exists on origin), merged up to `main` first. `main` gets it by PR.
@@ -18,7 +28,7 @@
 - Do not weaken security: the `main-origin-guard` navigation rule, the SSO navigation allowlist (`allowed()`), the incognito/private sign-in, and `authorize()` on every command stay as they are on every platform.
 - No mock data; no change to API contracts with ITS.
 - App id stays `com.mirai.miaplusplus`; `minSdkVersion` stays Tauri's default `24` unless Task 3's spike forces a higher floor (record the reason in `tauri.conf.json`'s neighbouring comment in the plan PR).
-- `versionCode = major*10_000_000 + minor*100_000 + patch*1_000 + pre`, where `pre` is the number after `alpha.`/`beta.` (`0.1.0-alpha.9` → `100009`) and `999` for a stable release (`0.2.0` → `200999`). Must strictly increase across every tag in release order.
+- `versionCode = major*10_000_000 + minor*100_000 + patch*1_000 + pre`, where `pre` is the number after `alpha.` (`0.1.0-alpha.9` → `100009`), `500 +` the number after `beta.` (`0.2.0-beta.3` → `200503`), and `999` for a stable release (`0.2.0` → `200999`). Must strictly increase across every tag in release order.
 - The release signing keystore is generated once and must be backed up by the owner outside GitHub. Losing it means every user has to uninstall to update.
 - Desktop behaviour must not change. Every Android-only path is `#[cfg(target_os = "android")]` in Rust or behind `android` from `src/lib/platform.ts` in the frontend.
 
