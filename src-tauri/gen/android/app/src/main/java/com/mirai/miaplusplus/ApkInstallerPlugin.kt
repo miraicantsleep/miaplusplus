@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -57,6 +58,14 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun canUpdateSilently(invoke: Invoke) {
     invoke.resolve(JSObject().apply { put("silent", silent()) })
+  }
+
+  /** Whether the current network may cost the user money (mobile data or a
+   *  metered hotspot); background downloads wait for another network. */
+  @Command
+  fun isMetered(invoke: Invoke) {
+    val connectivity = activity.getSystemService(ConnectivityManager::class.java)
+    invoke.resolve(JSObject().apply { put("metered", connectivity?.isActiveNetworkMetered ?: true) })
   }
 
   @Command

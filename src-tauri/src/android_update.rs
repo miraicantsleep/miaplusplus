@@ -66,6 +66,12 @@ pub fn pick(manifest: &[u8], version: &Version, release_root: &str, key: &str) -
 /// Whether `bytes` carry a valid signature from the update key. Both values
 /// are base64, as `tauri.conf.json` and `latest.json` hold them.
 pub fn verified(bytes: &[u8], signature: &str, pubkey: &str) -> bool {
+    verified_reader(bytes, signature, pubkey)
+}
+
+/// [`verified`] for data read in pieces, such as an APK on disk, so the
+/// whole file never has to sit in memory.
+pub fn verified_reader(mut reader: impl std::io::Read, signature: &str, pubkey: &str) -> bool {
     let decode = |value: &str| {
         base64::engine::general_purpose::STANDARD
             .decode(value.trim())
@@ -79,7 +85,20 @@ pub fn verified(bytes: &[u8], signature: &str, pubkey: &str) -> bool {
     else {
         return false;
     };
-    pubkey.verify(bytes, &signature, false).is_ok()
+    // Only prehashed signatures are accepted, as `verify(.., false)` would.
+    let Ok(mut stream) = pubkey.verify_stream(&signature) else {
+        return false;
+    };
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => stream.update(&buffer[..read]),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
+    }
+    stream.finalize().is_ok()
 }
 
 #[cfg(target_os = "android")]
@@ -87,10 +106,15 @@ pub use device::*;
 
 #[cfg(target_os = "android")]
 mod device {
-    use super::{Pick, pick, platform_key, verified};
+    use super::{Pick, pick, platform_key, verified_reader};
     use crate::release_feed::{self, CHECK_ERROR, MAX_RELEASES_TO_PROBE};
     use serde::Deserialize;
-    use std::{path::PathBuf, sync::Mutex, time::Duration};
+    use std::{
+        io::{BufReader, Write},
+        path::{Path, PathBuf},
+        sync::Mutex,
+        time::Duration,
+    };
     use tauri::{
         AppHandle, Manager, Runtime, State, WebviewWindow, Wry,
         ipc::Channel,
@@ -99,6 +123,8 @@ mod device {
 
     const DOWNLOAD_ERROR: &str = "Could not download the update.";
     const INSTALL_ERROR: &str = "Could not install the update.";
+    /// A background check found an update but the phone is on mobile data.
+    const METERED: &str = "The update waits for Wi-Fi.";
     const MAX_MANIFEST_BYTES: usize = 256 * 1024;
     const MAX_APK_BYTES: usize = 256 * 1024 * 1024;
 
@@ -147,12 +173,35 @@ mod device {
         Ok(supported(&app))
     }
 
+    #[derive(Deserialize)]
+    struct Metered {
+        metered: bool,
+    }
+
+    /// Whether the phone is on mobile data or a metered hotspot.
+    fn metered(installer: &Installer<Wry>) -> bool {
+        installer
+            .0
+            .run_mobile_plugin::<Metered>("isMetered", ())
+            .is_ok_and(|answer| answer.metered)
+    }
+
+    fn file_verified(path: &Path, signature: &str, pubkey: &str) -> bool {
+        std::fs::File::open(path)
+            .is_ok_and(|file| verified_reader(BufReader::new(file), signature, pubkey))
+    }
+
+    /// Finds the newest update and downloads it. A `background` check on
+    /// mobile data stops before the download and fails quietly; the user's
+    /// own check, or the next one on Wi-Fi, downloads it.
     #[tauri::command]
     pub async fn android_update_check(
         app: AppHandle,
         window: WebviewWindow,
         state: State<'_, UpdateState>,
+        installer: State<'_, Installer<Wry>>,
         progress: Channel<()>,
+        background: Option<bool>,
     ) -> Result<Option<String>, String> {
         crate::auth::authorize(&window)?;
         let (Some(pubkey), Some(key), true) = (
@@ -211,29 +260,49 @@ mod device {
         // An APK fetched before the app restarted is used again instead of
         // being downloaded again, once it still passes the signature check.
         if std::fs::read_to_string(&marker).is_ok_and(|saved| saved == version)
-            && let Ok(bytes) = std::fs::read(&path)
-            && verified(&bytes, &entry.signature, &pubkey)
+            && file_verified(&path, &entry.signature, &pubkey)
         {
             *state.ready.lock().map_err(|_| DOWNLOAD_ERROR)? = Some((version.clone(), path));
             return Ok(Some(version));
         }
+        if background.unwrap_or(false) && metered(&installer) {
+            return Err(METERED.into());
+        }
         let _ = progress.send(());
-        let response = client
+        let mut response = client
             .get(&entry.url)
             .timeout(Duration::from_secs(300))
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|_| DOWNLOAD_ERROR)?;
-        let bytes = release_feed::read_capped(response, MAX_APK_BYTES)
-            .await
-            .ok_or(DOWNLOAD_ERROR)?;
-        if !verified(&bytes, &entry.signature, &pubkey) {
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_APK_BYTES as u64)
+        {
             return Err(DOWNLOAD_ERROR.into());
         }
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).map_err(|_| DOWNLOAD_ERROR)?;
-        std::fs::write(&path, &bytes).map_err(|_| DOWNLOAD_ERROR)?;
+        // Streamed to disk piece by piece, then checked from the file, so the
+        // APK is never held in memory whole.
+        let partial = directory.join("MIA++.apk.part");
+        let mut file = std::fs::File::create(&partial).map_err(|_| DOWNLOAD_ERROR)?;
+        let mut written = 0usize;
+        while let Some(chunk) = response.chunk().await.map_err(|_| DOWNLOAD_ERROR)? {
+            written = written.saturating_add(chunk.len());
+            if written > MAX_APK_BYTES {
+                return Err(DOWNLOAD_ERROR.into());
+            }
+            file.write_all(&chunk).map_err(|_| DOWNLOAD_ERROR)?;
+        }
+        file.sync_all().map_err(|_| DOWNLOAD_ERROR)?;
+        drop(file);
+        if !file_verified(&partial, &entry.signature, &pubkey) {
+            let _ = std::fs::remove_dir_all(&directory);
+            return Err(DOWNLOAD_ERROR.into());
+        }
+        std::fs::rename(&partial, &path).map_err(|_| DOWNLOAD_ERROR)?;
         // Written last, so a cut-off download is never taken as complete.
         std::fs::write(&marker, &version).map_err(|_| DOWNLOAD_ERROR)?;
         *state.ready.lock().map_err(|_| DOWNLOAD_ERROR)? = Some((version.clone(), path));
@@ -378,6 +447,12 @@ mod tests {
         assert!(verified(b"MIA++ test apk", TEST_SIGNATURE, TEST_PUBKEY));
         assert!(!verified(b"MIA++ test apk!", TEST_SIGNATURE, TEST_PUBKEY));
         assert!(!verified(b"MIA++ test apk", "not base64", TEST_PUBKEY));
+        // Read in pieces, as an APK on disk is.
+        use std::io::Read;
+        let pieces = (&b"MIA++ "[..]).chain(&b"test"[..]).chain(&b" apk"[..]);
+        assert!(verified_reader(pieces, TEST_SIGNATURE, TEST_PUBKEY));
+        let wrong = (&b"MIA++ "[..]).chain(&b"test apk!"[..]);
+        assert!(!verified_reader(wrong, TEST_SIGNATURE, TEST_PUBKEY));
         // MIA++'s real update key did not make this signature.
         let real = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk2MUZGRkM3QUI4Mzc3QUYKUldTdmQ0T3J4LzhmbGg5ZjVPZCtnelQwRkw2Y1o2UWlvcmFwbXcvbjBiQ3NRdFB1RXZYLzE5WlEK";
         assert!(!verified(b"MIA++ test apk", TEST_SIGNATURE, real));

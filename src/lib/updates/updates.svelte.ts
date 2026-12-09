@@ -126,8 +126,10 @@ class AppUpdates {
         this.phase = { kind: "checking", downloading: true };
     };
     try {
+      // A background check on Android leaves the download for Wi-Fi.
       const version = await invoke<string | null>(command("check"), {
         progress,
+        background,
       });
       if (!version) {
         this.phase = { kind: "latest" };
