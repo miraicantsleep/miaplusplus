@@ -373,9 +373,14 @@ export function miaTime(value: string | null) {
   if (match) return `${match[1].padStart(2, "0")}:${match[2]}`;
 }
 
+/**
+ * Classes from the week of `today`, and weekly ones repeated over `weeks`
+ * weeks from that Monday. A dated class replaces the weekly one it falls on.
+ */
 export function classEvents(
   courses: MiaCourse[],
   today: string,
+  weeks = 1,
 ): AgendaEvent[] {
   const monday = mondayOf(today);
   const events: AgendaEvent[] = [];
@@ -395,33 +400,39 @@ export function classEvents(
             names.includes(slot.nama_hari_en?.trim().toLowerCase() ?? "") ||
             names.includes(slot.nama_hari?.trim().toLowerCase() ?? ""),
         );
-        const date =
+        const dates =
           kind === "dated"
-            ? miaDate(slot.tanggal)
+            ? [miaDate(slot.tanggal)]
             : weekday >= 0
-              ? addDays(monday, weekday)
-              : undefined;
+              ? Array.from({ length: weeks }, (_, week) =>
+                  addDays(monday, weekday + 7 * week),
+                )
+              : [];
         const time = miaTime(slot.jam_mulai);
         const endTime = miaTime(slot.jam_selesai);
-        if (
-          !date ||
-          !time ||
-          (kind === "recurring" && specialStarts.has(`${date}T${time}`))
-        )
-          return;
-        events.push({
-          id: `mia-${course.kode_mk}-${course.kelas}-${kind}-${index}`,
-          kind: "class",
-          title: course.nama_mk,
-          course: course.kode_mk,
-          date,
-          time,
-          endTime,
-          location: slot.kode_ruang || undefined,
-          lecturers: (course.pengajar ?? []).map(lecturerName).filter(Boolean),
-          courseCode: course.kode_mk,
-          classLetter: course.kelas,
-          url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
+        dates.forEach((date, week) => {
+          if (
+            !date ||
+            !time ||
+            (kind === "recurring" && specialStarts.has(`${date}T${time}`))
+          )
+            return;
+          events.push({
+            id: `mia-${course.kode_mk}-${course.kelas}-${kind}-${index}${week ? `-${week}` : ""}`,
+            kind: "class",
+            title: course.nama_mk,
+            course: course.kode_mk,
+            date,
+            time,
+            endTime,
+            location: slot.kode_ruang || undefined,
+            lecturers: (course.pengajar ?? [])
+              .map(lecturerName)
+              .filter(Boolean),
+            courseCode: course.kode_mk,
+            classLetter: course.kelas,
+            url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
+          });
         });
       });
     }

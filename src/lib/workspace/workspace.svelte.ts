@@ -378,6 +378,20 @@ export class Workspace {
   /** Everything with a real date. Dateless work is kept apart. */
   events = $derived(this.#allEvents.filter((event) => !event.dateless));
   /**
+   * What Android schedules reminders from. Its week ahead runs into next
+   * week, so weekly classes come from this week and the next.
+   */
+  #reminderEvents = $derived.by(() =>
+    this.demo || !this.courses
+      ? this.events
+      : [
+          ...this.events.filter((event) => event.kind !== "class"),
+          ...classEvents(this.courses, this.today, 2).map((event) =>
+            this.eventName(event),
+          ),
+        ],
+  );
+  /**
    * Open assignments Classroom gives no date for at all: no due date and no
    * opening date. Listed apart, never placed on a day.
    */
@@ -935,7 +949,7 @@ export class Workspace {
       }
       if (!this.signedIn) return;
       const { enabled, classes, deadlines } = notifications.prefs;
-      const events = this.events;
+      const events = this.#reminderEvents;
       const language = locale.language;
       const timer = setTimeout(() => {
         const planned = enabled
