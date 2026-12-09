@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { invoke } from "@tauri-apps/api/core";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { android } from "$lib/platform";
   import { toast } from "svelte-sonner";
   import { errorMessage } from "$lib/errors";
   import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
@@ -112,10 +113,23 @@
         );
         toast.success(t("Saved {file}", { file: saved.filename }), {
           description: t("Saved to Downloads."),
-          action: {
-            label: t("Show in folder"),
-            onClick: () => void revealItemInDir(saved.path).catch(() => {}),
-          },
+          // On Android the path is a Downloads entry, opened in another app.
+          action: android
+            ? {
+                label: t("Open"),
+                onClick: () =>
+                  void invoke("android_open_download", {
+                    uri: saved.path,
+                  }).catch((err) =>
+                    toast.error(
+                      errorMessage(err, "This file cannot be opened."),
+                    ),
+                  ),
+              }
+            : {
+                label: t("Show in folder"),
+                onClick: () => void revealItemInDir(saved.path).catch(() => {}),
+              },
         });
       } catch (err) {
         toast.error(

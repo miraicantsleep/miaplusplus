@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_downloads;
 #[cfg(any(target_os = "android", test))]
 mod android_update;
 mod auth;
@@ -46,6 +48,7 @@ pub fn run() {
         .plugin(android_update::init())
         .plugin(auth::android_plugin())
         .plugin(location::android::init())
+        .plugin(android_downloads::init())
         .manage(android_update::UpdateState::default());
     // Check-in reads the device's position. WebView2 asks Windows itself, and
     // on Android wry asks for the location permission declared in the manifest;
@@ -113,6 +116,8 @@ pub fn run() {
             android_update::android_update_install,
             #[cfg(target_os = "android")]
             location::android::location_allowed,
+            #[cfg(target_os = "android")]
+            android_downloads::android_open_download,
         ])
         .build(context)
         .expect("error while building tauri application");

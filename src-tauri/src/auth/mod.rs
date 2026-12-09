@@ -878,11 +878,15 @@ pub async fn classroom_download_material(
     url: String,
     suggested_name: Option<String>,
 ) -> AuthResult<material_io::DownloadedMaterial> {
+    // Android saves into the app cache first; see android_downloads.rs.
+    #[cfg(target_os = "android")]
+    let download_dir = crate::android_downloads::staging(&app)?;
+    #[cfg(not(target_os = "android"))]
     let download_dir = app
         .path()
         .download_dir()
         .map_err(|_| "Could not locate your Downloads folder.".to_string())?;
-    app_request(
+    let saved = app_request(
         &app,
         &window,
         App::Classroom,
@@ -897,7 +901,23 @@ pub async fn classroom_download_material(
                 .await
         },
     )
-    .await
+    .await?;
+    #[cfg(target_os = "android")]
+    let saved = {
+        let handle = app.clone();
+        let (path, filename) = (saved.path, saved.filename);
+        let (path, filename) = tauri::async_runtime::spawn_blocking(move || {
+            crate::android_downloads::publish(&handle, path, filename)
+        })
+        .await
+        .map_err(|_| "Could not save the file to Downloads.".to_string())??;
+        material_io::DownloadedMaterial {
+            path,
+            filename,
+            bytes: saved.bytes,
+        }
+    };
+    Ok(saved)
 }
 
 #[tauri::command]
