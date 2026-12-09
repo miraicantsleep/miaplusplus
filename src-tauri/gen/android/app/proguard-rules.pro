@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# wry calls these RustWebView methods from Rust over JNI, but its generated
+# proguard-wry.pro does not keep them, so a release build strips them and
+# crashes (getCookies is called when sign-in finishes). Keep every public
+# method, so a method wry adds later is covered too.
+-keep class com.mirai.miaplusplus.RustWebView {
+  public <methods>;
+}
