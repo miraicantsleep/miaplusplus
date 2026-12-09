@@ -304,7 +304,6 @@
     /* Crosses a segment's course code without striking it through. */
     mix-blend-mode: var(--behind-text-blend);
     pointer-events: none;
-    transition: left 600ms var(--ease-out);
   }
   .now-label {
     position: absolute;
@@ -318,7 +317,6 @@
     font-weight: 600;
     line-height: 1.25;
     pointer-events: none;
-    transition: left 600ms var(--ease-out);
   }
   @media (forced-colors: active) {
     .now {

@@ -192,13 +192,31 @@ mod device {
                 Pick::Failed => had_failure = true,
             }
         }
+        let directory = app
+            .path()
+            .app_cache_dir()
+            .map_err(|_| DOWNLOAD_ERROR)?
+            .join("updates");
         let Some((version, entry)) = found else {
             return if had_failure {
                 Err(CHECK_ERROR.into())
             } else {
+                // Nothing newer: an APK left from an installed update goes.
+                let _ = std::fs::remove_dir_all(&directory);
                 Ok(None)
             };
         };
+        let path = directory.join("MIA++.apk");
+        let marker = directory.join("version");
+        // An APK fetched before the app restarted is used again instead of
+        // being downloaded again, once it still passes the signature check.
+        if std::fs::read_to_string(&marker).is_ok_and(|saved| saved == version)
+            && let Ok(bytes) = std::fs::read(&path)
+            && verified(&bytes, &entry.signature, &pubkey)
+        {
+            *state.ready.lock().map_err(|_| DOWNLOAD_ERROR)? = Some((version.clone(), path));
+            return Ok(Some(version));
+        }
         let _ = progress.send(());
         let response = client
             .get(&entry.url)
@@ -213,15 +231,11 @@ mod device {
         if !verified(&bytes, &entry.signature, &pubkey) {
             return Err(DOWNLOAD_ERROR.into());
         }
-        let directory = app
-            .path()
-            .app_cache_dir()
-            .map_err(|_| DOWNLOAD_ERROR)?
-            .join("updates");
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).map_err(|_| DOWNLOAD_ERROR)?;
-        let path = directory.join("MIA++.apk");
         std::fs::write(&path, &bytes).map_err(|_| DOWNLOAD_ERROR)?;
+        // Written last, so a cut-off download is never taken as complete.
+        std::fs::write(&marker, &version).map_err(|_| DOWNLOAD_ERROR)?;
         *state.ready.lock().map_err(|_| DOWNLOAD_ERROR)? = Some((version.clone(), path));
         Ok(Some(version))
     }

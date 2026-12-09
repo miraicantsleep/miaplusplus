@@ -281,3 +281,15 @@
     --course-solid: CanvasText;
   }
 }
+
+/* Bars that stay on screen while the page scrolls under them. A phone
+   repaints a blur on every scrolled frame, so there they are solid. */
+:root {
+  --bar-blur: saturate(1.4) blur(12px);
+}
+@media (max-width: 47.99rem) {
+  :root {
+    --bar-blur: none;
+    --bar-fill: 100%;
+  }
+}

@@ -690,11 +690,23 @@ export class Workspace {
         } catch {
           // Keep the default layout.
         }
-        const timer = setInterval(() => (this.now = Date.now()), 30_000);
+        // Everything on screen counts in minutes, so the clock ticks on the
+        // minute (one wake-up a minute) and catches up when the app returns.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const tick = () => {
+          clearTimeout(timer);
+          this.now = Date.now();
+          timer = setTimeout(tick, 60_000 - (this.now % 60_000) + 50);
+        };
+        tick();
+        const onVisible = () =>
+          document.visibilityState === "visible" && tick();
+        document.addEventListener("visibilitychange", onVisible);
         return () => {
           this.#clearSources();
           stop();
-          clearInterval(timer);
+          clearTimeout(timer);
+          document.removeEventListener("visibilitychange", onVisible);
         };
       }),
     );
@@ -891,6 +903,12 @@ export class Workspace {
       };
       const poll = () => {
         if (!active) return;
+        // A phone does not poll in the background; coming back checks again.
+        if (android && document.visibilityState === "hidden") {
+          if (timer) clearTimeout(timer);
+          timer = null;
+          return;
+        }
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
           schedule(true);
           return;
@@ -929,9 +947,17 @@ export class Workspace {
       )
         return;
       const refresh = () => void this.liveClass.load();
+      const age = () => Date.now() - (this.liveClass.updatedAt ?? 0);
       untrack(refresh);
-      const timer = setInterval(refresh, 60_000);
-      const onFocus = () => document.visibilityState === "visible" && refresh();
+      // In the background a phone asks every 5 minutes instead of every
+      // minute, sparing the radio; returning to the app asks at once.
+      const timer = setInterval(() => {
+        if (android && document.visibilityState === "hidden" && age() < 300_000)
+          return;
+        refresh();
+      }, 60_000);
+      const onFocus = () =>
+        document.visibilityState === "visible" && age() > 20_000 && refresh();
       document.addEventListener("visibilitychange", onFocus);
       return () => {
         clearInterval(timer);

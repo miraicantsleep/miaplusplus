@@ -19,7 +19,7 @@ use zeroize::Zeroize;
 
 const PORTAL_AUTH: &str = "https://portal.its.ac.id/api/auth";
 // Each poll reads only local window state, never the network.
-const POLL: Duration = Duration::from_millis(100);
+const POLL: Duration = Duration::from_millis(250);
 pub(super) type AuthResult<T> = Result<T, String>;
 
 /// Typestate for one generation of auth work. Every `begin` starts a new

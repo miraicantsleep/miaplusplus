@@ -84,8 +84,13 @@ class AppUpdates {
         if (!active || !supported) return;
         this.phase = { kind: "idle" };
         firstCheck = window.setTimeout(() => void this.check(true), 2500);
+        // A phone checks only while the app is open: an update found in the
+        // background could not install until the app is left again anyway.
         interval = window.setInterval(
-          () => void this.check(true),
+          () => {
+            if (android && document.visibilityState === "hidden") return;
+            void this.check(true);
+          },
           60 * 60 * 1000,
         );
       })

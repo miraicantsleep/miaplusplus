@@ -39,9 +39,13 @@
     z-index: 20;
     padding-inline: var(--page-gutter);
     border-bottom: 1px solid var(--line);
-    background: color-mix(in oklch, var(--bg) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(
+      in oklch,
+      var(--bg) var(--bar-fill, 92%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bar-blur);
+    backdrop-filter: var(--bar-blur);
   }
   .row {
     display: flex;

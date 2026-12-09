@@ -105,9 +105,13 @@
     height: calc(3rem + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) var(--space-2) 0 var(--space-4);
     border-bottom: 1px solid var(--line);
-    background: color-mix(in oklch, var(--bg) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(
+      in oklch,
+      var(--bg) var(--bar-fill, 92%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bar-blur);
+    backdrop-filter: var(--bar-blur);
   }
   /* A flex box, not a line box: an inline line would sit the mark on the
      text baseline, a few pixels above the search and account buttons. */
@@ -136,9 +140,13 @@
     padding: var(--space-1) var(--space-1)
       calc(var(--space-1) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
-    background: color-mix(in oklch, var(--bg-sidebar) 94%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(
+      in oklch,
+      var(--bg-sidebar) var(--bar-fill, 94%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bar-blur);
+    backdrop-filter: var(--bar-blur);
   }
   .tabbar a {
     position: relative;

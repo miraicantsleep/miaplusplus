@@ -155,8 +155,21 @@ export type StudyTerm = {
   ips: number | null;
 };
 
+// Building an Intl.DateTimeFormat is slow next to using one, and list views
+// format thousands of dates, so each locale and option set is built once.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let made = formatters.get(key);
+  if (!made) {
+    made = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, made);
+  }
+  return made;
+}
+
 export function jakartaToday(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en", {
+  const parts = formatter("en", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
     month: "2-digit",
@@ -183,7 +196,7 @@ export function formatDay(
   options: Intl.DateTimeFormatOptions,
   locale = "en-GB",
 ) {
-  return new Intl.DateTimeFormat(locale, {
+  return formatter(locale, {
     ...options,
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
@@ -194,7 +207,7 @@ export function eventTimestamp(event: AgendaEvent): number {
 }
 
 export function formatJakartaTime(date: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
+  return formatter("en-GB", {
     timeZone: "Asia/Jakarta",
     hour: "2-digit",
     minute: "2-digit",
