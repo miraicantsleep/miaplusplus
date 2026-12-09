@@ -379,6 +379,29 @@ fn verify(
     ));
     result
 }
+/// The portal page reported who signed in, but a script on that page could
+/// say anything. Ask the portal again from here with the captured cookie,
+/// keep its answer, and refuse a session that belongs to someone else.
+fn confirm_identity(
+    app: &tauri::AppHandle,
+    reported: &Status,
+    session: Session,
+) -> AuthResult<(Status, Option<Session>)> {
+    let cancel = auth(app).cancel.clone();
+    let body = tauri::async_runtime::block_on(apps::portal_identity(&session, cancel))?;
+    let confirmed = identity(&body)?;
+    if !same_account(reported, &confirmed) {
+        return Err("ITS did not confirm the signed-in account. Please retry.".into());
+    }
+    Ok((confirmed, Some(session)))
+}
+fn same_account(reported: &Status, confirmed: &Status) -> bool {
+    reported
+        .username
+        .as_deref()
+        .zip(confirmed.username.as_deref())
+        .is_some_and(|(left, right)| left.eq_ignore_ascii_case(right))
+}
 fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
     let cookies = window
         .cookies_for_url("https://my.its.ac.id/".parse().unwrap())
@@ -468,7 +491,8 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
                     deadline.min(Instant::now() + Duration::from_secs(18)),
                 ) {
                     Ok(status) if status.state == Phase::SignedIn => {
-                        return Ok((status, Some(capture(&window)?)));
+                        let session = capture(&window)?;
+                        return confirm_identity(app, &status, session);
                     }
                     Err(error) => {
                         let mut inner = auth(app);
@@ -1453,5 +1477,23 @@ mod tests {
             .state,
             Phase::SignedIn
         );
+    }
+
+    #[test]
+    fn sign_in_keeps_only_the_account_the_portal_confirms() {
+        let account = |name: &str| Status {
+            username: Some(name.into()),
+            ..Status::new(Phase::SignedIn)
+        };
+        assert!(same_account(&account("5025231000"), &account("5025231000")));
+        assert!(same_account(&account("Student"), &account("student")));
+        assert!(!same_account(
+            &account("5025231000"),
+            &account("5025231999")
+        ));
+        assert!(!same_account(
+            &Status::new(Phase::SignedIn),
+            &account("5025231000")
+        ));
     }
 }
