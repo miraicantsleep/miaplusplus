@@ -142,13 +142,25 @@
     color: var(--fg-muted);
   }
   @media (max-width: 40rem) {
+    /* A phone has no room for a frame inside the page's own margins: the
+       days sit on the page, parted by space and a hairline. */
+    .agenda {
+      border: 0;
+      border-radius: 0;
+      background: none;
+      overflow: visible;
+    }
     .day {
       grid-template-columns: minmax(0, 1fr);
-      padding: var(--space-2);
+      gap: var(--space-1);
+      padding: var(--space-4) 0;
+    }
+    .day:first-child {
+      padding-top: 0;
     }
     /* The day's name lines up with the times in its rows. */
     h2 {
-      padding: var(--space-1) var(--row-inset) 0;
+      padding: 0 var(--row-inset);
     }
     .label {
       display: inline-flex;

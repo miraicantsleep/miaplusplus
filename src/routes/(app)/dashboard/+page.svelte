@@ -864,4 +864,24 @@
       min-height: 2.25rem;
     }
   }
+  /* A phone reads Today as one long column: sections part with real space
+     and a stronger heading, so each reads as its own stop. */
+  @container (max-width: 39.99rem) {
+    .primary,
+    .rail {
+      gap: var(--space-8);
+    }
+    .today .rail {
+      padding-top: var(--space-8);
+    }
+    .rail > :global(.block + .block) {
+      padding-top: var(--space-8);
+    }
+    .today :global(.block) {
+      gap: var(--space-3);
+    }
+    .today :global(.block-head h2) {
+      font-size: var(--text-base);
+    }
+  }
 </style>

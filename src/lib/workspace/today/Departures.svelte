@@ -82,6 +82,24 @@
   }
 </script>
 
+<!-- Rendered in the status column, or, in a narrow board, on the line under
+     the title; CSS shows exactly one, so it is read once. -->
+{#snippet status(event: AgendaEvent, state: Standing, deadline: boolean)}
+  {#if state === "now"}<span class="live pulse" aria-hidden="true"
+    ></span>{:else if state === "done" && !deadline}<Icon
+      name="check"
+      size={12}
+    />{/if}
+  <span class="status-text">
+    {#if state === "now"}<span class="sr-only"
+        >{t("In progress.")}
+      </span>{:else if state === "next"}<span class="next-label"
+        >{t("Next")}</span
+      >
+    {/if}{statusText(event, state)}
+  </span>
+{/snippet}
+
 <ol class="board" class:dense class:flush aria-label={label}>
   {#if !dense}
     <li class="columns" aria-hidden="true">
@@ -111,7 +129,7 @@
           <CourseTag name={courseOf(event)} />
           <span class="names">
             <span class="title">{event.title}</span>
-            <span class="sub"
+            <span class="sub" class:roomed={!deadline && event.location}
               ><span class="sub-text"
                 >{deadline
                   ? event.course
@@ -120,7 +138,9 @@
                     : duration(event.time, event.endTime) || t("Class")}</span
               >{#if event.location}<span class="sub-room"
                   ><span class="plate small">{event.location}</span></span
-                >{/if}</span
+                >{/if}<span class="sub-status"
+                >{@render status(event, state, deadline)}</span
+              ></span
             >
           </span>
         </span>
@@ -129,21 +149,7 @@
             {#if event.location}<span class="plate">{event.location}</span>{/if}
           </span>
         {/if}
-        <span class="status">
-          {#if state === "now"}<span class="live pulse" aria-hidden="true"
-            ></span>{:else if state === "done" && !deadline}<Icon
-              name="check"
-              size={12}
-            />{/if}
-          <span class="status-text">
-            {#if state === "now"}<span class="sr-only"
-                >{t("In progress.")}
-              </span>{:else if state === "next"}<span class="next-label"
-                >{t("Next")}</span
-              >
-            {/if}{statusText(event, state)}
-          </span>
-        </span>
+        <span class="status">{@render status(event, state, deadline)}</span>
         {#if state === "now" && !deadline}
           <span
             class="elapsed"
@@ -310,6 +316,10 @@
   .sub-room {
     flex: none;
   }
+  /* The status's second home, used only by a narrow board. */
+  .sub-status {
+    display: none;
+  }
   .board:not(.dense) .sub-room {
     display: none;
   }
@@ -396,9 +406,36 @@
     }
     .row {
       --title-line: calc(var(--text-base) * 1.5);
-      grid-template-rows: auto auto;
-      row-gap: var(--space-1);
       align-items: start;
+      padding-block: var(--space-2-5, 0.625rem);
+    }
+    /* Two lines a row: the title, then where (or which course) and when.
+       The tag already names the course, so a class with a room drops its
+       second name. */
+    .status,
+    .sub.roomed .sub-text {
+      display: none;
+    }
+    .sub {
+      gap: var(--space-1-5);
+      margin-top: 0.125rem;
+    }
+    .sub-status {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: var(--space-1);
+      white-space: nowrap;
+    }
+    .sub-status::before {
+      content: "·";
+      margin-inline-end: var(--space-0-5);
+      color: var(--fg-faint);
+    }
+    .next .sub-status,
+    .now .sub-status {
+      color: var(--accent-ink);
+      font-weight: 500;
     }
     .dense .row {
       --title-line: calc(var(--text-sm) * 1.5);
@@ -414,14 +451,6 @@
     }
     .course > :global(.tag) {
       margin-top: calc((var(--title-line) - 1.125rem) / 2);
-    }
-    .status {
-      grid-row: 2;
-      grid-column: 2;
-      justify-content: flex-start;
-      /* Line up with the title, past the course tag. */
-      padding-inline-start: calc(2.25rem + var(--space-2-5, 0.625rem));
-      font-size: var(--text-xs);
     }
   }
   @media (forced-colors: active) {

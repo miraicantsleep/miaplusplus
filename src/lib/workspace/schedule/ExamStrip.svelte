@@ -241,8 +241,25 @@
     font-weight: 500;
   }
   @media (max-width: 38rem) {
+    /* On a phone the exams sit on the page like the lists around them,
+       not in a frame of their own. */
+    h2 {
+      font-size: var(--text-base);
+    }
+    .exams {
+      gap: var(--space-3);
+    }
+    .rows {
+      border: 0;
+      border-radius: 0;
+      background: none;
+    }
     .row {
       grid-template-columns: minmax(0, 1fr) auto;
+      padding-inline: 0;
+    }
+    .rows li:first-child .row {
+      padding-top: 0;
     }
     .date-col {
       grid-column: 1 / -1;

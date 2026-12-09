@@ -713,4 +713,18 @@
     font-size: var(--text-2xs);
     font-weight: 500;
   }
+  /* Phones: the panels sit on the page, parted by a hairline and space,
+     so the figures get the full width instead of a frame in a frame. */
+  @media (max-width: 47.99rem) {
+    .pair {
+      gap: var(--space-8);
+    }
+    .panel {
+      padding: var(--space-8) 0 0;
+      border: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      background: none;
+    }
+  }
 </style>
