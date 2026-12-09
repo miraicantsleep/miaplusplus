@@ -107,6 +107,13 @@ pub fn run() {
             tauri::RunEvent::Exit => {
                 tray::cleanup(_app);
             }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                tray::show_main(_app);
+            }
             _ => {}
         }
     });

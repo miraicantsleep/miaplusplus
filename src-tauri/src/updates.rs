@@ -108,6 +108,32 @@ fn installed_at(executable: &std::path::Path) -> bool {
         .is_some_and(|directory| directory.join("uninstall.exe").is_file())
 }
 
+/// An app bundle at `<name>.app/Contents/MacOS/<bin>` can replace itself
+/// unless it is running out of a mounted disk image or App Translocation.
+#[cfg(target_os = "macos")]
+fn installed_at(executable: &std::path::Path) -> bool {
+    let Some(macos_dir) = executable.parent() else {
+        return false;
+    };
+    let Some(contents_dir) = macos_dir.parent() else {
+        return false;
+    };
+    let Some(bundle_dir) = contents_dir.parent() else {
+        return false;
+    };
+    macos_dir.file_name().is_some_and(|name| name == "MacOS")
+        && contents_dir
+            .file_name()
+            .is_some_and(|name| name == "Contents")
+        && bundle_dir
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+        && !bundle_dir.starts_with("/Volumes")
+        && !bundle_dir
+            .components()
+            .any(|component| component.as_os_str() == "AppTranslocation")
+}
+
 pub fn configured(config: &tauri::utils::config::Config) -> bool {
     config
         .plugins
@@ -120,8 +146,12 @@ pub fn configured(config: &tauri::utils::config::Config) -> bool {
 
 /// Whether this copy can replace itself. Windows asks for the NSIS
 /// uninstaller; on Linux the updater plugin rewrites the AppImage named by
-/// `$APPIMAGE`, so that file is the installation.
-#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+/// `$APPIMAGE`, so that file is the installation; on macOS it swaps the
+/// running `.app` bundle on disk.
+#[cfg(any(
+    all(target_os = "windows", target_arch = "x86_64"),
+    target_os = "macos"
+))]
 fn installed() -> bool {
     std::env::current_exe().is_ok_and(|path| installed_at(&path))
 }
@@ -133,7 +163,8 @@ fn installed() -> bool {
 
 #[cfg(not(any(
     all(target_os = "windows", target_arch = "x86_64"),
-    target_os = "linux"
+    target_os = "linux",
+    target_os = "macos"
 )))]
 fn installed() -> bool {
     false
@@ -326,5 +357,27 @@ mod tests {
         assert!(!installed_at(&executable));
         std::fs::write(directory.path().join("uninstall.exe"), []).unwrap();
         assert!(installed_at(&executable));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn installed_bundle_is_an_app_outside_volumes_and_translocation() {
+        use std::path::Path;
+
+        assert!(installed_at(Path::new(
+            "/Applications/MIA++.app/Contents/MacOS/miaplusplus"
+        )));
+        assert!(installed_at(Path::new(
+            "/Users/student/Applications/MIA++.app/Contents/MacOS/miaplusplus"
+        )));
+        assert!(!installed_at(Path::new(
+            "/Volumes/MIA++/MIA++.app/Contents/MacOS/miaplusplus"
+        )));
+        assert!(!installed_at(Path::new(
+            "/private/var/folders/aa/bb/T/AppTranslocation/1234/d/MIA++.app/Contents/MacOS/miaplusplus"
+        )));
+        assert!(!installed_at(Path::new(
+            "/Users/student/miaplusplus/src-tauri/target/debug/miaplusplus"
+        )));
     }
 }
