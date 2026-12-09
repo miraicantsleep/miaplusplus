@@ -18,7 +18,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroize;
 
 const PORTAL_AUTH: &str = "https://portal.its.ac.id/api/auth";
-const POLL: Duration = Duration::from_millis(400);
+// Each poll reads only local window state, never the network.
+const POLL: Duration = Duration::from_millis(100);
 pub(super) type AuthResult<T> = Result<T, String>;
 
 /// Typestate for one generation of auth work. Every `begin` starts a new
@@ -465,8 +466,11 @@ fn session_from(
     }
     .central_only()
 }
+/// The wait after `failures` portal checks that did not find a signed-in
+/// account. The portal often needs a moment after the redirect before it
+/// reports the account, so the first retries come quickly.
 fn probe_delay(failures: u32) -> Duration {
-    Duration::from_secs(2u64.saturating_pow(failures).min(30))
+    Duration::from_millis(250u64.saturating_mul(1 << failures.min(7)).min(30_000))
 }
 fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     let saved = auth(app).session.clone();
@@ -495,9 +499,15 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     #[cfg(target_os = "android")]
     let builder = builder.activity_name("SignInActivity");
     let window = builder.build().map_err(|_| "Could not open ITS sign-in")?;
+    // Set once the session is captured: the window is then closed by us, and
+    // its closing must not cancel the identity check that follows.
+    let captured = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let close_app = app.clone();
+    let closed_by_us = captured.clone();
     window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
+        if matches!(event, tauri::WindowEvent::Destroyed)
+            && !closed_by_us.load(std::sync::atomic::Ordering::SeqCst)
+        {
             let app = close_app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 let mut inner = auth(&app);
@@ -539,6 +549,10 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
                 ) {
                     Ok(status) if status.state == Phase::SignedIn => {
                         let session = capture(&window)?;
+                        // Nothing more is needed from the page, so it closes
+                        // now instead of after the identity check.
+                        captured.store(true, std::sync::atomic::Ordering::SeqCst);
+                        close_sign_in(app, &window);
                         return confirm_identity(app, &status, session);
                     }
                     Err(error) => {
@@ -554,9 +568,12 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
                     _ => {}
                 }
                 failures = failures.saturating_add(1);
-            }
-            let until = deadline.min(Instant::now() + probe_delay(failures));
-            while active(app, id) && Instant::now() < until {
+                let until = deadline.min(Instant::now() + probe_delay(failures));
+                while active(app, id) && Instant::now() < until {
+                    std::thread::sleep(POLL);
+                }
+            } else {
+                // Only the window's address is read here, so check often.
                 std::thread::sleep(POLL);
             }
         }
@@ -564,12 +581,21 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     })();
     // Publish success before Destroyed can cancel it.
     finish(app, id, result, true);
+    if !captured.load(std::sync::atomic::Ordering::SeqCst) {
+        close_sign_in(app, &window);
+    }
+    Ok(())
+}
+/// Closes the sign-in window and brings the app back to the front.
+fn close_sign_in(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
     let _ = window.close();
     #[cfg(target_os = "android")]
     if let Some(activity) = app.try_state::<SignInActivity>() {
         let _ = activity.0.run_mobile_plugin::<()>("finish", ());
     }
-    Ok(())
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_focus();
+    }
 }
 fn finish(
     app: &tauri::AppHandle,
@@ -1475,9 +1501,10 @@ mod tests {
     }
     #[test]
     fn verification_retries_back_off_and_are_bounded() {
-        assert_eq!(probe_delay(0), Duration::from_secs(1));
-        assert_eq!(probe_delay(1), Duration::from_secs(2));
-        assert_eq!(probe_delay(4), Duration::from_secs(16));
+        assert_eq!(probe_delay(1), Duration::from_millis(500));
+        assert_eq!(probe_delay(2), Duration::from_secs(1));
+        assert_eq!(probe_delay(5), Duration::from_secs(8));
+        assert_eq!(probe_delay(7), Duration::from_secs(30));
         assert_eq!(probe_delay(100), Duration::from_secs(30));
     }
     #[test]
