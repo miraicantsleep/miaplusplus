@@ -16,6 +16,7 @@ import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
 import { tray } from "./tray.svelte";
+import { updates } from "$lib/updates/updates.svelte";
 import {
   checkInNotices,
   dueNotices,
@@ -702,6 +703,7 @@ export class Workspace {
           this.#clearSources();
           this.sheetOpen = false;
           this.selected = null;
+          updates.open = false;
           if (this.auth.native) this.commandOpen = false;
         });
       }

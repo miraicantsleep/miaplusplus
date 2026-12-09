@@ -7,6 +7,7 @@
   import Icon, { type IconName } from "$lib/components/ui/Icon.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme } from "$lib/styles/theme.svelte";
+  import { updates } from "$lib/updates/updates.svelte";
   import { eventTimestamp, sampleAttendance, type AgendaEvent } from "../data";
   import { courseOf, dayLabel } from "$lib/workspace/display-format.svelte";
   import {
@@ -81,6 +82,28 @@
       icon: "desktop",
       hidden: theme.preference === "system",
       run: () => theme.set("system"),
+    },
+    {
+      id: "about",
+      label: t("About MIA++"),
+      icon: "info",
+      run: () => updates.show(),
+    },
+    {
+      id: "updates",
+      label:
+        updates.phase.kind === "ready"
+          ? t("Restart to update")
+          : t("Check for updates"),
+      icon: "download-simple",
+      hidden: updates.phase.kind === "unsupported",
+      run: () => {
+        if (updates.phase.kind === "ready") {
+          void updates.restart();
+          return;
+        }
+        updates.show(true);
+      },
     },
     {
       id: "shortcuts",

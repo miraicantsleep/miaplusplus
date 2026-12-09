@@ -1,4 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { toast } from "svelte-sonner";
 import { t } from "$lib/i18n/locale.svelte";
 
@@ -30,6 +31,15 @@ class DesktopUpdates {
     let active = true;
     let firstCheck: number | undefined;
     let interval: number | undefined;
+    let unlisten: (() => void) | undefined;
+    void listen("tray-check-updates", () => {
+      if (active) this.show(true);
+    })
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {});
     void invoke<boolean>("desktop_update_supported")
       .then((supported) => {
         if (!active || !supported) return;
@@ -43,14 +53,15 @@ class DesktopUpdates {
       .catch(() => {});
     return () => {
       active = false;
+      unlisten?.();
       window.clearTimeout(firstCheck);
       window.clearInterval(interval);
     };
   }
 
-  show() {
+  show(autoCheck = false) {
     this.open = true;
-    if (this.phase.kind === "idle") void this.check();
+    if (autoCheck) void this.check();
   }
 
   async check(background = false) {

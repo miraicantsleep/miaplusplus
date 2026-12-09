@@ -4,8 +4,6 @@ mod location;
 mod tray;
 #[cfg(desktop)]
 mod updates;
-#[cfg(desktop)]
-use tauri::Manager;
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
@@ -17,11 +15,7 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
+        tray::show_main(app);
     }));
     #[cfg(desktop)]
     let builder = {
@@ -85,6 +79,8 @@ pub fn run() {
             #[cfg(desktop)]
             tray::desktop_set_minimize_to_tray,
             #[cfg(desktop)]
+            tray::desktop_quit,
+            #[cfg(desktop)]
             updates::desktop_update_supported,
             #[cfg(desktop)]
             updates::desktop_update_check,
@@ -95,8 +91,17 @@ pub fn run() {
         .expect("error while building tauri application");
     app.run(|_app, _event| {
         #[cfg(desktop)]
-        if matches!(_event, tauri::RunEvent::ExitRequested { code: None, .. }) {
-            updates::install_on_exit(_app);
+        match _event {
+            tauri::RunEvent::ExitRequested {
+                code: None | Some(0),
+                ..
+            } => {
+                updates::install_on_exit(_app);
+            }
+            tauri::RunEvent::Exit => {
+                tray::cleanup(_app);
+            }
+            _ => {}
         }
     });
 }

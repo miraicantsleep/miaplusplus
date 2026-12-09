@@ -3,9 +3,9 @@ use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-// The public Atom feed lists published releases (drafts never appear) and,
-// unlike the REST API, is not limited to 60 requests an hour per IP, which a
-// campus network shared by many students would exhaust.
+// The public Atom feed avoids GitHub's 60 req/hr REST API limit on shared
+// campus IPs. It also lists bare git tags and unpublished drafts, so each
+// candidate tag's `latest.json` is probed and 404s are skipped as unpublished.
 const RELEASE_FEED: &str = "https://github.com/miraicantsleep/miaplusplus/releases.atom";
 const RELEASE_TAG: &str = "https://github.com/miraicantsleep/miaplusplus/releases/tag/";
 const RELEASE_DOWNLOAD: &str = "https://github.com/miraicantsleep/miaplusplus/releases/download/";
@@ -43,23 +43,49 @@ fn newer_releases(feed: &str, current: &Version) -> Vec<(Version, String)> {
     releases
 }
 
-async fn check_release(app: &AppHandle, version: &Version, tag: &str) -> Option<Update> {
+enum ReleaseCheck {
+    Found(Box<Update>),
+    /// Tag has no published `latest.json` (bare tag, draft, or pre-updater release).
+    Unpublished,
+    /// Network error, non-404 status, or manifest mismatch.
+    Failed,
+}
+
+async fn check_release(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    version: &Version,
+    tag: &str,
+) -> ReleaseCheck {
     // SemVer tags can contain '+' in their build metadata, which GitHub encodes.
     let release_root = format!("{RELEASE_DOWNLOAD}{}/", tag.replace('+', "%2B"));
-    let manifest = Url::parse(&format!("{release_root}latest.json")).ok()?;
-    let update = app
-        .updater_builder()
-        .endpoints(vec![manifest])
-        .ok()?
-        .timeout(Duration::from_secs(20))
-        .build()
-        .ok()?
-        .check()
-        .await
-        .ok()??;
-    (update.version == version.to_string()
-        && update.download_url.as_str().starts_with(&release_root))
-    .then_some(update)
+    let Ok(manifest) = Url::parse(&format!("{release_root}latest.json")) else {
+        return ReleaseCheck::Failed;
+    };
+    match client.head(manifest.clone()).send().await {
+        Ok(response) if response.status() == reqwest::StatusCode::NOT_FOUND => {
+            return ReleaseCheck::Unpublished;
+        }
+        Ok(response) if !response.status().is_success() => return ReleaseCheck::Failed,
+        Err(_) => return ReleaseCheck::Failed,
+        Ok(_) => {}
+    }
+    let Ok(builder) = app.updater_builder().endpoints(vec![manifest]) else {
+        return ReleaseCheck::Failed;
+    };
+    let Ok(updater) = builder.timeout(Duration::from_secs(20)).build() else {
+        return ReleaseCheck::Failed;
+    };
+    match updater.check().await {
+        Ok(Some(update))
+            if update.version == version.to_string()
+                && update.download_url.as_str().starts_with(&release_root) =>
+        {
+            ReleaseCheck::Found(Box::new(update))
+        }
+        Ok(None) => ReleaseCheck::Unpublished,
+        Ok(Some(_)) | Err(_) => ReleaseCheck::Failed,
+    }
 }
 
 /// The NSIS install can replace its own executable; a portable copy cannot.
@@ -127,11 +153,12 @@ pub async fn desktop_update_check(
         return Ok(Some(ready.update.version.clone()));
     }
     let current = &app.package_info().version;
-    let feed = reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|_| CHECK_ERROR)?
+        .map_err(|_| CHECK_ERROR)?;
+    let feed = client
         .get(RELEASE_FEED)
         .send()
         .await
@@ -144,17 +171,26 @@ pub async fn desktop_update_check(
     if releases.is_empty() {
         return Ok(None);
     }
-    // A release built before updates were signed has no latest.json: fall back
-    // to the next newest rather than stall on it.
+    // Skip unpublished draft tags or releases without a signed latest.json
+    // rather than failing the check while a new release is still building.
     let mut found = None;
+    let mut had_failure = false;
     for (version, tag) in releases.iter().take(3) {
-        if let Some(update) = check_release(&app, version, tag).await {
-            found = Some(update);
-            break;
+        match check_release(&app, &client, version, tag).await {
+            ReleaseCheck::Found(update) => {
+                found = Some(*update);
+                break;
+            }
+            ReleaseCheck::Unpublished => continue,
+            ReleaseCheck::Failed => had_failure = true,
         }
     }
     let Some(mut update) = found else {
-        return Err(CHECK_ERROR.into());
+        return if had_failure {
+            Err(CHECK_ERROR.into())
+        } else {
+            Ok(None)
+        };
     };
     let _ = progress.send(());
     update.timeout = Some(Duration::from_secs(300));
@@ -199,7 +235,12 @@ pub fn desktop_update_restart(
     if !supported(&app) {
         return Err(INSTALL_ERROR.into());
     }
-    install(&state, true)
+    install(&state, true)?;
+    // Windows NSIS relaunches the app itself; on Linux AppImage and macOS
+    // `install()` only replaces the bundle on disk.
+    #[cfg(not(target_os = "windows"))]
+    app.request_restart();
+    Ok(())
 }
 
 #[cfg(test)]

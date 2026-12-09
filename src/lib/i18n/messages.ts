@@ -28,6 +28,16 @@ export const indonesian = {
   "Sign-in was cancelled.": "Login dibatalkan.",
   "It is only approximate; turn on Wi-Fi for a precise one.":
     "Lokasi masih perkiraan; nyalakan Wi-Fi biar lebih akurat.",
+  "This device has no Wi-Fi to locate it with.":
+    "Perangkat ini tidak punya Wi-Fi untuk deteksi lokasi.",
+  "Not enough nearby Wi-Fi networks were found to estimate your location.":
+    "Jaringan Wi-Fi di sekitar belum cukup untuk deteksi lokasi.",
+  "Nearby Wi-Fi networks are not in the location database yet.":
+    "Jaringan Wi-Fi di sekitar belum terdaftar di database lokasi.",
+  "Could not reach the Wi-Fi location service. Check your connection and try again.":
+    "Layanan lokasi Wi-Fi tidak bisa dihubungi. Cek koneksi lalu coba lagi.",
+  "Your location could not be found from nearby Wi-Fi.":
+    "Lokasi tidak ditemukan dari jaringan Wi-Fi di sekitar.",
   "Internal Error": "Error internal",
   "Not Found": "Tidak ditemukan",
   "Kode presensi tidak valid. (Sample data: any other code works.)":
@@ -157,6 +167,15 @@ export const indonesian = {
   "Also due for this course": "Deadline lain di matkul ini",
   "An independent student project, not affiliated with ITS. You sign in through the official myITS window.":
     "Proyek mahasiswa independen, bukan aplikasi resmi ITS. Login tetap lewat myITS resmi.",
+  "About MIA++": "Tentang MIA++",
+  About: "Tentang",
+  "Version {version} is ready": "Versi {version} siap dipasang",
+  "Installs when you close MIA++.": "Terpasang saat MIA++ ditutup.",
+  "Downloading update…": "Mengunduh update…",
+  "Checking for updates…": "Mengecek update…",
+  "Up to date": "Sudah versi terbaru",
+  "Get newer versions on GitHub.": "Unduh versi terbaru di GitHub.",
+  Releases: "Rilis",
   Announcements: "Pengumuman",
   "Announcements from some courses could not be loaded.":
     "Sebagian pengumuman gagal dimuat.",

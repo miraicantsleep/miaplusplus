@@ -6,6 +6,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { fly } from "svelte/transition";
   import { isTyping } from "$lib/workspace/keys";
+  import { updates } from "$lib/updates/updates.svelte";
   import CommandMenu from "$lib/workspace/shell/CommandMenu.svelte";
   import EventSheet from "$lib/workspace/shell/EventSheet.svelte";
   import CheckInDialog from "$lib/workspace/presensi/CheckInDialog.svelte";
@@ -33,6 +34,7 @@
     ws.commandOpen ||
       ws.sheetOpen ||
       ws.shortcutsOpen ||
+      updates.open ||
       ws.logoutOpen ||
       ws.checkInOpen,
   );
@@ -47,6 +49,7 @@
         !ws.sheetOpen &&
         !ws.logoutOpen &&
         !ws.shortcutsOpen &&
+        !updates.open &&
         !ws.checkInOpen
       )
         ws.commandOpen = !ws.commandOpen;

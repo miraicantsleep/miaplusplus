@@ -9,7 +9,6 @@
   import Segmented from "$lib/components/ui/Segmented.svelte";
   import Sheet from "$lib/components/ui/Sheet.svelte";
   import LanguageOptions from "$lib/components/LanguageOptions.svelte";
-  import UpdateMenuItem from "$lib/updates/UpdateMenuItem.svelte";
   import { updates } from "$lib/updates/updates.svelte";
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { getWorkspace } from "../workspace.svelte";
@@ -193,25 +192,24 @@
         </section>
       {/if}
 
-      {#if updates.phase.kind !== "unsupported"}
-        <section class="sheet-group">
-          <button
-            type="button"
-            class="sheet-action"
-            onclick={() => {
-              sheetOpen = false;
-              updates.show();
-            }}
-          >
-            <Icon name="download-simple" size={16} />
-            <span
-              >{updates.phase.kind === "ready"
-                ? t("Restart to update")
-                : t("Check for updates")}</span
-            >
-          </button>
-        </section>
-      {/if}
+      <section class="sheet-group">
+        <button
+          type="button"
+          class="sheet-action"
+          onclick={() => {
+            sheetOpen = false;
+            updates.show();
+          }}
+        >
+          <Icon name="info" size={16} />
+          <span class="toggle-label">{t("About MIA++")}</span>
+          {#if updates.phase.kind === "ready"}
+            <span class="update-pill">{t("Update ready")}</span>
+          {:else}
+            <Icon name="caret-right" size={14} />
+          {/if}
+        </button>
+      </section>
     </div>
 
     {#snippet footer()}
@@ -335,7 +333,6 @@
 
         <DropdownMenu.Separator class="ui-menu-separator" />
         <LanguageOptions />
-        <UpdateMenuItem />
 
         {#if ws.auth.native && !ws.demo}
           <DropdownMenu.Separator class="ui-menu-separator" />
@@ -386,6 +383,12 @@
         {/if}
 
         <DropdownMenu.Separator class="ui-menu-separator" />
+        <DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
+          <Icon name="info" size={16} />{t("About MIA++")}
+          {#if updates.phase.kind === "ready"}
+            <span class="trail update-pill">{t("Update ready")}</span>
+          {/if}
+        </DropdownMenu.Item>
         <DropdownMenu.Item
           class="ui-menu-item"
           onSelect={() => (ws.shortcutsOpen = true)}
@@ -665,6 +668,11 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-2);
+  }
+  .update-pill {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--accent-ink);
   }
   :global(.sheet-foot-btn) {
     flex: 1;

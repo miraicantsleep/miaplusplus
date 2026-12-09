@@ -5,12 +5,19 @@
   import { updates } from "./updates.svelte";
 </script>
 
-{#if updates.phase.kind !== "unsupported"}
-  <DropdownMenu.Separator class="ui-menu-separator" />
-  <DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
-    <Icon name="download-simple" size={16} />
-    {updates.phase.kind === "ready"
-      ? t("Restart to update")
-      : t("Check for updates")}
-  </DropdownMenu.Item>
-{/if}
+<DropdownMenu.Separator class="ui-menu-separator" />
+<DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
+  <Icon name="info" size={16} />
+  {t("About MIA++")}
+  {#if updates.phase.kind === "ready"}
+    <span class="trail update-pill">{t("Update ready")}</span>
+  {/if}
+</DropdownMenu.Item>
+
+<style>
+  .update-pill {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--accent-ink);
+  }
+</style>
