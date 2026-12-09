@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import {
   Importance,
   Schedule,
@@ -148,6 +149,10 @@ class Notifications {
       if (!(await this.#allowed())) return;
     }
     this.prefs[name] = value;
+    this.#savePrefs();
+  }
+
+  #savePrefs() {
     try {
       localStorage.setItem(prefsKey, JSON.stringify(this.prefs));
     } catch {
@@ -193,17 +198,25 @@ class Notifications {
     const stale = waiting.filter((id) => !wanted.has(id));
     if (stale.length) await cancel(stale).catch(() => {});
     const scheduled = new Set(waiting);
-    for (const item of planned) {
-      if (scheduled.has(item.id)) continue;
-      sendNotification({
-        id: item.id,
-        channelId,
-        title: item.title,
-        body: item.body,
-        schedule: Schedule.at(new Date(item.fireAt), false, true),
+    const fresh = planned.filter((item) => !scheduled.has(item.id));
+    if (!fresh.length) return;
+    // `batch`, not `sendNotification`: only batched notifications are saved
+    // by the plugin, which is what `pending()` reads and what Android
+    // re-arms after a reboot.
+    try {
+      await invoke("plugin:notification|batch", {
+        notifications: fresh.map((item) => ({
+          id: item.id,
+          channelId,
+          title: item.title,
+          body: item.body,
+          schedule: Schedule.at(new Date(item.fireAt), false, true),
+        })),
       });
-      this.#sent.set(item.key, item.at);
+    } catch {
+      return;
     }
+    for (const item of fresh) this.#sent.set(item.key, item.at);
     this.#saveSent();
   }
 
@@ -228,7 +241,9 @@ class Notifications {
       } catch {
         // Treat a failed check as a refusal.
       }
+      // Remembered, so a later launch does not ask (or complain) again.
       this.prefs.enabled = false;
+      this.#savePrefs();
       toast.error(
         t(
           android
