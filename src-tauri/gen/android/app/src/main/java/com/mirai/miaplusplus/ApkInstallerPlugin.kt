@@ -6,8 +6,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.webkit.WebView
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -27,8 +31,11 @@ class InstallArgs {
  *
  * Android 12+ lets an app update itself without asking once it is the
  * installer of record, which it becomes after it installs its first update.
- * Before that, Android shows its own confirmation (and, the very first
- * time, the "Install unknown apps" switch for MIA++).
+ * Before that, Android shows its own confirmation. The very first time,
+ * MIA++ also needs the "Install unknown apps" switch: that page is opened
+ * first, and the install continues when the user comes back with it on.
+ * (Android's own prompt for it ends the install, so the user would have to
+ * start it again.)
  */
 @TauriPlugin
 class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
@@ -54,6 +61,43 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve(JSObject().apply { put("started", false) })
       return
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+      !activity.packageManager.canRequestPackageInstalls()
+    ) {
+      pending = apk
+      val settings = Intent(
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${activity.packageName}")
+      )
+      try {
+        startActivityForResult(invoke, settings, "sourceAnswered")
+      } catch (error: Exception) {
+        // No such settings page; let Android's installer ask instead.
+        pending = null
+        start(invoke, apk)
+      }
+      return
+    }
+    start(invoke, apk)
+  }
+
+  /** The APK waiting for the "Install unknown apps" switch. */
+  private var pending: File? = null
+
+  @ActivityCallback
+  private fun sourceAnswered(invoke: Invoke, result: ActivityResult) {
+    val apk = pending
+    pending = null
+    if (apk != null && apk.isFile && activity.packageManager.canRequestPackageInstalls()) {
+      start(invoke, apk)
+      return
+    }
+    // Left off: the update stays ready, as if the install were cancelled.
+    invoke.resolve(JSObject().apply { put("started", true) })
+    failed(true)
+  }
+
+  private fun start(invoke: Invoke, apk: File) {
     Thread {
       try {
         commit(apk)
