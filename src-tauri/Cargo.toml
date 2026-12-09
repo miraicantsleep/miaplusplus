@@ -83,3 +83,9 @@ keyring-core = "1"
 [target.'cfg(target_os = "android")'.dependencies]
 keyring-core = "1"
 android-native-keyring-store = "2"
+
+# Scheduled Android reminders are lost on reboot in 2.8.1 (the saved copy is
+# empty). Fixed upstream in tauri-apps/plugins-workspace#3728; drop this once
+# a release after 2.8.1 is out.
+[patch.crates-io]
+tauri-plugin-notification = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "4140767e222a299eb1b2a1ac98f529151e37dfc6" }
