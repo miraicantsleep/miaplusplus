@@ -3,7 +3,7 @@ import { errorMessage } from "$lib/errors";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { goto } from "$app/navigation";
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "$lib/open-url";
 import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
 import { locale } from "$lib/i18n/locale.svelte";
@@ -1352,7 +1352,7 @@ export class Workspace {
       return;
     }
     event?.preventDefault();
-    openUrl(url).catch(() =>
+    openExternalUrl(url).catch(() =>
       toast.error("Could not open the link in your browser.", {
         description: "Check that a default browser is set, then try again.",
       }),

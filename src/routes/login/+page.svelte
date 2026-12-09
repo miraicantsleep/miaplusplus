@@ -3,6 +3,7 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { AuthSession } from "$lib/auth.svelte";
+  import { openExternalUrl } from "$lib/open-url";
   import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
   import Brand from "$lib/components/Brand.svelte";
   import Button from "$lib/components/ui/Button.svelte";
@@ -16,6 +17,12 @@
   let navigationError = $state("");
 
   onMount(() => auth.mount());
+
+  function openLink(event: MouseEvent, url: string) {
+    if (!auth.native) return;
+    event.preventDefault();
+    void openExternalUrl(url).catch(() => {});
+  }
 
   const photos = $derived([
     {
@@ -214,15 +221,22 @@
       <span class="place">{t("ITS Sukolilo, Surabaya")}</span>
       {#each photos as photo (photo.theme)}
         <span class="credit {photo.theme}"
-          ><a href={photo.source} target="_blank" rel="noopener noreferrer"
-            >{photo.title}</a
+          ><a
+            href={photo.source}
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={(event) => openLink(event, photo.source)}>{photo.title}</a
           >
           {#if photo.author}
             {t("by")}
             {photo.author},
           {/if}
           {#if photo.licenseUrl}
-            <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer"
+            <a
+              href={photo.licenseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onclick={(event) => openLink(event, photo.licenseUrl!)}
               >{photo.license}</a
             >
           {/if}</span

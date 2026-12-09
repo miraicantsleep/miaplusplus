@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { openExternalUrl } from "$lib/open-url";
   import { tick } from "svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Dialog from "$lib/components/ui/Dialog.svelte";
@@ -21,7 +21,7 @@
   function openLink(event: MouseEvent, url: string) {
     if (!native) return;
     event.preventDefault();
-    void openUrl(url).catch(() => {});
+    void openExternalUrl(url).catch(() => {});
   }
 
   $effect(() => {

@@ -1,5 +1,6 @@
 mod auth;
 mod location;
+mod opener;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -76,6 +77,7 @@ pub fn run() {
             auth::skem_get_progress,
             auth::snapshot_load,
             auth::snapshot_save,
+            opener::desktop_open_url,
             #[cfg(desktop)]
             tray::desktop_set_minimize_to_tray,
             #[cfg(desktop)]
