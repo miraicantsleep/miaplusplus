@@ -677,7 +677,8 @@ export const indonesian = {
     "MIA++ {version} bakal terpasang saat kamu keluar dari aplikasi.",
   "MIA++ {version} is ready to install.": "MIA++ {version} siap dipasang.",
   "Installs when you leave MIA++.": "Terpasang saat kamu keluar dari MIA++.",
-  "Android asks you to confirm it.": "Android bakal minta konfirmasi.",
+  "Installs when you tap Update now.":
+    "Terpasang saat kamu ketuk Update sekarang.",
   "Restart to update": "Restart untuk update",
   "Downloading the update…": "Mengunduh update…",
   "Couldn't install the update. Try again.":

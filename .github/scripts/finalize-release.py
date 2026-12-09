@@ -88,7 +88,7 @@ ANDROID = """\
 ### Install (Android)
 1. On your phone, download `MIA++_*_android.apk` below and open it. Android asks to allow installing apps from your browser or Files app the first time; allow it, then tap **Install**. It needs Android 7.0 or later.
 2. Sign in with your myITS account.
-3. After that, MIA++ updates itself: new versions download in the background. Android asks you to confirm the first update; on Android 12 and later, later updates install by themselves when you leave the app."""
+3. After that, MIA++ updates itself: new versions download in the background. For the first update, tap **Update now** and turn on **Allow from this source** for MIA++ when Android asks. On Android 12 and later, later updates install by themselves when you leave the app."""
 
 DATA = """\
 ### Your data

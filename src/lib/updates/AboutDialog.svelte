@@ -79,7 +79,7 @@
               {android
                 ? phase.silent
                   ? t("Installs when you leave MIA++.")
-                  : t("Android asks you to confirm it.")
+                  : t("Installs when you tap Update now.")
                 : t("Installs when you close MIA++.")}
             </p>
           {:else if phase.kind === "checking"}
