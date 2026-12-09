@@ -111,14 +111,11 @@
         <p class={["allowance", risk.state]}>
           <strong class="num">{allowanceText(risk, locale.language)}</strong>
           <span class="of num"
-            >{t(
-              "To reach the {minimum}% minimum, attend {required} of {planned} planned meetings.",
-              {
-                minimum: attendanceMinimum,
-                required: risk.required,
-                planned: Math.max(plan ?? plannedMeetings, risk.recorded),
-              },
-            )}</span
+            >{t("Need {required} of {planned} meetings for {minimum}%", {
+              minimum: attendanceMinimum,
+              required: risk.required,
+              planned: Math.max(plan ?? plannedMeetings, risk.recorded),
+            })}</span
           >
         </p>
       {/if}
@@ -329,16 +326,21 @@
   }
   .meetings li {
     display: grid;
-    grid-template-columns: 6rem 7rem auto;
+    grid-template-columns: minmax(4.5rem, 6rem) minmax(5.5rem, 7rem) auto;
     align-items: center;
+    gap: var(--space-1) var(--space-2);
     font-size: var(--text-sm);
   }
   .plate {
+    display: inline-flex;
+    align-items: center;
     justify-self: start;
-    padding: 0 0.3125rem;
+    height: 1.25rem;
+    padding: 0 0.375rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
-    font: 500 var(--text-xs) / 1.5 var(--font-mono);
+    background: var(--surface);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
   }
   .links a {
     display: inline-flex;
@@ -357,6 +359,7 @@
   @media (forced-colors: active) {
     .bar span,
     .key {
+      forced-color-adjust: none;
       background: CanvasText;
     }
   }

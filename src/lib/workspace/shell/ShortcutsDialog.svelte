@@ -32,8 +32,11 @@
       ],
     },
     {
-      title: t("Assignments"),
-      rows: [{ label: t("Filter assignments"), keys: ["/"] }],
+      title: t("Assignments and materials"),
+      rows: [
+        { label: t("Filter assignments or materials"), keys: ["/"] },
+        { label: t("Clear filter or close dialog"), keys: ["Esc"] },
+      ],
     },
   ]);
 </script>
@@ -41,7 +44,6 @@
 <Dialog
   bind:open={ws.shortcutsOpen}
   title={t("Keyboard shortcuts")}
-  description={t("Shortcuts work when you are not typing in a field.")}
   width="32rem"
 >
   <div class="groups">

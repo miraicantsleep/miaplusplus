@@ -1,10 +1,11 @@
 //! ITS sign-in and connection state.
 mod apps;
 mod logout;
+mod snapshot;
 mod storage;
 
 use self::apps::{App, AppStatus, Connection, ConnectionState};
-use self::apps::{classroom, mia, student_connect};
+use self::apps::{classroom, material_io, mia, student_connect};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -272,7 +273,7 @@ pub(super) fn allowed(url: &tauri::Url) -> bool {
             )
         )
 }
-fn local_origin(url: &tauri::Url) -> bool {
+pub(crate) fn local_origin(url: &tauri::Url) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
         return false;
     }
@@ -390,6 +391,29 @@ fn verify(
     ));
     result
 }
+/// The portal page reported who signed in, but a script on that page could
+/// say anything. Ask the portal again from here with the captured cookie,
+/// keep its answer, and refuse a session that belongs to someone else.
+fn confirm_identity(
+    app: &tauri::AppHandle,
+    reported: &Status,
+    session: Session,
+) -> AuthResult<(Status, Option<Session>)> {
+    let cancel = auth(app).cancel.clone();
+    let body = tauri::async_runtime::block_on(apps::portal_identity(&session, cancel))?;
+    let confirmed = identity(&body)?;
+    if !same_account(reported, &confirmed) {
+        return Err("ITS did not confirm the signed-in account. Please retry.".into());
+    }
+    Ok((confirmed, Some(session)))
+}
+fn same_account(reported: &Status, confirmed: &Status) -> bool {
+    reported
+        .username
+        .as_deref()
+        .zip(confirmed.username.as_deref())
+        .is_some_and(|(left, right)| left.eq_ignore_ascii_case(right))
+}
 fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
     let cookies = window
         .cookies_for_url("https://my.its.ac.id/".parse().unwrap())
@@ -496,7 +520,8 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
                     deadline.min(Instant::now() + Duration::from_secs(18)),
                 ) {
                     Ok(status) if status.state == Phase::SignedIn => {
-                        return Ok((status, Some(capture(&window)?)));
+                        let session = capture(&window)?;
+                        return confirm_identity(app, &status, session);
                     }
                     Err(error) => {
                         let mut inner = auth(app);
@@ -610,7 +635,27 @@ fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
         let username = username.clone();
         let cancel = cancel.clone();
         tauri::async_runtime::spawn(async move {
-            let result = Connection::connect(target, &session, &username, cancel).await;
+            // Classroom gets a second session for its slow calendars, signed
+            // in at the same time.
+            let calendar = (target == App::Classroom).then(|| {
+                let (session, username, cancel) =
+                    (session.clone(), username.clone(), cancel.clone());
+                let calendar: apps::CalendarSession =
+                    futures_util::FutureExt::shared(Box::pin(async move {
+                        Connection::connect(App::Classroom, &session, &username, cancel)
+                            .await
+                            .ok()
+                            .map(Arc::new)
+                    }));
+                tauri::async_runtime::spawn(calendar.clone());
+                calendar
+            });
+            let result = Connection::connect(target, &session, &username, cancel)
+                .await
+                .map(|mut connection| {
+                    connection.calendar = calendar;
+                    connection
+                });
             let mut inner = auth(&app);
             if !inner.connecting(id) {
                 return;
@@ -751,6 +796,20 @@ pub async fn classroom_get_courses(
 }
 
 #[tauri::command]
+pub async fn classroom_get_materials(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<classroom::ClassroomMaterials> {
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move { connection.classroom_materials(&context).await },
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn classroom_get_announcements(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -772,6 +831,50 @@ pub async fn mia_get_schedule(
     app_request(&app, &window, App::Mia, |connection, context| async move {
         connection.mia_schedule(&context).await
     })
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_get_material_page(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+) -> AuthResult<material_io::MaterialPageContent> {
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move { connection.classroom_material_page(&url, &context).await },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_download_material(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+    suggested_name: Option<String>,
+) -> AuthResult<material_io::DownloadedMaterial> {
+    let download_dir = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Could not locate your Downloads folder.".to_string())?;
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move {
+            connection
+                .classroom_download_material(
+                    &url,
+                    suggested_name.as_deref(),
+                    &download_dir,
+                    &context,
+                )
+                .await
+        },
+    )
     .await
 }
 
@@ -1029,7 +1132,12 @@ async fn reset(app: tauri::AppHandle, forget: bool) -> AuthResult<Status> {
         inner.cancel_work();
         inner.session = None;
         // Serialize deletion with login commits so reset cannot erase a newer session.
-        let cleared = if forget { storage::clear() } else { Ok(()) };
+        let cleared = if forget {
+            snapshot::clear(&app);
+            storage::clear()
+        } else {
+            Ok(())
+        };
         let next = match &cleared {
             Ok(()) => Status::new(Phase::SignedOut),
             Err(error) => Status::error(error.clone()),
@@ -1113,6 +1221,7 @@ pub async fn auth_logout(
             }
             let next = logout_status(previous, result, storage::clear);
             if next.state == Phase::SignedOut {
+                snapshot::clear(&app);
                 inner.session = None;
             }
             let next = inner.finish(id, next).unwrap();
@@ -1121,6 +1230,49 @@ pub async fn auth_logout(
         });
     });
     Ok(status)
+}
+
+#[tauri::command]
+pub async fn snapshot_load(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Option<snapshot::SnapshotEnvelope>> {
+    authorize(&window)?;
+    let username = {
+        let inner = auth(&app);
+        match inner.status.as_ref() {
+            Some(status) if status.state == Phase::SignedIn => status.username.clone(),
+            _ => None,
+        }
+    };
+    let Some(username) = username else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || snapshot::load(&app, &username))
+        .await
+        .map_err(|_| "Could not load snapshot.".into())
+}
+
+#[tauri::command]
+pub async fn snapshot_save(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    data: serde_json::Value,
+) -> AuthResult<()> {
+    authorize(&window)?;
+    let username = {
+        let inner = auth(&app);
+        match inner.status.as_ref() {
+            Some(status) if status.state == Phase::SignedIn => status.username.clone(),
+            _ => None,
+        }
+    };
+    let Some(username) = username else {
+        return Ok(());
+    };
+    tauri::async_runtime::spawn_blocking(move || snapshot::save(&app, &username, data))
+        .await
+        .map_err(|_| "Could not save snapshot.".to_string())?
 }
 
 #[cfg(test)]
@@ -1382,5 +1534,23 @@ mod tests {
             .state,
             Phase::SignedIn
         );
+    }
+
+    #[test]
+    fn sign_in_keeps_only_the_account_the_portal_confirms() {
+        let account = |name: &str| Status {
+            username: Some(name.into()),
+            ..Status::new(Phase::SignedIn)
+        };
+        assert!(same_account(&account("5025231000"), &account("5025231000")));
+        assert!(same_account(&account("Student"), &account("student")));
+        assert!(!same_account(
+            &account("5025231000"),
+            &account("5025231999")
+        ));
+        assert!(!same_account(
+            &Status::new(Phase::SignedIn),
+            &account("5025231000")
+        ));
     }
 }

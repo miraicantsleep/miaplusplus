@@ -84,4 +84,11 @@
     background: var(--hover);
     color: var(--fg);
   }
+  /* A finger gets the full target, like the app's other icon buttons. */
+  @media (pointer: coarse) {
+    .trigger {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
+  }
 </style>

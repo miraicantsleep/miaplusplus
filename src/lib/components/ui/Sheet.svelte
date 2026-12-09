@@ -98,4 +98,29 @@
     padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--line);
   }
+  @media (max-width: 47.99rem) {
+    :global(.ui-sheet)::before {
+      content: "";
+      flex: none;
+      align-self: center;
+      width: 2.25rem;
+      height: 0.25rem;
+      margin-top: var(--space-2);
+      border-radius: var(--radius-pill);
+      background: var(--line-strong);
+    }
+    .sheet-top {
+      min-height: 2.5rem;
+      padding: var(--space-1) var(--space-2) 0 var(--space-4);
+    }
+    :global(.ui-sheet .sheet-title) {
+      padding: var(--space-1-5) var(--space-4) 0;
+    }
+    .sheet-body {
+      padding: var(--space-3) var(--space-4) var(--space-4);
+    }
+    .sheet-footer {
+      padding: var(--space-3) var(--space-4);
+    }
+  }
 </style>

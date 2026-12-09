@@ -8,6 +8,7 @@
   import { untrack } from "svelte";
   import { android } from "$lib/platform";
   import { isTyping } from "$lib/workspace/keys";
+  import { updates } from "$lib/updates/updates.svelte";
   import CommandMenu from "$lib/workspace/shell/CommandMenu.svelte";
   import EventSheet from "$lib/workspace/shell/EventSheet.svelte";
   import CheckInDialog from "$lib/workspace/presensi/CheckInDialog.svelte";
@@ -35,6 +36,7 @@
     ws.commandOpen ||
       ws.sheetOpen ||
       ws.shortcutsOpen ||
+      updates.open ||
       ws.logoutOpen ||
       ws.checkInOpen,
   );
@@ -70,7 +72,13 @@
     const key = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
       event.preventDefault();
-      if (!ws.sheetOpen && !ws.logoutOpen && !ws.shortcutsOpen)
+      if (
+        !ws.sheetOpen &&
+        !ws.logoutOpen &&
+        !ws.shortcutsOpen &&
+        !updates.open &&
+        !ws.checkInOpen
+      )
         ws.commandOpen = !ws.commandOpen;
       return;
     }

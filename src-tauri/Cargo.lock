@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "miaplusplus"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.8"
 dependencies = [
  "android-native-keyring-store",
  "futures-util",
@@ -2373,7 +2373,11 @@ dependencies = [
  "keyring",
  "keyring-core",
  "libc",
+ "objc2",
+ "objc2-core-location",
+ "objc2-foundation",
  "reqwest 0.12.28",
+ "ring",
  "scraper",
  "semver",
  "serde",

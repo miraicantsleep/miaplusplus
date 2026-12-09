@@ -1,5 +1,6 @@
 //! Async SSO clients with in-memory app cookies.
 pub(super) mod classroom;
+pub(super) mod material_io;
 pub(super) mod mia;
 pub(super) mod student_connect;
 use super::{AuthResult, Session};
@@ -12,17 +13,24 @@ use reqwest::{
 use scraper::{Html, Selector};
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     future::Future,
-    sync::{Arc, RwLock},
+    sync::{Arc, OnceLock, RwLock},
     time::Duration,
 };
 use tauri::Url;
 use tokio_util::sync::CancellationToken;
 
-/// A CSS selector written in this crate; a typo fails the tests that parse
-/// fixture pages, not a user's refresh.
-pub(super) fn selector(css: &str) -> Selector {
-    Selector::parse(css).unwrap()
+/// A CSS selector written in this crate, parsed once and reused across every
+/// scrape. A typo fails the tests that parse fixture pages, not a user's refresh.
+pub(super) fn selector(css: &'static str) -> &'static Selector {
+    static CACHE: OnceLock<RwLock<HashMap<&'static str, &'static Selector>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(sel) = cache.read().unwrap().get(css).copied() {
+        return sel;
+    }
+    let parsed: &'static Selector = Box::leak(Box::new(Selector::parse(css).unwrap()));
+    cache.write().unwrap().entry(css).or_insert(parsed)
 }
 
 const SSO: &str = "https://my.its.ac.id/";
@@ -199,6 +207,10 @@ impl Context {
         &self,
         future: impl Future<Output = Result<T, reqwest::Error>>,
     ) -> AuthResult<Result<T, reqwest::Error>> {
+        self.race(future).await
+    }
+    /// Awaits `future`, stopping early if cancelled or past the deadline.
+    pub(super) async fn race<T>(&self, future: impl Future<Output = T>) -> AuthResult<T> {
         self.check()?;
         tokio::select! {
             biased;
@@ -268,19 +280,67 @@ pub struct Connection {
     semester: tokio::sync::OnceCell<String>,
     /// What this connection has already read, kept in memory only.
     memo: std::sync::Mutex<Memo>,
+    /// Caps concurrent Classroom HTML reads across overlapping stages.
+    page_slots: Arc<tokio::sync::Semaphore>,
+    /// Singleflight locks so concurrent callers never duplicate the same fetch.
+    inflight_courses: tokio::sync::Mutex<()>,
+    inflight_pages: std::sync::Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
+    inflight_states: tokio::sync::Mutex<()>,
+    inflight_months: tokio::sync::Mutex<()>,
+    inflight_dashboard: tokio::sync::Mutex<()>,
+    /// A second Classroom session for the month calendars. Moodle serves
+    /// one request per session at a time, and the calendars take seconds,
+    /// so on their own session they no longer hold up page reads.
+    pub(super) calendar: Option<CalendarSession>,
 }
+
+/// The calendar session, signing in alongside the main one; `None` when
+/// that failed.
+pub(super) type CalendarSession =
+    futures_util::future::Shared<futures_util::future::BoxFuture<'static, Option<Arc<Connection>>>>;
+
+type CachedMonths = (
+    std::time::Instant,
+    (u64, u64),
+    Vec<Option<Vec<classroom::CalendarEvent>>>,
+);
 
 /// Per-connection memory: never written to disk, gone on sign-out.
 #[derive(Default)]
 pub(super) struct Memo {
     /// Classroom's in-progress courses.
     courses: Option<(std::time::Instant, Vec<classroom::ClassroomCourse>)>,
-    /// Assignment links and announcement forums from Classroom course pages.
-    pages: std::collections::HashMap<u64, (std::time::Instant, Arc<classroom::CoursePage>)>,
+    /// File types from Classroom course pages.
+    pages: HashMap<u64, (std::time::Instant, Arc<classroom::CoursePage>)>,
+    /// Each course's format state: its sections and activities.
+    states: HashMap<u64, (std::time::Instant, Arc<serde_json::Value>)>,
     /// What each assignment page said, by module id.
-    statuses: std::collections::HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
+    statuses: HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
     /// Announcement forum pages as last read, by forum link.
-    forums: std::collections::HashMap<String, classroom::ForumCopy>,
+    forums: HashMap<String, classroom::ForumCopy>,
+    /// Course materials, from Classroom's format state.
+    materials: Option<(std::time::Instant, classroom::ClassroomMaterials)>,
+    /// Month calendar replies keyed by semester window, reused across finished passes.
+    months: Option<CachedMonths>,
+    /// Pre-warmed StudentConnect `/beranda` HTML captured during connect.
+    skem_home: Option<(std::time::Instant, String)>,
+    /// Short-lived `/api/presensi/dashboard` reply shared by week & live-class reads.
+    presensi_dashboard: Option<(std::time::Instant, serde_json::Value)>,
+    /// Cached Presensi course list per semester for single-class detail retries.
+    presensi_courses: Option<(std::time::Instant, String, Vec<mia::AttendanceCourse>)>,
+}
+
+impl Memo {
+    /// Clears Classroom snapshots on an explicit refresh while keeping `forums`,
+    /// which are incrementally revalidated via Moodle's `core_course_get_updates_since`.
+    pub(super) fn clear_classroom_refresh(&mut self) {
+        self.courses = None;
+        self.pages.clear();
+        self.states.clear();
+        self.statuses.clear();
+        self.materials = None;
+        self.months = None;
+    }
 }
 
 /// Whether something stored at `at` is still younger than `ttl` at `now`.
@@ -298,6 +358,10 @@ impl Connection {
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
+            .tcp_nodelay(true)
+            .tcp_keepalive(Some(Duration::from_secs(30)))
+            .pool_idle_timeout(Some(Duration::from_secs(60)))
+            .pool_max_idle_per_host(16)
             .user_agent(FALLBACK_AGENT)
             .build()
             .map_err(|_| NETWORK_ERROR)?;
@@ -309,6 +373,13 @@ impl Connection {
             degree: None,
             semester: tokio::sync::OnceCell::new(),
             memo: Default::default(),
+            page_slots: Arc::new(tokio::sync::Semaphore::new(classroom::PAGE_CONCURRENCY)),
+            inflight_courses: tokio::sync::Mutex::new(()),
+            inflight_pages: Default::default(),
+            inflight_states: tokio::sync::Mutex::new(()),
+            inflight_months: tokio::sync::Mutex::new(()),
+            inflight_dashboard: tokio::sync::Mutex::new(()),
+            calendar: None,
         })
     }
     fn url(&self, path: &str) -> Url {
@@ -446,7 +517,7 @@ impl Connection {
         if response.status().as_u16() != 200 {
             return Err("ITS account verification failed. Please retry.".into());
         }
-        serde_json::from_str(&read_body(response, context).await?)
+        serde_json::from_slice(&read_bytes_with_limit(response, context, 128 * 1024).await?)
             .map_err(|_| "ITS returned an invalid account response.".into())
     }
     async fn classroom_session(&self, context: &Context) -> AuthResult<String> {
@@ -457,16 +528,27 @@ impl Connection {
         }
         let sesskey = moodle_sesskey(&read_body(response, context).await?)
             .ok_or("Classroom did not return its session verification key.")?;
-        let body = self
-            .classroom_ajax(
+        // Verify the session and pre-warm the enrolled course list in one POST.
+        let replies = self
+            .classroom_ajax_batch(
                 &sesskey,
-                "core_session_time_remaining",
-                serde_json::json!({}),
+                &[
+                    ("core_session_time_remaining", serde_json::json!({})),
+                    (classroom::COURSES, classroom::courses_args()),
+                ],
                 context,
             )
             .await?;
-        if !moodle_session_valid(&body) {
+        let Some(first) = replies.first() else {
             return Err("Classroom did not confirm an active student session.".into());
+        };
+        if !moodle_session_item_valid(first) {
+            return Err("Classroom did not confirm an active student session.".into());
+        }
+        if let Some(second) = replies.get(1)
+            && let Some(courses) = classroom::parse_courses_reply(second, &self.origin)
+        {
+            self.memo.lock().unwrap().courses = Some((std::time::Instant::now(), courses));
         }
         Ok(sesskey)
     }
@@ -528,7 +610,13 @@ impl Connection {
             return Err("The app did not issue a session cookie.".into());
         }
         if app == App::Mia {
-            let body = connection.identity("/api/auth/user", context).await?;
+            // Confirm identity and pre-warm the active semester id concurrently
+            // so timetable and attendance skip a sequential round-trip on load.
+            let (body, _) = tokio::join!(
+                connection.identity("/api/auth/user", context),
+                connection.active_semester(context),
+            );
+            let body = body?;
             if !body
                 .get("data")
                 .and_then(|d| d.get("preferred_username"))
@@ -542,20 +630,18 @@ impl Connection {
             connection.classroom_key = Some(connection.classroom_session(context).await?);
         } else {
             // StudentConnect redirects anonymous users from this protected route.
+            // Reading the page here avoids a second round-trip when SKEM loads.
             let probe = connection
-                .request(
-                    connection
-                        .client
-                        .head(connection.url(app.landing()))
-                        .header("Referer", app.origin()),
-                    context,
-                )
+                .get(connection.url(app.landing()), context)
                 .await?;
             if !authenticated_probe(
                 probe.status().as_u16(),
                 probe.headers().contains_key(LOCATION),
             ) {
                 return Err("The app still requires sign-in.".into());
+            }
+            if let Ok(body) = read_body_with_limit(probe, context, 1024 * 1024).await {
+                connection.memo.lock().unwrap().skem_home = Some((std::time::Instant::now(), body));
             }
         }
         context.check()?;
@@ -639,61 +725,108 @@ fn student_degree(body: &serde_json::Value) -> Option<String> {
 fn authenticated_probe(status: u16, redirected: bool) -> bool {
     status == 200 && !redirected
 }
-fn moodle_sesskey(body: &str) -> Option<String> {
-    let document = Html::parse_document(body);
-    let scripts = selector("script");
-    document.select(&scripts).find_map(|script| {
-        let text = script.text().collect::<String>();
-        let (_, assignment) = text.split_once("M.cfg")?;
-        let json = assignment.trim_start().strip_prefix('=')?.trim_start();
-        let config = serde_json::Deserializer::from_str(json)
-            .into_iter::<serde_json::Value>()
-            .next()?
-            .ok()?;
-        config
-            .get("sesskey")?
-            .as_str()
-            .filter(|key| !key.is_empty())
-            .map(str::to_owned)
-    })
+fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
+    let h = haystack.as_bytes();
+    let n = needle.as_bytes();
+    if n.is_empty() || n.len() > h.len() {
+        return None;
+    }
+    h.windows(n.len())
+        .position(|window| window.eq_ignore_ascii_case(n))
 }
+
+fn moodle_sesskey(body: &str) -> Option<String> {
+    // Fast scan over <script> blocks without constructing a full HTML DOM.
+    let mut rest = body;
+    while let Some(open) = find_ascii_case_insensitive(rest, "<script") {
+        let after_tag = &rest[open + 7..];
+        let Some(first) = after_tag.as_bytes().first().copied() else {
+            break;
+        };
+        if !matches!(first, b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r') {
+            rest = after_tag;
+            continue;
+        }
+        let Some(gt) = after_tag.find('>') else {
+            break;
+        };
+        let content_start = &after_tag[gt + 1..];
+        let (script, next) = match find_ascii_case_insensitive(content_start, "</script") {
+            Some(end) => (&content_start[..end], &content_start[end + 8..]),
+            None => (content_start, ""),
+        };
+        let mut scan = script;
+        while let Some(pos) = scan.find("M.cfg") {
+            let assignment = &scan[pos + 5..];
+            if let Some(after_eq) = assignment.trim_start().strip_prefix('=') {
+                let json = after_eq.trim_start();
+                if let Some(Ok(config)) = serde_json::Deserializer::from_str(json)
+                    .into_iter::<serde_json::Value>()
+                    .next()
+                    && let Some(key) = config
+                        .get("sesskey")
+                        .and_then(|v| v.as_str())
+                        .filter(|key| !key.is_empty())
+                {
+                    return Some(key.to_owned());
+                }
+            }
+            scan = assignment;
+        }
+        rest = next;
+    }
+    None
+}
+fn moodle_session_item_valid(item: &serde_json::Value) -> bool {
+    item.get("error").and_then(|value| value.as_bool()) == Some(false)
+        && item
+            .pointer("/data/userid")
+            .and_then(|value| value.as_u64())
+            .is_some_and(|id| id > 0)
+        && item
+            .pointer("/data/timeremaining")
+            .and_then(|value| value.as_u64())
+            .is_some_and(|seconds| seconds > 0)
+}
+#[cfg(test)]
 fn moodle_session_valid(body: &serde_json::Value) -> bool {
     body.as_array()
         .filter(|items| items.len() == 1)
         .and_then(|items| items.first())
-        .is_some_and(|item| {
-            item.get("error").and_then(|value| value.as_bool()) == Some(false)
-                && item
-                    .pointer("/data/userid")
-                    .and_then(|value| value.as_u64())
-                    .is_some_and(|id| id > 0)
-                && item
-                    .pointer("/data/timeremaining")
-                    .and_then(|value| value.as_u64())
-                    .is_some_and(|seconds| seconds > 0)
-        })
+        .is_some_and(moodle_session_item_valid)
 }
 pub(super) async fn read_body(response: Response, context: &Context) -> AuthResult<String> {
     read_body_with_limit(response, context, 128 * 1024).await
 }
-async fn read_body_with_limit(
+pub(super) async fn read_bytes_with_limit(
     mut response: Response,
     context: &Context,
     max_body: usize,
-) -> AuthResult<String> {
+) -> AuthResult<Vec<u8>> {
     if response
         .content_length()
         .is_some_and(|length| length > max_body as u64)
     {
         return Err("Authentication response is too large.".into());
     }
-    let mut body = Vec::new();
+    let initial_cap = response
+        .content_length()
+        .map_or(0, |length| (length as usize).min(max_body).min(256 * 1024));
+    let mut body = Vec::with_capacity(initial_cap);
     while let Some(chunk) = context.wait(response.chunk()).await? {
         if body.len() + chunk.len() > max_body {
             return Err("Authentication response is too large.".into());
         }
         body.extend_from_slice(&chunk);
     }
+    Ok(body)
+}
+async fn read_body_with_limit(
+    response: Response,
+    context: &Context,
+    max_body: usize,
+) -> AuthResult<String> {
+    let body = read_bytes_with_limit(response, context, max_body).await?;
     String::from_utf8(body).map_err(|_| "Authentication response is not UTF-8.".into())
 }
 /// Sends `request`, and when `retry` allows, tries again up to twice after a
@@ -739,7 +872,7 @@ fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(St
     let forms = selector("form");
     let inputs = selector("input");
     let form = document
-        .select(&forms)
+        .select(forms)
         .next()
         .ok_or("ITS did not return an OIDC callback.")?;
     let target = form
@@ -759,7 +892,7 @@ fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(St
         return Err("Unexpected OIDC callback target.".into());
     }
     let fields: Vec<_> = form
-        .select(&inputs)
+        .select(inputs)
         .filter_map(|input| {
             Some((
                 input.value().attr("name")?.to_owned(),
@@ -1149,5 +1282,38 @@ mod tests {
         }
         assert_eq!(decode_cookie("a%2Bb%3D").unwrap(), "a+b=");
         assert_eq!(decode_cookie("a+b%3D").unwrap(), "a+b=");
+    }
+    #[test]
+    fn selector_cache_reuses_parsed_selectors() {
+        let first = selector("a[href]");
+        let second = selector("a[href]");
+        assert!(std::ptr::eq(first, second));
+    }
+    #[test]
+    fn fast_moodle_sesskey_only_reads_script_blocks() {
+        // Text outside <script> or inside fake tag prefixes must never match.
+        assert!(moodle_sesskey(r#"<div>M.cfg = {"sesskey":"fake"};</div>"#).is_none());
+        assert!(moodle_sesskey(r#"<scriptx>M.cfg = {"sesskey":"fake"};</scriptx>"#).is_none());
+        // Uppercase <SCRIPT>, attributes, and earlier M.cfg mentions work.
+        let html = r#"<html><head><SCRIPT type="text/javascript">
+            // M.cfg will be initialized next
+            M.cfg = {"wwwroot":"https://classroom.its.ac.id","sesskey":"fast-key-42"};
+        </SCRIPT></head></html>"#;
+        assert_eq!(moodle_sesskey(html).as_deref(), Some("fast-key-42"));
+    }
+    #[test]
+    fn classroom_refresh_clears_snapshots_but_keeps_forums() {
+        let mut memo = Memo::default();
+        let now = std::time::Instant::now();
+        memo.courses = Some((now, Vec::new()));
+        memo.months = Some((now, (1, 2), Vec::new()));
+        memo.forums.insert(
+            "/mod/forum/view.php?id=9".into(),
+            classroom::ForumCopy::empty_for_test(now),
+        );
+        memo.clear_classroom_refresh();
+        assert!(memo.courses.is_none());
+        assert!(memo.months.is_none());
+        assert!(memo.forums.contains_key("/mod/forum/view.php?id=9"));
     }
 }

@@ -107,6 +107,9 @@ type MiaSlot = {
   jam_mulai: string | null;
   jam_selesai: string | null;
   kode_ruang: string | null;
+  keterangan?: string | null;
+  jenis?: string | null;
+  topik?: string | null;
 };
 
 export type MiaLecturer = {
@@ -195,6 +198,7 @@ export function formatJakartaTime(date: Date) {
     timeZone: "Asia/Jakarta",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(date);
 }
 
@@ -418,10 +422,6 @@ export function classEvents(
           courseCode: course.kode_mk,
           classLetter: course.kelas,
           url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
-          description:
-            kind === "recurring"
-              ? "Regular timetable from MIA. Check MIA for changes."
-              : undefined,
         });
       });
     }
@@ -639,8 +639,6 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       kind: "class",
       title: item.course,
       date: addDays(monday, item.offset),
-      description:
-        "Sample on-campus class. Check MIA for your actual schedule and room information.",
     })),
     ...deadlines.map((item, index): AgendaEvent => ({
       ...item,

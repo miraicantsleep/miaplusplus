@@ -93,11 +93,6 @@
 </script>
 
 <PageHeader title={t("Record")}>
-  {#snippet context()}<span
-      >{showSkem
-        ? t("Academic progress from MIA and Kemahasiswaan")
-        : t("Academic progress from MIA")}</span
-    >{/snippet}
   {#snippet actions()}
     {#if ws.demo}<Badge icon="info">{t("Sample data")}</Badge>{/if}
   {/snippet}
@@ -141,7 +136,9 @@
             {#if thisSemester}<span class="of"
                 >+ {thisSemester} {t("this semester")}</span
               >{/if}
-            {#if target}<span class="of">{t("of")} {target}</span>{/if}
+            {#if target}{#if thisSemester}<span class="sep" aria-hidden="true"
+                  >·</span
+                >{/if}<span class="of">{t("of")} {target}</span>{/if}
             {#if record.earned != null && target}
               {@const after = record.earned + thisSemester}
               {@const left = Math.max(0, target - after)}
@@ -151,7 +148,10 @@
                   pending={thisSemester}
                   max={target}
                   label={t("SKS toward graduation")}
-                  valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${target}`}
+                  valueText={t(
+                    "{earned} SKS earned and {pending} this semester, of {target}",
+                    { earned: record.earned, pending: thisSemester, target },
+                  )}
                 />
               </span>
               <span class="note-line">
@@ -198,7 +198,10 @@
                     value={skem.credits}
                     max={skem.target}
                     label={t("SKEM credits")}
-                    valueText={`${skem.credits} of ${skem.target} credits`}
+                    valueText={t("{credits} of {target} credits", {
+                      credits: skem.credits,
+                      target: skem.target,
+                    })}
                   />
                 </span>
                 <span class="note-line">
@@ -239,7 +242,6 @@
     <section class="panel" aria-labelledby="ips-title">
       <header class="panel-head">
         <h2 id="ips-title">{t("IPS by semester")}</h2>
-        <span class="source">MIA</span>
       </header>
       {#if record.points.length}
         {#if summary}
@@ -277,9 +279,7 @@
           {ws.historyLoading
             ? t("Loading semester grades…")
             : ws.history
-              ? t(
-                  "No grades yet. They appear here once lecturers publish them in MIA.",
-                )
+              ? t("No grades published yet.")
               : t("Semester grades are unavailable.")}
         </p>
       {/if}
@@ -288,7 +288,6 @@
     <section class="panel" aria-labelledby="transcript-title">
       <header class="panel-head">
         <h2 id="transcript-title">{t("Transcript")}</h2>
-        <span class="source">{ws.demo ? t("Sample") : "MIA"}</span>
       </header>
       <TranscriptPanel pageIpk={record.ipk} />
     </section>
@@ -298,7 +297,6 @@
     <section class="panel" aria-labelledby="skem-title">
       <header class="panel-head">
         <h2 id="skem-title">SKEM</h2>
-        <span class="source">Kemahasiswaan</span>
         {#if skem?.complete}<Badge tone="success" icon="seal-check"
             >{t("Requirement complete")}</Badge
           >{/if}
@@ -344,7 +342,7 @@
           {/snippet}
         </EmptyState>
       {:else}
-        <div class="skem">
+        <div class="skem" class:has-requirements={!!skem.requirements?.length}>
           {#if skem.requirements?.length}
             <SkemRequirements requirements={skem.requirements} />
           {/if}
@@ -352,7 +350,9 @@
           <div class="applications">
             <h3>
               {t("Semester applications")}
-              {#if pending}<span class="pending">{pending} to submit</span>{/if}
+              {#if pending}<span class="pending"
+                  >{t("{count} to submit", { count: pending })}</span
+                >{/if}
             </h3>
             {#if semesters.length}
               <div class="table-scroll">
@@ -381,7 +381,7 @@
                         <td class="r num">{item.credits ?? "—"}</td>
                         <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
                         <td>
-                          <Badge tone={tone(item)} dot
+                          <Badge tone={tone(item)} size="sm" dot
                             >{upcoming(item)
                               ? t("Upcoming")
                               : skemStatuses[item.status]}</Badge
@@ -403,11 +403,17 @@
               <!-- A separate step from the application: Kemahasiswaan's
                  plan page may name another semester, so it is not tied
                  to a row. -->
-              <p class="plan num">
-                {t("Rencana SKEM / Konversi:")}
-                {skemPlanStatuses[skem.plan.status]}{skem.plan.activities
-                  ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? t("activity") : t("activities")}`
-                  : ""}
+              <p class="plan facts num">
+                <span
+                  >{t("Rencana SKEM / Konversi:")}
+                  {skemPlanStatuses[skem.plan.status]}</span
+                >
+                {#if skem.plan.activities}<span
+                    >{skem.plan.activities}
+                    {skem.plan.activities === 1
+                      ? t("activity")
+                      : t("activities")}</span
+                  >{/if}
               </p>
             {/if}
           </div>
@@ -465,7 +471,7 @@
     gap: var(--space-1-5);
     padding: var(--space-3) var(--panel-pad) var(--space-4);
     background: var(--surface);
-    animation: rise-in 320ms var(--ease-out) both;
+    animation: rise-in var(--dur-2) var(--ease-out) both;
   }
   .ipk {
     grid-area: ipk;
@@ -480,13 +486,13 @@
     grid-area: skem-ipk;
   }
   .stat:nth-child(2) {
-    animation-delay: 40ms;
+    animation-delay: 20ms;
   }
   .stat:nth-child(3) {
-    animation-delay: 80ms;
+    animation-delay: 40ms;
   }
   .stat:nth-child(4) {
-    animation-delay: 120ms;
+    animation-delay: 60ms;
   }
   .stat dt {
     color: var(--fg-muted);
@@ -496,7 +502,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1-5) var(--space-1);
+    gap: var(--space-1-5) var(--space-1-5);
     margin: 0;
   }
   .bar,
@@ -514,6 +520,10 @@
   }
   .of {
     color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .sep {
+    color: var(--fg-faint);
     font-size: var(--text-xs);
   }
   .note-line {
@@ -557,10 +567,6 @@
     margin: 0;
     font-size: var(--text-md);
   }
-  .source {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
   .ext {
     display: inline-flex;
     align-items: center;
@@ -569,6 +575,7 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
+    transition: color var(--dur-1) var(--ease-out);
   }
   .ext:hover {
     color: var(--fg);
@@ -616,7 +623,7 @@
     align-items: start;
   }
   @container (min-width: 52rem) {
-    .skem {
+    .skem.has-requirements {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-8);
     }
@@ -654,6 +661,7 @@
   }
   /* At 320px the four columns may not fit: the table scrolls, not the page. */
   .table-scroll {
+    margin-inline: calc(var(--space-2) * -1);
     overflow-x: auto;
   }
   table {
@@ -684,8 +692,20 @@
   .r {
     text-align: end;
   }
+  tbody tr {
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  tbody tr:hover {
+    background: var(--hover);
+  }
   tr.current {
     background: var(--surface-2);
+  }
+  tr.current > :first-child {
+    border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  }
+  tr.current > :last-child {
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   }
   .now {
     margin-inline-start: var(--space-1-5);

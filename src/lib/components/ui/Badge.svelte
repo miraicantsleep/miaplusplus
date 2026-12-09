@@ -4,11 +4,13 @@
 
   let {
     tone = "neutral",
+    size = "md",
     icon,
     dot = false,
     children,
   }: {
     tone?: "neutral" | "accent" | "danger" | "warning" | "success";
+    size?: "sm" | "md";
     icon?: IconName;
     /** A leading status dot instead of an icon. */
     dot?: boolean;
@@ -16,10 +18,10 @@
   } = $props();
 </script>
 
-<span class={["badge", tone]}>
+<span class={["badge", tone, size]}>
   {#if dot}<span class="dot" aria-hidden="true"></span>{:else if icon}<Icon
       name={icon}
-      size={12}
+      size={size === "sm" ? 11 : 12}
     />{/if}
   {@render children()}
 </span>
@@ -34,6 +36,16 @@
     border-radius: var(--radius-xs);
     font: 500 var(--text-xs) / 1 var(--font-sans);
     white-space: nowrap;
+  }
+  .badge.sm {
+    gap: 0.25rem;
+    height: 1.125rem;
+    padding-inline: 0.375rem;
+    font-size: var(--text-2xs);
+  }
+  .badge.sm .dot {
+    width: 0.3125rem;
+    height: 0.3125rem;
   }
   .neutral {
     background: var(--hover);

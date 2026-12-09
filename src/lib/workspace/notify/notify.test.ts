@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaEvent } from "../data";
+import type { ClassroomMaterials } from "../materials/materials";
 import {
   checkInNotices,
   classLead,
   dueNotices,
+  materialIds,
+  materialPollInterval,
+  newMaterialNotices,
   noticeId,
   noticeKey,
   plannedNotices,
@@ -11,7 +15,7 @@ import {
 
 const minute = 60_000;
 const now = Date.parse("2026-12-02T08:00:00+07:00");
-const prefs = { classes: true, deadlines: true };
+const prefs = { classes: true, deadlines: true, materials: true };
 
 function at(offsetMinutes: number) {
   const date = new Date(now + offsetMinutes * minute + 7 * 60 * minute);
@@ -93,10 +97,18 @@ describe("dueNotices", () => {
   it("respects the per-kind preferences", () => {
     const events = [lesson(10), deadline(30)];
     expect(
-      dueNotices(events, now, new Set(), { classes: false, deadlines: true }),
+      dueNotices(events, now, new Set(), {
+        classes: false,
+        deadlines: true,
+        materials: true,
+      }),
     ).toHaveLength(1);
     expect(
-      dueNotices(events, now, new Set(), { classes: false, deadlines: false }),
+      dueNotices(events, now, new Set(), {
+        classes: false,
+        deadlines: false,
+        materials: true,
+      }),
     ).toEqual([]);
   });
 });
@@ -169,6 +181,7 @@ describe("checkInNotices", () => {
       checkInNotices(live, ends(20), now, new Set(), {
         classes: false,
         deadlines: true,
+        materials: true,
       }),
     ).toEqual([]);
   });
@@ -216,5 +229,150 @@ describe("noticeId", () => {
     expect(noticeId(key)).toBeGreaterThan(0);
     expect(noticeId(key)).toBeLessThan(2 ** 31);
     expect(noticeId(key)).not.toBe(noticeId(`${key}x`));
+  });
+});
+
+describe("newMaterialNotices", () => {
+  const sample: ClassroomMaterials = {
+    complete: true,
+    courses: [
+      {
+        id: 101,
+        name: "Forensik Digital (T)",
+        url: "https://classroom.its.ac.id/course/view.php?id=101",
+        dated: true,
+        sections: [
+          {
+            title: "Week 10",
+            url: null,
+            materials: [
+              {
+                id: 501,
+                name: "Memory Forensics Slides",
+                kind: "file",
+                url: "https://classroom.its.ac.id/mod/resource/view.php?id=501",
+                fileType: "pdf",
+                updatedAt: 1_764_637_200,
+              },
+              {
+                id: 502,
+                name: "Lab 5 Worksheet",
+                kind: "file",
+                url: "https://classroom.its.ac.id/mod/resource/view.php?id=502",
+                fileType: "document",
+                updatedAt: 1_764_637_260,
+              },
+              {
+                id: 503,
+                name: "Sample Disk Image",
+                kind: "link",
+                url: "https://classroom.its.ac.id/mod/url/view.php?id=503",
+                fileType: null,
+                updatedAt: 1_764_637_320,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 202,
+        name: "Komputasi Awan (T)",
+        url: "https://classroom.its.ac.id/course/view.php?id=202",
+        dated: true,
+        sections: [
+          {
+            title: "Week 10",
+            url: null,
+            materials: [
+              {
+                id: 601,
+                name: "Kubernetes Architecture",
+                kind: "file",
+                url: "https://classroom.its.ac.id/mod/resource/view.php?id=601",
+                fileType: "powerpoint",
+                updatedAt: 1_764_637_400,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("uses a 30-minute background polling interval", () => {
+    expect(materialPollInterval).toBe(30 * minute);
+  });
+
+  it("collects every unique material id across courses", () => {
+    expect(materialIds(sample)).toEqual([501, 502, 503, 601]);
+    expect(materialIds(null)).toEqual([]);
+  });
+
+  it("notifies for a single new material with the course and item title", () => {
+    const seen = new Set([501, 502, 503]);
+    const notices = newMaterialNotices(sample, seen, now, new Set(), prefs, {
+      courseName: () => "Cloud Computing (T)",
+    });
+    expect(notices).toEqual([
+      {
+        key: "material-202-601",
+        at: now,
+        title: "New material in Cloud Computing (T)",
+        body: "Kubernetes Architecture",
+      },
+    ]);
+  });
+
+  it("groups two new materials in one course into one notice", () => {
+    const seen = new Set([501, 601]);
+    const [notice] = newMaterialNotices(sample, seen, now, new Set(), prefs);
+    expect(notice.key).toBe("material-101-502,503");
+    expect(notice.title).toBe("2 new materials in Forensik Digital (T)");
+    expect(notice.body).toBe("Lab 5 Worksheet and Sample Disk Image");
+  });
+
+  it("summarizes three or more new materials in one course cleanly", () => {
+    const seen = new Set([601]);
+    const [notice] = newMaterialNotices(sample, seen, now, new Set(), prefs);
+    expect(notice.key).toBe("material-101-501,502,503");
+    expect(notice.title).toBe("3 new materials in Forensik Digital (T)");
+    expect(notice.body).toBe("Memory Forensics Slides and 2 more");
+  });
+
+  it("formats Indonesian notices naturally", () => {
+    const seen = new Set([501]);
+    const notices = newMaterialNotices(sample, seen, now, new Set(), prefs, {
+      language: "id",
+    });
+    expect(notices).toHaveLength(2);
+    expect(notices[0].title).toBe("2 materi baru di Forensik Digital (T)");
+    expect(notices[0].body).toBe("Lab 5 Worksheet dan Sample Disk Image");
+    expect(notices[1].title).toBe("Materi baru di Komputasi Awan (T)");
+    expect(notices[1].body).toBe("Kubernetes Architecture");
+  });
+
+  it("stays quiet when everything was seen, already sent, or disabled", () => {
+    const allSeen = new Set(materialIds(sample));
+    expect(newMaterialNotices(sample, allSeen, now, new Set(), prefs)).toEqual(
+      [],
+    );
+    expect(
+      newMaterialNotices(
+        sample,
+        new Set([501, 502, 503]),
+        now,
+        new Set(["material-202-601"]),
+        prefs,
+      ),
+    ).toEqual([]);
+    expect(
+      newMaterialNotices(sample, new Set(), now, new Set(), {
+        ...prefs,
+        materials: false,
+      }),
+    ).toEqual([]);
+    expect(newMaterialNotices(null, new Set(), now, new Set(), prefs)).toEqual(
+      [],
+    );
   });
 });

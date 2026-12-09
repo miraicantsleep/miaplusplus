@@ -67,7 +67,9 @@
    *  minutes, so a narrow ribbon hides the ones the tag would cover. */
   let hoursWidth = $state(0);
   const coveredByNow = (hour: number) =>
-    showNow && (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 32;
+    showNow &&
+    hoursWidth > 0 &&
+    (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 32;
   const label = (event: AgendaEvent) =>
     `${event.title}, ${timeRange(event)}${event.location ? `, ${event.location}` : ""}`;
 </script>
@@ -85,6 +87,13 @@
         >
       {/if}
     {/each}
+    {#if showNow}
+      <span
+        class="now-label num cursor-in"
+        style:left={`clamp(1.35rem, ${x(nowMinute)}%, calc(100% - 1.35rem))`}
+        style:--i={0}>{formatJakartaTime(new Date(now))}</span
+      >
+    {/if}
   </div>
   <div class="track" style:--lanes={laneCount}>
     {#each hours as hour (hour)}
@@ -154,9 +163,7 @@
         style:left={`${x(nowMinute)}%`}
         style:--i={0}
         aria-hidden="true"
-      >
-        <span class="now-label num">{formatJakartaTime(new Date(now))}</span>
-      </span>
+      ></span>
     {/if}
   </div>
 </div>
@@ -165,11 +172,11 @@
   .ribbon {
     --track: 2.25rem;
     position: relative;
-    padding: 0 var(--space-3);
+    padding: 0;
   }
   .hours {
     position: relative;
-    height: 1.25rem;
+    height: 1.375rem;
   }
   .hour {
     position: absolute;
@@ -188,9 +195,10 @@
     translate: -100% 0;
   }
   .track {
-    /* One lane is 36px; overlapping classes add a 20px lane each. */
-    --track-h: max(var(--track), calc(var(--lanes, 1) * 1.25rem + 0.5rem));
+    /* One lane is 36px; overlapping classes add a 24px lane each. */
+    --track-h: max(var(--track), calc(var(--lanes, 1) * 1.5rem + 0.5rem));
     position: relative;
+    isolation: isolate;
     height: var(--track-h);
     border-radius: var(--radius-sm);
     background: var(--surface-2);
@@ -215,6 +223,7 @@
   }
   .segment {
     position: absolute;
+    z-index: 1;
     top: calc(0.25rem + (100% - 0.5rem) * var(--lane, 0) / var(--of, 1));
     height: calc((100% - 0.5rem) / var(--of, 1) - 2px);
     display: flex;
@@ -250,6 +259,7 @@
   }
   .flag {
     position: absolute;
+    z-index: 2;
     top: -0.375rem;
     display: grid;
     place-items: center;
@@ -262,6 +272,17 @@
     color: var(--course-ink);
     box-shadow: var(--shadow-xs);
   }
+  /* Invisible hit pad keeps target size >= 24px (44px on touch). */
+  .flag::before {
+    content: "";
+    position: absolute;
+    inset: -0.25rem;
+  }
+  @media (pointer: coarse) {
+    .flag::before {
+      inset: -0.75rem;
+    }
+  }
   .flag::after {
     content: "";
     position: absolute;
@@ -273,30 +294,41 @@
   }
   .now {
     position: absolute;
+    z-index: 3;
     top: -0.25rem;
     bottom: -0.25rem;
     width: 2px;
     translate: -1px 0;
     border-radius: var(--radius-2xs);
     background: var(--accent);
+    /* Crosses a segment's course code without striking it through. */
+    mix-blend-mode: var(--behind-text-blend);
     pointer-events: none;
     transition: left 600ms var(--ease-out);
   }
   .now-label {
     position: absolute;
-    bottom: 100%;
-    left: 50%;
-    translate: -50% -0.125rem;
+    bottom: 0.3125rem;
+    translate: -50% 0;
     padding: 0.0625rem 0.25rem;
     border-radius: var(--radius-xs);
     background: var(--accent);
     color: var(--accent-on);
     font-size: var(--text-3xs);
     font-weight: 600;
+    line-height: 1.25;
+    pointer-events: none;
+    transition: left 600ms var(--ease-out);
   }
   @media (forced-colors: active) {
     .now {
+      forced-color-adjust: none;
       background: Highlight;
+    }
+    .now-label {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
     }
     .segment,
     .flag {

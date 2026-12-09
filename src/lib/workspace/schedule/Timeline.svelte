@@ -86,7 +86,9 @@
           >
         {/each}
         {#if nowVisible}
-          <span class="now-tag num" style:left={x(nowMinute)}
+          <span
+            class="now-tag num"
+            style:left={`clamp(1.4rem, (100% - var(--end-gap)) * ${fraction(nowMinute)}, calc(100% - 1.4rem))`}
             >{formatJakartaTime(new Date(now))}</span
           >
         {/if}
@@ -197,6 +199,8 @@
               style:left={x(nowMinute)}
               aria-hidden="true"
             ></span>
+            <span class="now-dot" style:left={x(nowMinute)} aria-hidden="true"
+            ></span>
           {/if}
         </div>
       </div>
@@ -216,11 +220,12 @@
     outline-offset: 2px;
   }
   .gantt {
-    --end-gap: 1.5rem;
+    --end-gap: 1.75rem;
     --label: 4.5rem;
     --lane-h: 2.625rem;
     --ms-h: 1.625rem;
-    min-width: calc(var(--label) + var(--hours) * 3.75rem);
+    isolation: isolate;
+    min-width: calc(var(--label) + var(--hours) * 3.25rem);
   }
   .gantt.compact {
     --label: 3.75rem;
@@ -251,6 +256,7 @@
   .head {
     position: sticky;
     top: 0;
+    z-index: 5;
     display: grid;
     grid-template-columns: var(--label) minmax(0, 1fr);
     height: 2rem;
@@ -261,6 +267,7 @@
   .corner {
     position: sticky;
     left: 0;
+    z-index: 6;
     display: grid;
     place-items: center;
     border-right: 1px solid var(--line);
@@ -303,7 +310,7 @@
   .day {
     position: sticky;
     left: 0;
-    z-index: 2;
+    z-index: 4;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -320,6 +327,11 @@
   }
   .day:hover {
     background: var(--hover);
+  }
+  /* The day column is flush with the scroller's edge and the rows beside
+     it, so its ring draws inside rather than being cut off. */
+  .day:focus-visible {
+    outline-offset: -2px;
   }
   .weekday {
     color: var(--fg-muted);
@@ -354,6 +366,7 @@
   }
   .bar {
     position: absolute;
+    z-index: 2;
     top: calc(var(--top) + var(--lane) * var(--lane-h));
     height: calc(var(--lane-h) - 0.25rem);
     display: grid;
@@ -371,9 +384,10 @@
       filter var(--dur-1) var(--ease-out),
       box-shadow var(--dur-1) var(--ease-out);
   }
-  .bar:hover {
+  .bar:hover,
+  .bar:focus-visible {
     box-shadow: var(--shadow-popover);
-    z-index: 1;
+    z-index: 3;
   }
   .bar-title,
   .bar-meta {
@@ -392,7 +406,7 @@
   }
   .milestone {
     position: absolute;
-    z-index: 2;
+    z-index: 3;
     top: var(--space-1);
     display: flex;
     align-items: center;
@@ -449,6 +463,8 @@
     color: var(--course-ink);
     font-weight: 600;
   }
+  /* Over the bars and flags, hovered ones too since it comes after them,
+     yet behind their text; the sticky day column still covers it. */
   .now {
     position: absolute;
     top: 0;
@@ -456,29 +472,41 @@
     width: 2px;
     translate: -1px 0;
     background: var(--accent);
+    mix-blend-mode: var(--behind-text-blend);
     pointer-events: none;
-    z-index: 1;
+    z-index: 3;
   }
-  .now::before {
-    content: "";
+  /* Separate sibling from `.now` so WebKitGTK does not clip the dot or its
+     pulse ring to the 2px `mix-blend-mode` compositing surface. */
+  .now-dot {
     position: absolute;
-    top: -3px;
-    left: -3px;
-    width: 8px;
-    height: 8px;
+    top: 0;
+    width: 6px;
+    height: 6px;
+    translate: -50% 0;
     border-radius: 50%;
     background: var(--accent);
-    animation: pulse-ring 1.6s var(--ease-out) 600ms 2;
+    pointer-events: none;
+    z-index: 3;
+    animation:
+      cursor-in var(--dur-3) var(--ease-out) 60ms both,
+      pulse-ring 1.6s var(--ease-out) 600ms 2;
   }
   @media (prefers-reduced-motion: reduce) {
-    .now::before {
-      animation: none;
+    .now-dot {
+      animation: cursor-in var(--dur-3) var(--ease-out) 60ms both;
     }
   }
   @media (forced-colors: active) {
     .now,
-    .now::before {
+    .now-dot {
+      forced-color-adjust: none;
       background: Highlight;
+    }
+    .now-tag {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
     }
     .bar {
       border-color: CanvasText;
@@ -488,5 +516,14 @@
   .finished .ms-label {
     text-decoration: line-through;
     text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
+  }
+  @media (max-width: 47.99rem) {
+    .gantt {
+      --label: 3.5rem;
+      min-width: calc(var(--label) + var(--hours) * 2.75rem);
+    }
+    .day {
+      padding: 0 var(--space-2);
+    }
   }
 </style>

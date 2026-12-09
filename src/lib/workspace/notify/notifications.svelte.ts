@@ -17,22 +17,56 @@ const channelId = "reminders";
 
 const prefsKey = "mia-notifications";
 const sentKey = "mia-notified";
+const seenMaterialsKey = "mia-seen-materials";
 /** Sent keys are kept this long after their event, then dropped. */
 const keepFor = 2 * 24 * 60 * 60_000;
+/** Upper bound on remembered material ids per account. */
+const maxSeenMaterials = 2000;
 
 type Prefs = NotifyPrefs & { enabled: boolean };
 
 function readPrefs(): Prefs {
-  const prefs: Prefs = { enabled: true, classes: true, deadlines: true };
+  const prefs: Prefs = {
+    enabled: true,
+    classes: true,
+    deadlines: true,
+    materials: true,
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(prefsKey) ?? "null");
     if (saved && typeof saved === "object")
-      for (const name of ["enabled", "classes", "deadlines"] as const)
+      for (const name of [
+        "enabled",
+        "classes",
+        "deadlines",
+        "materials",
+      ] as const)
         if (typeof saved[name] === "boolean") prefs[name] = saved[name];
   } catch {
     // Storage can be unavailable or damaged; use the defaults.
   }
   return prefs;
+}
+
+/** Remembered material module ids per signed-in username. */
+function readSeenMaterials(): Map<string, Set<number>> {
+  const seen = new Map<string, Set<number>>();
+  try {
+    const saved = JSON.parse(localStorage.getItem(seenMaterialsKey) ?? "null");
+    if (saved && typeof saved === "object") {
+      for (const [user, list] of Object.entries(saved)) {
+        if (!Array.isArray(list)) continue;
+        const ids = new Set<number>();
+        for (const id of list) {
+          if (typeof id === "number" && Number.isFinite(id)) ids.add(id);
+        }
+        seen.set(user, ids);
+      }
+    }
+  } catch {
+    // Start unseeded; the next live load will establish a quiet baseline.
+  }
+  return seen;
 }
 
 /** Sent reminder keys, with when their event happens, minus expired ones. */
@@ -51,21 +85,56 @@ function readSent(now: number): Map<string, number> {
 
 /** Desktop notification preferences and the reminders already sent. */
 class Notifications {
-  prefs = $state<Prefs>({ enabled: true, classes: true, deadlines: true });
+  prefs = $state<Prefs>({
+    enabled: true,
+    classes: true,
+    deadlines: true,
+    materials: true,
+  });
+  #loaded = false;
   #sent = new Map<string, number>();
+  #seenMaterials = new Map<string, Set<number>>();
   #permission: Promise<boolean> | null = null;
   #channel: Promise<void> | null = null;
   #scheduleRun = 0;
 
-  /** Read saved state. Call once in the app. */
+  /** Read saved state. Safe to call more than once; loads once per session. */
   load(now = Date.now()) {
+    if (this.#loaded) return;
+    this.#loaded = true;
     this.prefs = readPrefs();
     this.#sent = readSent(now);
+    this.#seenMaterials = readSeenMaterials();
     this.#saveSent();
   }
 
   get sent(): ReadonlySet<string> {
     return new Set(this.#sent.keys());
+  }
+
+  /**
+   * The material ids already seen for this account, or `null` when this
+   * device has not established a baseline yet (so the first live load stays
+   * silent instead of announcing every existing file).
+   */
+  seenMaterials(user: string): ReadonlySet<number> | null {
+    return this.#seenMaterials.get(user) ?? null;
+  }
+
+  /** Record material ids as seen for this account (merges, never drops). */
+  rememberMaterials(user: string, ids: Iterable<number>) {
+    let set = this.#seenMaterials.get(user);
+    if (!set) {
+      set = new Set<number>();
+      this.#seenMaterials.set(user, set);
+    }
+    for (const id of ids) set.add(id);
+    if (set.size > maxSeenMaterials) {
+      const trimmed = [...set].slice(-maxSeenMaterials);
+      set = new Set(trimmed);
+      this.#seenMaterials.set(user, set);
+    }
+    this.#saveSeenMaterials();
   }
 
   async set(name: keyof Prefs, value: boolean) {
@@ -163,6 +232,19 @@ class Notifications {
     return this.#permission;
   }
 
+  /** Clear account-scoped reminder history and seen material IDs on sign-out. */
+  clearAccountData() {
+    this.#sent.clear();
+    this.#seenMaterials.clear();
+    try {
+      localStorage.removeItem(sentKey);
+      localStorage.removeItem(seenMaterialsKey);
+      localStorage.removeItem("miaplusplus.materials.selection");
+    } catch {
+      // Storage may be unavailable.
+    }
+  }
+
   #saveSent() {
     try {
       localStorage.setItem(
@@ -171,6 +253,16 @@ class Notifications {
       );
     } catch {
       // Not persisted; a restart may repeat a reminder.
+    }
+  }
+
+  #saveSeenMaterials() {
+    try {
+      const payload: Record<string, number[]> = {};
+      for (const [user, ids] of this.#seenMaterials) payload[user] = [...ids];
+      localStorage.setItem(seenMaterialsKey, JSON.stringify(payload));
+    } catch {
+      // Keep in memory for this session.
     }
   }
 }

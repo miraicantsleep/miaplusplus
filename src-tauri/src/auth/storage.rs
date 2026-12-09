@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 static STORAGE: Mutex<()> = Mutex::new(());
 const SERVICE: &str = "com.mirai.miaplusplus";
 const ACCOUNT: &str = "its-session-v2";
+const SNAPSHOT_KEY_ACCOUNT: &str = "snapshot-key-v1";
 const MAX_SECRET: usize = 2560;
 const STORE_ERROR: &str = "Could not access secure session storage. Please try again.";
 
@@ -104,9 +105,62 @@ pub(super) fn load() -> Result<Option<Session>, String> {
 }
 pub(super) fn clear() -> Result<(), String> {
     let _guard = STORAGE.lock().map_err(|_| STORE_ERROR)?;
+    let _ = entry(SNAPSHOT_KEY_ACCOUNT).and_then(|e| {
+        e.delete_credential()
+            .or_else(|err| {
+                matches!(err, keyring::Error::NoEntry)
+                    .then_some(())
+                    .ok_or(err)
+            })
+            .map_err(|_| STORE_ERROR.into())
+    });
     match entry(ACCOUNT)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err(STORE_ERROR.into()),
+    }
+}
+
+/// Loads the 32-byte snapshot encryption key from the OS keychain, if one exists.
+pub(super) fn load_snapshot_key() -> Result<Option<Zeroizing<[u8; 32]>>, String> {
+    let _guard = STORAGE.lock().map_err(|_| STORE_ERROR)?;
+    match entry(SNAPSHOT_KEY_ACCOUNT)?.get_secret() {
+        Ok(bytes) => {
+            let bytes = Zeroizing::new(bytes);
+            let array: [u8; 32] = bytes
+                .as_slice()
+                .try_into()
+                .map_err(|_| "Corrupted snapshot key.".to_string())?;
+            Ok(Some(Zeroizing::new(array)))
+        }
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err(STORE_ERROR.into()),
+    }
+}
+
+/// Loads or creates the 32-byte snapshot encryption key in the OS keychain.
+pub(super) fn get_or_create_snapshot_key() -> Result<Zeroizing<[u8; 32]>, String> {
+    let _guard = STORAGE.lock().map_err(|_| STORE_ERROR)?;
+    match entry(SNAPSHOT_KEY_ACCOUNT)?.get_secret() {
+        Ok(bytes) => {
+            let bytes = Zeroizing::new(bytes);
+            if let Ok(array) = <[u8; 32]>::try_from(bytes.as_slice()) {
+                return Ok(Zeroizing::new(array));
+            }
+        }
+        Err(keyring::Error::NoEntry) => {}
+        Err(_) => return Err(STORE_ERROR.into()),
+    }
+    let mut key = Zeroizing::new([0u8; 32]);
+    getrandom::fill(key.as_mut()).map_err(|_| "Could not generate snapshot key.")?;
+    write(SNAPSHOT_KEY_ACCOUNT, key.as_slice())?;
+    Ok(key)
+}
+
+pub(super) fn clear_snapshot_key() {
+    if let Ok(_guard) = STORAGE.lock()
+        && let Ok(entry) = entry(SNAPSHOT_KEY_ACCOUNT)
+    {
+        let _ = entry.delete_credential();
     }
 }
 

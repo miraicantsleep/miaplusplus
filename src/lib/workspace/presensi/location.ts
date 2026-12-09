@@ -6,8 +6,9 @@ export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
 const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-/** Windows gets the exact settings page; other systems a general hint. */
+/** Windows and macOS get the exact settings page; others a general hint. */
 const windows = /Windows/.test(agent);
+const mac = /Macintosh/.test(agent);
 /**
  * On desktop Linux the app also locates itself from nearby Wi-Fi, through
  * the backend (src-tauri/src/location.rs), because the webview's GeoClue
@@ -15,14 +16,26 @@ const windows = /Windows/.test(agent);
  */
 export const wifiLookup =
   isTauri() && /Linux/.test(agent) && !/Android/.test(agent);
+/**
+ * On macOS, WKWebView refuses every location request, so the backend asks
+ * Core Location instead and the webview is not asked at all.
+ */
+export const systemLookup =
+  isTauri() && /Macintosh/.test(agent) && !/iPhone|iPad/.test(agent);
+/** What the macOS backend rejects with when location is not allowed. */
+export const systemDenied = "denied";
 
 export const locationMessages: Record<LocationProblem, Message> = {
   denied: windows
     ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
-    : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
+    : mac
+      ? "MIA++ is not allowed to use your location. Allow it in System Settings › Privacy & Security › Location Services."
+      : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
   unavailable: windows
     ? "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location."
-    : "Your location could not be found. Check that location is on in your system settings.",
+    : mac
+      ? "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security."
+      : "Your location could not be found. Check that location is on in your system settings.",
   timeout: "Finding your location took too long. Try again.",
   unsupported: "This device cannot share its location.",
 };
@@ -32,7 +45,7 @@ export const preciseMetres = 200;
 /** A fix this rough is an IP guess, not where the device is. */
 export const approximateMetres = 1_000;
 /** How long to look for a fix at all. */
-export const searchMs = 15_000;
+export const searchMs = 20_000;
 /**
  * Once there is a fix, how long a better one may take to arrive. GeoClue's
  * Wi-Fi fix came 5 s after its IP guess on a campus machine.
@@ -42,9 +55,10 @@ export const settleMs = 10_000;
 export type Fix = Position & { accuracy: number };
 type Outcome =
   | { ok: true; position: Position; approximate: boolean }
-  | { ok: false; problem: LocationProblem };
+  | { ok: false; problem: LocationProblem; detail?: string };
 
 const fromWifi = () => invoke<Fix>("location_from_wifi");
+const fromSystem = () => invoke<Fix>("location_from_system");
 
 function problem(error: GeolocationPositionError | undefined): LocationProblem {
   if (error?.code === 1) return "denied";
@@ -66,10 +80,15 @@ function problem(error: GeolocationPositionError | undefined): LocationProblem {
  * like any other reading.
  */
 export async function currentPosition(
-  geolocation: Geolocation | undefined = typeof navigator === "undefined"
+  geolocation: Geolocation | undefined = typeof navigator === "undefined" ||
+  systemLookup
     ? undefined
     : navigator.geolocation,
-  wifi: (() => Promise<Fix>) | undefined = wifiLookup ? fromWifi : undefined,
+  wifi: (() => Promise<Fix>) | undefined = wifiLookup
+    ? fromWifi
+    : systemLookup
+      ? fromSystem
+      : undefined,
 ): Promise<Outcome> {
   if (!geolocation && !wifi) return { ok: false, problem: "unsupported" };
   const deadline = Date.now() + searchMs;
@@ -82,10 +101,24 @@ export async function currentPosition(
     if (!best || fix.accuracy < best.accuracy) best = fix;
     improved?.(first);
   }
+  let wifiError: string | undefined;
+  let wifiDenied = false;
   const wifiDone = wifi?.().then(
     ({ latitude, longitude, accuracy }) =>
       offer({ latitude, longitude, accuracy }),
-    () => {},
+    (reason) => {
+      if (reason === systemDenied) {
+        wifiDenied = true;
+        return;
+      }
+      wifiError =
+        typeof reason === "string" && reason.trim()
+          ? reason.trim()
+          : reason instanceof Error && reason.message.trim()
+            ? reason.message.trim()
+            : undefined;
+      console.warn("[location] Wi-Fi lookup failed:", reason);
+    },
   );
 
   const watch = (geolocation: Geolocation, options: PositionOptions) =>
@@ -137,27 +170,52 @@ export async function currentPosition(
       enableHighAccuracy: true,
       maximumAge: 0,
     });
-    if (error?.code === 1) return { ok: false, problem: "denied" };
-    if (!best && error && Date.now() < deadline)
+    // Without a Wi-Fi fallback (Windows/macOS), a refusal ends the search at
+    // once. On Linux, WebKitGTK/GeoClue often returns code 1 when no desktop
+    // agent is running, so skip the coarse retry and let the Wi-Fi lookup win.
+    if (error?.code === 1 && !wifiDone) return { ok: false, problem: "denied" };
+    if (!best && error && error.code !== 1 && Date.now() < deadline)
       error = await watch(geolocation, {
         enableHighAccuracy: false,
         maximumAge: 60_000,
       });
   }
-  // The webview gave up first; the Wi-Fi lookup may still answer in time.
-  if (!best && wifiDone)
-    await Promise.race([
+  // The webview gave up first (or refused without a GeoClue agent); the
+  // Wi-Fi lookup may still answer in time. With no webview source (macOS),
+  // the backend is the only one and keeps its own limits, which leave time
+  // for the first-run "Allow location" prompt, so it is not cut short here.
+  let wifiTimedOut = false;
+  if (!best && wifiDone && !geolocation) await wifiDone;
+  else if (!best && wifiDone) {
+    const timedOut = Symbol();
+    const settled = await Promise.race([
       wifiDone,
-      new Promise((resolve) =>
-        setTimeout(resolve, Math.max(0, deadline - Date.now())),
+      new Promise<typeof timedOut>((resolve) =>
+        setTimeout(() => resolve(timedOut), Math.max(0, deadline - Date.now())),
       ),
     ]);
+    wifiTimedOut = settled === timedOut;
+  }
   if (best) {
     const { latitude, longitude, accuracy } = best;
     return {
       ok: true,
       position: { latitude, longitude },
       approximate: accuracy > approximateMetres,
+    };
+  }
+  if (wifiDenied) return { ok: false, problem: "denied" };
+  if (wifiError) {
+    return {
+      ok: false,
+      problem: "unavailable",
+      detail: wifiError,
+    };
+  }
+  if (wifiTimedOut) {
+    return {
+      ok: false,
+      problem: "timeout",
     };
   }
   return {

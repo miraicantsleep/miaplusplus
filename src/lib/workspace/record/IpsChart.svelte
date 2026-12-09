@@ -221,7 +221,7 @@
           class="point"
           class:latest={index === last}
           class:active={active === index}
-          style:animation-delay={`${160 + (index / Math.max(1, last)) * 560}ms`}
+          style:--d={`${40 + (index / Math.max(1, last)) * 220}ms`}
         >
           <circle
             cx={x(index)}
@@ -232,7 +232,11 @@
             <text
               class="value num"
               x={x(index)}
-              y={below(index) ? y(point.ips) + 17 : y(point.ips) - 10}
+              y={below(index)
+                ? y(point.ips) + 17
+                : point.ips >= domain.max - 0.15
+                  ? Math.min(y(point.ips) - 10, y(domain.max) - 6)
+                  : y(point.ips) - 10}
               text-anchor="middle">{point.ips.toFixed(2)}</text
             >
           {/if}
@@ -396,13 +400,13 @@
     stop-opacity: 0;
   }
   .area {
-    animation: overlay-in 700ms var(--ease-out) 450ms both;
+    animation: overlay-in var(--dur-3) var(--ease-out) 120ms both;
   }
   .reference {
     stroke: var(--fg-muted);
     stroke-width: 1.25;
     stroke-dasharray: 3 4;
-    animation: overlay-in 400ms var(--ease-out) 700ms both;
+    animation: overlay-in var(--dur-3) var(--ease-out) 160ms both;
   }
   .crosshair {
     stroke: var(--line-strong);
@@ -413,8 +417,8 @@
     stroke-dasharray: 1;
     /* Draws with the points; under reduced motion it fades in with them. */
     animation:
-      draw 900ms var(--ease-out) 120ms both,
-      overlay-in 360ms var(--ease-out) 120ms both;
+      draw calc(var(--dur-3) * 1.5) var(--ease-out) 20ms both,
+      overlay-in var(--dur-2) var(--ease-out) 20ms both;
     fill: none;
     stroke: var(--fg);
     stroke-width: 2;
@@ -424,7 +428,15 @@
   .point {
     transform-box: fill-box;
     transform-origin: center;
-    animation: drop-in 360ms var(--ease-out) both;
+    animation: drop-in var(--dur-3) var(--ease-out) var(--d, 0ms) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .area,
+    .reference,
+    .line,
+    .point {
+      animation-duration: var(--dur-1);
+    }
   }
   /* A ring in the surface colour keeps each point clear of the line. */
   circle {
@@ -444,7 +456,7 @@
     font-weight: 600;
     paint-order: stroke;
     stroke: var(--chart-ring, var(--surface));
-    stroke-width: 3px;
+    stroke-width: 4px;
     stroke-linejoin: round;
   }
   .hits button {

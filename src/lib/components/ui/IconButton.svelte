@@ -1,6 +1,9 @@
 <script lang="ts">
   import { mergeProps } from "bits-ui";
-  import type { HTMLButtonAttributes } from "svelte/elements";
+  import type {
+    HTMLAnchorAttributes,
+    HTMLButtonAttributes,
+  } from "svelte/elements";
   import Icon, { type IconName, type IconWeight } from "./Icon.svelte";
   import Tooltip from "./Tooltip.svelte";
 
@@ -24,7 +27,8 @@
     tooltipSide?: "top" | "right" | "bottom" | "left";
     href?: string;
     class?: string;
-  } & Omit<HTMLButtonAttributes, "class"> = $props();
+  } & Omit<HTMLButtonAttributes, "class"> &
+    Omit<HTMLAnchorAttributes, "class"> = $props();
 
   const iconSize = $derived(size === "lg" ? 20 : size === "sm" ? 14 : 16);
 </script>
@@ -33,7 +37,7 @@
   {#snippet trigger(props)}
     {#if href}
       <a
-        {...props}
+        {...mergeProps(props, rest) as HTMLAnchorAttributes}
         {href}
         class={["icon-btn", size, className]}
         aria-label={label}
@@ -42,7 +46,7 @@
       </a>
     {:else}
       <button
-        {...mergeProps(props, rest)}
+        {...mergeProps(props, rest) as HTMLButtonAttributes}
         type="button"
         class={["icon-btn", size, className]}
         aria-label={label}
@@ -64,10 +68,16 @@
     color: var(--fg-muted);
     transition:
       background-color var(--dur-1) var(--ease-out),
-      color var(--dur-1) var(--ease-out);
+      color var(--dur-1) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
   }
+  .icon-btn:active:not(:disabled) {
+    transform: scale(calc(1 - 0.04 * var(--move)));
+  }
+  /* An open menu keeps its trigger lit. Not data-state="open": a dialog's
+     close button carries that while its dialog is open, and would look
+     pressed the whole time. */
   .icon-btn:hover:not(:disabled),
-  .icon-btn[data-state="open"],
   .icon-btn[aria-expanded="true"] {
     background: var(--hover);
     color: var(--fg);
@@ -90,8 +100,8 @@
   @media (pointer: coarse) {
     .sm,
     .md {
-      width: 2.5rem;
-      height: 2.5rem;
+      width: var(--target-touch);
+      height: var(--target-touch);
     }
   }
 </style>

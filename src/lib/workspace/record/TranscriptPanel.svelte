@@ -1,5 +1,7 @@
 <script lang="ts">
   import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { slide } from "svelte/transition";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -82,9 +84,7 @@
     {/snippet}
   </EmptyState>
 {:else if !courses.length}
-  <p class="note">
-    {t("No grades yet. They appear here once lecturers publish them in MIA.")}
-  </p>
+  <p class="note">{t("No grades published yet.")}</p>
 {:else}
   <div class="top">
     <dl class="facts num">
@@ -130,37 +130,44 @@
           <Icon name="caret-down" size={14} class={open ? "flip" : ""} />
         </button>
         {#if open}
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("Code")}</th>
-                <th scope="col">{t("Course")}</th>
-                <th scope="col" class="n">SKS</th>
-                <th scope="col" class="n">{t("Grade")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each group.courses as course (course.code)}
+          <div
+            class="table-scroll"
+            transition:slide={{
+              duration: prefersReducedMotion.current ? 0 : 160,
+            }}
+          >
+            <table>
+              <thead>
                 <tr>
-                  <td class="plate-cell">{course.code}</td>
-                  <th scope="row">{course.name}</th>
-                  <td class="n num">{course.sks}</td>
-                  <td class="n"><span class="plate">{course.letter}</span></td>
+                  <th scope="col" class="code-col">{t("Code")}</th>
+                  <th scope="col">{t("Course")}</th>
+                  <th scope="col" class="n">SKS</th>
+                  <th scope="col" class="n">{t("Grade")}</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {#each group.courses as course (course.code)}
+                  <tr>
+                    <td class="plate-cell code-col">{course.code}</td>
+                    <th scope="row">
+                      <span class="course-title">{course.name}</span>
+                      <span class="course-code-sub">{course.code}</span>
+                    </th>
+                    <td class="n num">{course.sks}</td>
+                    <td class="n"><span class="plate">{course.letter}</span></td
+                    >
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
       </li>
     {/each}
   </ul>
-  <p class="note">
-    {showComputed
-      ? t(
-          "IPK and IPS here are worked out from each course's counted grade, so they can differ from MIA's.",
-        )
-      : t("IPS here is worked out from each course's counted grade.")}
-  </p>
+  {#if showComputed}
+    <p class="note">{t("Calculated from graded courses.")}</p>
+  {/if}
 {/if}
 
 <style>
@@ -198,7 +205,7 @@
   .letters {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--space-2) var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -206,16 +213,20 @@
   .letters li {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-1-5);
     font-size: var(--text-sm);
   }
   .plate {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 1.75rem;
+    height: 1.25rem;
     padding: 0 0.3125rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
-    font: 500 var(--text-xs) / 1.5 var(--font-mono);
+    background: var(--surface);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
     text-align: center;
   }
   .semesters {
@@ -232,8 +243,9 @@
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: var(--space-4);
-    width: 100%;
-    padding: var(--space-2) var(--space-1);
+    width: calc(100% + var(--space-4));
+    margin-inline: calc(var(--space-2) * -1);
+    padding: var(--space-2);
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
@@ -242,6 +254,7 @@
     font-size: var(--text-sm);
     text-align: start;
     cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   .semester:hover {
     background: var(--hover);
@@ -253,8 +266,14 @@
   .ips {
     font-weight: 600;
   }
+  .semester :global(.icon) {
+    transition: rotate var(--dur-2) var(--ease-out);
+  }
   .semester :global(.flip) {
     rotate: 180deg;
+  }
+  .table-scroll {
+    overflow-x: auto;
   }
   table {
     width: 100%;
@@ -264,14 +283,28 @@
   }
   th,
   td {
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border-bottom: 1px solid var(--line);
     font-weight: 400;
     text-align: start;
   }
+  th:first-child,
+  td:first-child {
+    padding-inline-start: 0;
+  }
+  th:last-child,
+  td:last-child {
+    padding-inline-end: 0;
+  }
   thead th {
     color: var(--fg-muted);
     font-weight: 500;
+  }
+  tbody tr {
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  tbody tr:hover {
+    background: var(--hover);
   }
   .n {
     text-align: end;
@@ -279,5 +312,25 @@
   .plate-cell {
     font: 500 var(--text-xs) / 1.5 var(--font-mono);
     white-space: nowrap;
+  }
+  .course-title {
+    display: block;
+  }
+  .course-code-sub {
+    display: none;
+    color: var(--fg-muted);
+    font: 500 var(--text-2xs) / 1.4 var(--font-mono);
+  }
+  @media (max-width: 34rem) {
+    .code-col {
+      display: none;
+    }
+    th:nth-child(2),
+    td:nth-child(2) {
+      padding-inline-start: 0;
+    }
+    .course-code-sub {
+      display: block;
+    }
   }
 </style>

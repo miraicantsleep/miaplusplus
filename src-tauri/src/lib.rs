@@ -1,13 +1,10 @@
 mod auth;
 mod location;
+mod opener;
+#[cfg(desktop)]
+mod tray;
 #[cfg(desktop)]
 mod updates;
-#[cfg(desktop)]
-use tauri::Manager;
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -15,15 +12,18 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
+        tray::show_main(app);
     }));
     #[cfg(desktop)]
     let builder = {
-        let builder = builder.manage(updates::UpdateState::default());
+        let builder = builder
+            .manage(tray::TrayState::default())
+            .manage(updates::UpdateState::default())
+            .setup(|app| {
+                tray::setup(app)?;
+                Ok(())
+            })
+            .on_window_event(tray::handle_window_event);
         if updates::configured(context.config()) {
             builder.plugin(tauri_plugin_updater::Builder::new().build())
         } else {
@@ -31,14 +31,23 @@ pub fn run() {
         }
     };
     let app = builder
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("main-origin-guard")
+                .on_navigation(|webview, url| webview.label() != "main" || auth::local_origin(url))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init());
     // Check-in reads the device's position. WebView2 asks Windows itself;
     // WebKitGTK passes the request to the app and denies it when nothing
-    // answers, so on Linux the main window allows geolocation, and nothing else.
+    // answers, so on Linux the main window allows geolocation on the local app
+    // origin only, and nothing else.
     #[cfg(target_os = "linux")]
     let app = app.on_permission_request(|webview, kind| match kind {
-        tauri::webview::PermissionKind::Geolocation if webview.label() == "main" => {
+        tauri::webview::PermissionKind::Geolocation
+            if webview.label() == "main"
+                && webview.url().is_ok_and(|url| auth::local_origin(&url)) =>
+        {
             tauri::webview::PermissionResponse::Allow
         }
         _ => tauri::webview::PermissionResponse::Default,
@@ -46,9 +55,9 @@ pub fn run() {
     let app = app
         .manage(auth::AuthState::default())
         .invoke_handler(tauri::generate_handler![
-            greet,
             auth::auth_get_status,
             location::location_from_wifi,
+            location::location_from_system,
             auth::auth_set_browser_agent,
             auth::auth_connect_apps,
             auth::auth_start_login,
@@ -59,6 +68,9 @@ pub fn run() {
             auth::classroom_get_submissions,
             auth::classroom_get_finished,
             auth::classroom_get_announcements,
+            auth::classroom_get_materials,
+            auth::classroom_get_material_page,
+            auth::classroom_download_material,
             auth::classroom_get_courses,
             auth::mia_get_schedule,
             auth::mia_get_progress,
@@ -68,6 +80,13 @@ pub fn run() {
             auth::mia_check_in,
             auth::mia_get_record,
             auth::skem_get_progress,
+            auth::snapshot_load,
+            auth::snapshot_save,
+            opener::desktop_open_url,
+            #[cfg(desktop)]
+            tray::desktop_set_minimize_to_tray,
+            #[cfg(desktop)]
+            tray::desktop_quit,
             #[cfg(desktop)]
             updates::desktop_update_supported,
             #[cfg(desktop)]
@@ -79,8 +98,24 @@ pub fn run() {
         .expect("error while building tauri application");
     app.run(|_app, _event| {
         #[cfg(desktop)]
-        if matches!(_event, tauri::RunEvent::ExitRequested { code: None, .. }) {
-            updates::install_on_exit(_app);
+        match _event {
+            tauri::RunEvent::ExitRequested {
+                code: None | Some(0),
+                ..
+            } => {
+                updates::install_on_exit(_app);
+            }
+            tauri::RunEvent::Exit => {
+                tray::cleanup(_app);
+            }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                tray::show_main(_app);
+            }
+            _ => {}
         }
     });
 }

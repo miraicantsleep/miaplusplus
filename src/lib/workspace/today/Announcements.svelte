@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/locale.svelte";
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -24,9 +24,9 @@
   );
   const problem = $derived(
     ws.announcements.error && ws.announcements.updatedAt !== null
-      ? ws.announcements.error +
+      ? serviceMessage(ws.announcements.error) +
           t(" Showing the last successful announcements.")
-      : ws.announcements.error,
+      : serviceMessage(ws.announcements.error),
   );
 
   function when(postedAt: string | null) {
@@ -77,9 +77,9 @@
     </p>
   {:else if posts.length}
     <ul>
-      {#each posts as post (`${post.course}-${post.id}`)}
+      {#each posts as post, index (`${post.course}-${post.id}`)}
         {@const url = post.url || itsApps[2].url}
-        <li>
+        <li class="enter" style:--i={index}>
           <a
             href={url}
             target="_blank"
@@ -132,17 +132,20 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
+    width: calc(100% + var(--row-inset) * 2);
+    margin-inline: calc(var(--row-inset) * -1);
     padding: var(--space-2) var(--row-inset);
     border-radius: var(--radius-sm);
     color: var(--fg);
     text-decoration: none;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   a:hover {
     background: var(--hover);
   }
   a > :global(svg) {
     flex: none;
-    margin-top: 0.1875rem;
+    margin-top: 0.25rem;
     color: var(--fg-muted);
   }
   .text {

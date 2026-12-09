@@ -31,29 +31,48 @@
   let buttons = $state<HTMLButtonElement[]>([]);
   let track = $state<HTMLDivElement>();
   let indicator = $state({ x: 0, width: 0, ready: false });
+  let animated = $state(false);
 
   function measure() {
     const index = options.findIndex((option) => option.value === value);
     const button = buttons[index];
-    if (!button) return;
+    if (!button || !track) return;
+    const trackRect = track.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    if (buttonRect.width === 0) return;
     indicator = {
-      x: button.offsetLeft,
-      width: button.offsetWidth,
+      x: buttonRect.left - trackRect.left,
+      width: buttonRect.width,
       ready: true,
     };
   }
 
   $effect(() => {
     void value;
-    void options.length;
+    void options
+      .map((option) => `${option.value}:${option.label}:${option.count ?? ""}`)
+      .join("|");
     measure();
+    const id = requestAnimationFrame(() => {
+      measure();
+      animated = true;
+    });
+    return () => cancelAnimationFrame(id);
   });
 
   $effect(() => {
     if (!track) return;
     const observer = new ResizeObserver(measure);
     observer.observe(track);
-    return () => observer.disconnect();
+    for (const button of buttons) if (button) observer.observe(button);
+    let active = true;
+    document.fonts?.ready.then(() => {
+      if (active) measure();
+    });
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   });
 
   function choose(next: T) {
@@ -86,6 +105,7 @@
   <span
     class="indicator"
     class:ready={indicator.ready}
+    class:animated
     style:transform={`translateX(${indicator.x}px)`}
     style:width={`${indicator.width}px`}
     aria-hidden="true"
@@ -133,9 +153,11 @@
     z-index: -1;
     left: 0;
     opacity: 0;
+  }
+  .indicator.animated {
     transition:
-      transform var(--dur-3) var(--ease-out),
-      width var(--dur-3) var(--ease-out);
+      transform var(--dur-2) var(--ease-out),
+      width var(--dur-2) var(--ease-out);
   }
   .indicator.ready {
     opacity: 1;
@@ -186,14 +208,20 @@
     padding: 0;
   }
   .count {
+    display: inline-grid;
+    place-items: center;
     min-width: 1.125rem;
-    padding: 0.125rem 0.3125rem;
+    height: 1.125rem;
+    padding: 0 0.3125rem;
     border-radius: var(--radius-xs);
     background: var(--hover);
     color: var(--fg-muted);
     font-size: var(--text-2xs);
+    line-height: 1;
   }
   .pill .count {
+    height: auto;
+    min-width: 0;
     background: transparent;
     padding: 0;
   }
@@ -201,8 +229,10 @@
     outline-offset: 0;
   }
   @media (pointer: coarse) {
-    .pill button {
-      height: 2.25rem;
+    .pill button,
+    .pill.sm button {
+      min-height: var(--target-touch);
+      height: auto;
     }
   }
   @media (forced-colors: active) {

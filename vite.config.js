@@ -2,12 +2,18 @@ import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { phosphorIcons } from "./scripts/phosphor-icons.mjs";
+import { readFileSync } from "node:fs";
 import process from "node:process";
+
 const host = process.env.TAURI_DEV_HOST;
+const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [phosphorIcons(), tailwindcss(), sveltekit()],
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
 
   optimizeDeps: {
     // Prebundle dependencies reached through SvelteKit's lazy routes.

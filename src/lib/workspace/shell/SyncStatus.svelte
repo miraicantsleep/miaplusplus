@@ -163,6 +163,9 @@
     border-radius: var(--radius-xs);
     background: transparent;
     color: var(--fg-muted);
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
   }
   .act:hover {
     background: var(--hover);

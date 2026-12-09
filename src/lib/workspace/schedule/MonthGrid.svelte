@@ -29,25 +29,20 @@
 
 <div
   class="month"
-  role="grid"
+  role="region"
   aria-label={formatDay(month + "-01", { month: "long", year: "numeric" })}
 >
-  <div class="weekdays" role="row">
+  <div class="weekdays" aria-hidden="true">
     {#each days.slice(0, 7) as day (day)}
-      <span role="columnheader">{formatDay(day, { weekday: "short" })}</span>
+      <span>{formatDay(day, { weekday: "short" })}</span>
     {/each}
   </div>
   {#each Array.from( { length: 6 }, (_, week) => days.slice(week * 7, week * 7 + 7) ) as week (week[0])}
-    <div class="week" role="row">
+    <div class="week">
       {#each week as day (day)}
         {@const items = byDay.get(day) ?? []}
         {@const outside = !day.startsWith(month)}
-        <div
-          class="cell"
-          class:outside
-          class:today={day === today}
-          role="gridcell"
-        >
+        <div class="cell" class:outside class:today={day === today}>
           <button
             type="button"
             class="date num"
@@ -82,17 +77,17 @@
               >
             {/if}
           </div>
-          {#if items.length}
-            <span class="dots" aria-hidden="true">
-              {#each items.slice(0, 4) as event (event.id)}
-                <span
-                  class="mini course-tone"
-                  class:deadline={event.kind === "deadline"}
-                  style={lineStyle(courseOf(event))}
-                ></span>
-              {/each}
-            </span>
-          {/if}
+          <!-- Kept on empty days too, so every date in a row sits at the
+               same height whether or not dots follow it. -->
+          <span class="dots" aria-hidden="true">
+            {#each items.slice(0, 4) as event (event.id)}
+              <span
+                class="mini course-tone"
+                class:deadline={event.kind === "deadline"}
+                style={lineStyle(courseOf(event))}
+              ></span>
+            {/each}
+          </span>
         </div>
       {/each}
     </div>
@@ -129,7 +124,7 @@
     gap: var(--space-1);
     min-width: 0;
     min-height: 7rem;
-    padding: var(--space-1);
+    padding: var(--space-1-5);
   }
   .cell + .cell {
     border-left: 1px solid var(--line);
@@ -162,7 +157,7 @@
   }
   .items {
     display: grid;
-    gap: 1px;
+    gap: 2px;
   }
   .item,
   .more {
@@ -170,7 +165,7 @@
     align-items: center;
     gap: 0.3125rem;
     min-width: 0;
-    height: 1.375rem;
+    height: 1.5rem;
     padding: 0 0.3125rem;
     border: 0;
     border-radius: var(--radius-xs);
@@ -211,8 +206,15 @@
   }
   @media (max-width: 47.99rem) {
     .cell {
+      position: relative;
       align-items: center;
+      justify-content: center;
       min-height: 3.5rem;
+    }
+    .date::after {
+      content: "";
+      position: absolute;
+      inset: 0;
     }
     .items {
       display: none;
@@ -220,6 +222,8 @@
     .dots {
       display: flex;
       gap: 2px;
+      height: 0.3125rem;
+      pointer-events: none;
     }
     .mini {
       width: 0.3125rem;
@@ -230,6 +234,24 @@
     .mini.deadline {
       border-radius: var(--radius-2xs);
       rotate: 45deg;
+    }
+  }
+  @media (pointer: coarse) and (max-width: 47.99rem) {
+    .date {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .today .date {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+    .dot,
+    .mini {
+      forced-color-adjust: none;
+      background: CanvasText;
     }
   }
   /* Handed in: struck through, like a ticked-off list. */

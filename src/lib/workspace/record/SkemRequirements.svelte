@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/locale.svelte";
+  import { locale, t } from "$lib/i18n/locale.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import type { SkemRequirement } from "../data";
 
@@ -15,7 +15,8 @@
   const met = $derived(requirements.filter((item) => item.met).length);
   /** While some are unmet, the met ones fold into one row. */
   let showMet = $state(false);
-  const folded = $derived(!showMet && met > 0 && met < requirements.length);
+  const canFold = $derived(met > 0 && met < requirements.length);
+  const folded = $derived(!showMet && canFold);
   const shown = $derived(
     folded ? ordered.filter((item) => !item.met) : ordered,
   );
@@ -36,7 +37,7 @@
           weight={item.met ? "fill" : "regular"}
           size={16}
         />
-        <span class="text">
+        <span class="text" lang={locale.language === "en" ? "id" : undefined}>
           <span class="label">{item.label}</span>
           {#if item.hint}<span class="hint">{item.hint}</span>{/if}
         </span>
@@ -44,9 +45,13 @@
       </li>
     {/each}
     {#if folded}
-      <li class="met">
+      <li class="met toggle">
         <Icon name="check-circle" weight="fill" size={16} />
-        <button type="button" class="more" onclick={() => (showMet = true)}
+        <button
+          type="button"
+          class="link-button"
+          aria-expanded="false"
+          onclick={() => (showMet = true)}
           >{t(
             met === 1
               ? "Show {count} met requirement"
@@ -56,10 +61,21 @@
         >
         <span class="state">{t("Done")}</span>
       </li>
+    {:else if showMet && canFold}
+      <li class="met toggle">
+        <Icon name="check-circle" weight="fill" size={16} />
+        <button
+          type="button"
+          class="link-button"
+          aria-expanded="true"
+          onclick={() => (showMet = false)}>{t("Hide met requirements")}</button
+        >
+        <span class="state"></span>
+      </li>
     {/if}
   </ul>
   <p class="note">
-    {t("Kemahasiswaan only counts portfolios already submitted as SKEM.")}
+    {t("Counts submitted SKEM portfolios only.")}
   </p>
 </section>
 
@@ -107,6 +123,14 @@
   li.met > :global(svg) {
     color: var(--success);
   }
+  /* The fold toggle is one line in a taller button: centre the row so
+     its icon, label and state share that line. */
+  li.toggle {
+    align-items: center;
+  }
+  li.toggle > :global(svg) {
+    margin-top: 0;
+  }
   .text {
     display: grid;
     gap: 0.125rem;
@@ -124,25 +148,6 @@
   .met .state {
     color: var(--fg-muted);
     font-weight: 400;
-  }
-  .more {
-    justify-self: start;
-    min-height: 1.5rem;
-    padding: 0;
-    text-align: start;
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-    border: 0;
-    background: none;
-    color: var(--fg-muted);
-    font: inherit;
-    font-size: var(--text-xs);
-    cursor: pointer;
-  }
-  .more:hover {
-    color: var(--fg);
-    text-decoration-color: currentColor;
   }
   .note {
     margin: 0;

@@ -12,6 +12,8 @@ export class DashboardSource<T> {
   loading = $state(false);
   error = $state("");
   updatedAt = $state<number | null>(null);
+  /** True while showing an encrypted snapshot before a live fetch arrives. */
+  cached = $state(false);
   #revision = 0;
   #pending: Promise<T | undefined> | undefined;
   #requested = false;
@@ -58,6 +60,7 @@ export class DashboardSource<T> {
       this.options?.receive?.(data, this.data);
       this.data = data;
       this.updatedAt = Date.now();
+      this.cached = false;
       return data;
     } catch (error) {
       if (revision === this.#revision) {
@@ -76,10 +79,23 @@ export class DashboardSource<T> {
     this.loading = false;
   }
 
+  /**
+   * Populate from a saved snapshot only if no live data has arrived yet.
+   * Does not mark the source as requested, so background live fetches still run.
+   */
+  hydrate(data: T, savedAt: number) {
+    if (this.data !== null) return;
+    this.options?.receive?.(data, null);
+    this.data = data;
+    this.updatedAt = savedAt;
+    this.cached = true;
+  }
+
   clear() {
     this.invalidate();
     this.data = null;
     this.error = "";
     this.updatedAt = null;
+    this.cached = false;
   }
 }

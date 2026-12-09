@@ -7,8 +7,16 @@
   import Icon, { type IconName } from "$lib/components/ui/Icon.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme } from "$lib/styles/theme.svelte";
-  import { eventTimestamp, type AgendaEvent } from "../data";
+  import { updates } from "$lib/updates/updates.svelte";
+  import { eventTimestamp, sampleAttendance, type AgendaEvent } from "../data";
   import { courseOf, dayLabel } from "$lib/workspace/display-format.svelte";
+  import {
+    filterMaterials,
+    materialLook,
+    sampleMaterials,
+    type CourseMaterials,
+    type Material,
+  } from "../materials/materials";
   import { getWorkspace, sections } from "../workspace.svelte";
 
   /** Go anywhere, run any action, or find a class or deadline. */
@@ -76,6 +84,28 @@
       run: () => theme.set("system"),
     },
     {
+      id: "about",
+      label: t("About MIA++"),
+      icon: "info",
+      run: () => updates.show(),
+    },
+    {
+      id: "updates",
+      label:
+        updates.phase.kind === "ready"
+          ? t("Restart to update")
+          : t("Check for updates"),
+      icon: "download-simple",
+      hidden: updates.phase.kind === "unsupported",
+      run: () => {
+        if (updates.phase.kind === "ready") {
+          void updates.restart();
+          return;
+        }
+        updates.show(true);
+      },
+    },
+    {
       id: "shortcuts",
       label: t("Show keyboard shortcuts"),
       icon: "keyboard",
@@ -128,6 +158,44 @@
       .slice(0, 30);
   });
 
+  const matchedMaterials = $derived.by(() => {
+    if (!words.length) return [];
+    const source = ws.demo ? sampleMaterials() : ws.materials.data;
+    if (!source) return [];
+    const found = filterMaterials(source.courses, query, (course) =>
+      ws.classroomName(course.name),
+    );
+    const list: {
+      course: CourseMaterials;
+      section: string;
+      material: Material;
+    }[] = [];
+    for (const course of found) {
+      for (const section of course.sections) {
+        for (const material of section.materials) {
+          list.push({ course, section: section.title, material });
+          if (list.length >= 8) return list;
+        }
+      }
+    }
+    return list;
+  });
+
+  const matchedAttendance = $derived.by(() => {
+    if (!words.length) return [];
+    const list = ws.demo
+      ? sampleAttendance
+      : (ws.attendance.data?.courses ?? []);
+    return list
+      .filter((course) => {
+        const display = ws.attendanceName(course);
+        return matches(
+          `${display.title} ${display.code ?? ""} ${course.nama_mk} ${abbreviate(course.nama_mk)} presensi attendance`,
+        );
+      })
+      .slice(0, 5);
+  });
+
   function run(action: () => void) {
     pending = action;
     ws.commandOpen = false;
@@ -137,8 +205,28 @@
     run(() => ws.openEvent(event));
   }
 
+  function openMaterial(course: CourseMaterials, material: Material) {
+    if (material.kind === "page" && material.url) {
+      run(
+        () =>
+          void goto(`/materials/read?course=${course.id}&id=${material.id}`),
+      );
+    } else if (material.url) {
+      run(() => ws.openExternal(null, material.url));
+    } else {
+      run(() => void goto(`/materials?course=${course.id}`));
+    }
+  }
+
   $effect(() => {
     if (!ws.commandOpen) query = "";
+  });
+  // Materials and Presensi courses load on first use; a search is one.
+  $effect(() => {
+    if (ws.commandOpen && words.length) {
+      ws.ensureMaterials();
+      ws.ensureAttendance();
+    }
   });
 </script>
 
@@ -165,9 +253,17 @@
           <Icon name="magnifying-glass" size={18} />
           <Command.Input
             bind:value={query}
-            placeholder={t("Search classes, deadlines, pages and actions…")}
+            placeholder={t("Search classes, tasks, materials…")}
           />
-          <Kbd keys={["Esc"]} />
+          <span class="kbd-hint"><Kbd keys={["Esc"]} /></span>
+          <button
+            type="button"
+            class="close-btn"
+            aria-label={t("Close")}
+            onclick={() => (ws.commandOpen = false)}
+          >
+            <Icon name="x" size={16} />
+          </button>
         </div>
         <Command.List class="results">
           <Command.Viewport>
@@ -209,6 +305,64 @@
                 </Command.GroupItems>
               </Command.Group>
             {/if}
+            {#if matchedMaterials.length}
+              <Command.Group value="materials">
+                <Command.GroupHeading class="group-heading"
+                  >{t("Materials")}</Command.GroupHeading
+                >
+                <Command.GroupItems>
+                  {#each matchedMaterials as { course, section, material } (`${course.id}-${material.id}`)}
+                    {@const look = materialLook(material)}
+                    <Command.Item
+                      value={`material-${course.id}-${material.id}`}
+                      class="item"
+                      onSelect={() => openMaterial(course, material)}
+                    >
+                      <CourseTag name={course.name} size="sm" />
+                      <span class="main">
+                        <span class="title">{material.name}</span>
+                        <span class="meta"
+                          >{ws.classroomName(course.name)}{section
+                            ? ` · ${section}`
+                            : ""}</span
+                        >
+                      </span>
+                      <Icon name={look.icon} size={14} class="kind" />
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+            {#if matchedAttendance.length}
+              <Command.Group value="presensi">
+                <Command.GroupHeading class="group-heading"
+                  >{t("Presensi")}</Command.GroupHeading
+                >
+                <Command.GroupItems>
+                  {#each matchedAttendance as course (course.id_kelas)}
+                    {@const display = ws.attendanceName(course)}
+                    <Command.Item
+                      value={`presensi-${course.id_kelas}`}
+                      class="item"
+                      onSelect={() =>
+                        run(
+                          () =>
+                            void goto(`/presensi?course=${course.id_kelas}`),
+                        )}
+                    >
+                      <CourseTag name={course.nama_mk} size="sm" />
+                      <span class="main">
+                        <span class="title">{display.title}</span>
+                        {#if display.code}<span class="meta"
+                            >{display.code}</span
+                          >{/if}
+                      </span>
+                      <Icon name="user-check" size={14} class="kind" />
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
             {#if visiblePages.length}
               <Command.Group value="pages">
                 <Command.GroupHeading class="group-heading"
@@ -221,13 +375,17 @@
                       class="item"
                       onSelect={() => run(() => void goto(section.href))}
                     >
-                      <Icon name={section.icon} size={16} />
+                      <span class="lead-slot" aria-hidden="true"
+                        ><Icon name={section.icon} size={16} /></span
+                      >
                       <span class="main"
                         ><span class="title">{t(section.label)}</span><span
                           class="meta">{t(section.description)}</span
                         ></span
                       >
-                      <Kbd keys={["G", section.key]} />
+                      <span class="kbd-hint"
+                        ><Kbd keys={["G", section.key]} /></span
+                      >
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>
@@ -245,11 +403,15 @@
                       class="item"
                       onSelect={() => run(action.run)}
                     >
-                      <Icon name={action.icon} size={16} />
+                      <span class="lead-slot" aria-hidden="true"
+                        ><Icon name={action.icon} size={16} /></span
+                      >
                       <span class="main"
                         ><span class="title">{action.label}</span></span
                       >
-                      {#if action.keys}<Kbd keys={action.keys} />{/if}
+                      {#if action.keys}<span class="kbd-hint"
+                          ><Kbd keys={action.keys} /></span
+                        >{/if}
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>
@@ -258,7 +420,7 @@
             <Command.Empty class="empty">
               <Icon name="magnifying-glass" weight="duotone" size={28} />
               <span
-                >{t("No classes, deadlines or actions match “{query}”.", {
+                >{t("No results for “{query}”.", {
                   query: query.trim(),
                 })}</span
               >
@@ -266,9 +428,9 @@
           </Command.Viewport>
         </Command.List>
       </Command.Root>
-      <footer class="foot">
-        <span><Kbd keys={["↑", "↓"]} /> {t("Move")}</span>
-        <span><Kbd keys={["Enter"]} /> {t("Open")}</span>
+      <footer class="foot" class:demo-only={ws.demo}>
+        <span class="foot-key"><Kbd keys={["↑", "↓"]} /> {t("Move")}</span>
+        <span class="foot-key"><Kbd keys={["Enter"]} /> {t("Open")}</span>
         {#if ws.demo}<span class="sample">{t("Sample data")}</span>{/if}
       </footer>
     </Dialog.Content>
@@ -323,13 +485,22 @@
     color: var(--fg);
     cursor: pointer;
   }
-  :global(.command .item > .icon) {
+  :global(.command .item > .icon),
+  .lead-slot {
     color: var(--fg-muted);
+  }
+  .lead-slot {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    /* The small course tag's width, so every row's title shares a rail. */
+    width: 2.0625rem;
   }
   :global(.command .item[data-selected]) {
     background: var(--hover);
   }
-  :global(.command .item[data-selected] > .icon) {
+  :global(.command .item[data-selected] > .icon),
+  :global(.command .item[data-selected]) .lead-slot {
     color: var(--fg);
   }
   .main {
@@ -376,5 +547,41 @@
   }
   .sample {
     margin-inline-start: auto;
+  }
+  .kbd-hint {
+    display: inline-flex;
+    flex: none;
+  }
+  .close-btn {
+    display: none;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-inline-end: calc(var(--space-2) * -1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
+  }
+  .close-btn:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  @media (max-width: 47.99rem) {
+    .kbd-hint,
+    .foot .foot-key {
+      display: none;
+    }
+    .close-btn {
+      display: inline-grid;
+    }
+    .foot:not(.demo-only) {
+      display: none;
+    }
   }
 </style>

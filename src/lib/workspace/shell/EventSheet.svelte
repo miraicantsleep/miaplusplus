@@ -2,6 +2,7 @@
   import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { goto } from "$app/navigation";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
+  import { courseKey } from "$lib/components/course/courses.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -10,11 +11,17 @@
   import { formatDay } from "$lib/workspace/display-format.svelte";
   import {
     courseOf,
+    dayLabel,
     duration,
     endTimestamp,
     longDate,
     relativeTime,
   } from "$lib/workspace/display-format.svelte";
+  import {
+    activityLabels,
+    stillOpen,
+    submissionBadge,
+  } from "../assignments/status";
   import { classroomCourseFor } from "../classroom/match";
   import { openForCheckIn } from "../presensi/checkin";
   import { getWorkspace } from "../workspace.svelte";
@@ -29,7 +36,10 @@
    *  has no clear match there (or the list has not loaded). */
   const classroomCourses = "https://classroom.its.ac.id/my/courses.php";
   $effect(() => {
-    if (ws.sheetOpen && event?.kind === "class") ws.ensureClassroomCourses();
+    if (ws.sheetOpen && event?.kind === "class") {
+      ws.ensureClassroomCourses();
+      ws.ensureMaterials();
+    }
   });
   const classCourse = $derived(
     event?.kind === "class" && !ws.demo && ws.classroomCourses.data
@@ -40,8 +50,24 @@
       : undefined,
   );
   const classUrl = $derived(classCourse?.url ?? classroomCourses);
+  /** The class's Classroom course, when its lecturers have posted materials. */
+  const materialCourse = $derived(
+    classCourse &&
+      ws.materials.data?.courses.some(
+        (course) => course.id === classCourse.id && course.sections.length,
+      )
+      ? classCourse
+      : undefined,
+  );
+  function openMaterials() {
+    if (!materialCourse) return;
+    ws.sheetOpen = false;
+    void goto(`/materials?course=${materialCourse.id}`);
+  }
   const status = $derived.by(() => {
     if (!event) return null;
+    if (event.kind === "deadline" && event.dateless)
+      return { tone: "neutral", text: t("No due date") };
     const start = eventTimestamp(event);
     if (event.kind === "deadline")
       return start < ws.now
@@ -50,7 +76,10 @@
             text: t("Passed {value1}", { value1: relativeTime(start, ws.now) }),
           }
         : {
-            tone: start - ws.now < 86_400_000 ? "accent" : "neutral",
+            tone:
+              start - ws.now < 86_400_000 && stillOpen(event)
+                ? "accent"
+                : "neutral",
             text: t("Due {value1}", { value1: relativeTime(start, ws.now) }),
           };
     const end = endTimestamp(event);
@@ -67,6 +96,39 @@
       text: t("Starts {value1}", { value1: relativeTime(start, ws.now) }),
     };
   });
+
+  const deadlinePassed = $derived(
+    !!event &&
+      event.kind === "deadline" &&
+      !event.dateless &&
+      eventTimestamp(event) < ws.now,
+  );
+  const subBadge = $derived(
+    event?.kind === "deadline"
+      ? submissionBadge(event.submission, deadlinePassed, event.activity)
+      : null,
+  );
+  const deadlineCourseKey = $derived(
+    event?.kind === "deadline" ? courseKey(courseOf(event)) : "",
+  );
+  const sameCourse = $derived(
+    event?.kind === "deadline"
+      ? ws.upcomingDeadlines.filter(
+          (other) =>
+            other.id !== event.id &&
+            courseKey(courseOf(other)) === deadlineCourseKey,
+        )
+      : [],
+  );
+  const courseMeetings = $derived(
+    event?.kind === "deadline"
+      ? ws.classes.filter(
+          (item) =>
+            courseKey(courseOf(item)) === deadlineCourseKey &&
+            mondayOf(item.date) === mondayOf(ws.today),
+        )
+      : [],
+  );
 
   function showInSchedule() {
     if (!event) return;
@@ -105,7 +167,6 @@
         />
         {event.kind === "class" ? t("Class") : t("Deadline")}
       </span>
-      {#if ws.demo}<Badge>{t("Sample")}</Badge>{/if}
     {/if}
   {/snippet}
 
@@ -125,13 +186,48 @@
           >
         </dt>
         <dd>
-          {formatDay(event.date, longDate)}
-          <span class="sub num"
-            >{event.time}{event.endTime ? `–${event.endTime}` : ""} WIB{#if event.endTime}
-              · {duration(event.time, event.endTime)}{/if}</span
-          >
+          {#if event.kind === "deadline" && event.dateless}
+            {t("No due date")}
+          {:else}
+            {formatDay(event.date, longDate)}
+            <span class="sub num"
+              >{#if event.kind === "deadline" && event.undated}{t(
+                  "{value1} WIB · End of opening week",
+                  { value1: event.time },
+                )}{:else}{event.time}{event.endTime ? `–${event.endTime}` : ""} WIB{#if event.endTime}{" · "}{duration(
+                    event.time,
+                    event.endTime,
+                  )}{/if}{/if}</span
+            >
+          {/if}
         </dd>
       </div>
+      {#if event.kind === "deadline"}
+        {#if event.activity && event.activity !== "assign"}
+          <div>
+            <dt>
+              <Icon name="clipboard-text" size={16} /><span>{t("Type")}</span>
+            </dt>
+            <dd>{t(activityLabels[event.activity])}</dd>
+          </div>
+        {/if}
+        {#if (event.activity ?? "assign") === "assign"}
+          <div>
+            <dt>
+              <Icon name="check-circle" size={16} /><span
+                >{t("Submission")}</span
+              >
+            </dt>
+            <dd>
+              {#if subBadge}<Badge tone={subBadge.tone} size="sm" dot
+                  >{t(subBadge.label)}</Badge
+                >{:else if ws.checkingSubmissions}<span class="sub"
+                  >{t("Checking Classroom…")}</span
+                >{:else}<span class="sub">{t("Not reported")}</span>{/if}
+            </dd>
+          </div>
+        {/if}
+      {/if}
       {#if event.location}
         <div>
           <dt><Icon name="map-pin" size={16} /><span>{t("Room")}</span></dt>
@@ -154,28 +250,58 @@
           </dd>
         </div>
       {/if}
-      <div>
-        <dt>
-          <Icon name="graduation-cap" size={16} /><span>{t("Course")}</span>
-        </dt>
-        <dd>
-          {event.kind === "class" ? event.course : event.course || "Classroom"}
-        </dd>
-      </div>
-      <div>
-        <dt><Icon name="info" size={16} /><span>{t("Source")}</span></dt>
-        <dd>
-          {ws.demo
-            ? t("Sample data")
-            : event.kind === "class"
-              ? t("MIA timetable")
-              : "Classroom"}
-        </dd>
-      </div>
+      {#if event.kind === "deadline" ? !!event.course : !!event.course && event.course !== event.title}
+        <div>
+          <dt>
+            <Icon name="graduation-cap" size={16} /><span>{t("Course")}</span>
+          </dt>
+          <dd>{event.course}</dd>
+        </div>
+      {/if}
     </dl>
     {#if event.description}<p class="description">
         {serviceMessage(event.description)}
       </p>{/if}
+    {#if sameCourse.length}
+      <section class="related" aria-labelledby="sheet-same-course">
+        <h3 id="sheet-same-course">{t("Also due for this course")}</h3>
+        <ul>
+          {#each sameCourse as other (other.id)}
+            <li>
+              <button type="button" onclick={() => ws.openEvent(other)}>
+                <span class="item-title">{other.title}</span>
+                <span class="item-when num"
+                  >{dayLabel(other.date, ws.today)}, {other.time}</span
+                >
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if courseMeetings.length}
+      <section class="related" aria-labelledby="sheet-meetings">
+        <h3 id="sheet-meetings">{t("Class this week")}</h3>
+        <ul>
+          {#each courseMeetings as item (item.id)}
+            <li>
+              <button type="button" onclick={() => ws.openEvent(item)}>
+                <span class="item-title"
+                  >{formatDay(item.date, { weekday: "long" })}</span
+                >
+                <span class="item-when num">
+                  <span
+                    >{item.time}{item.endTime ? `–${item.endTime}` : ""}</span
+                  >
+                  {#if item.location}<span class="plate">{item.location}</span
+                    >{/if}
+                </span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 
   {#snippet footer()}
@@ -206,6 +332,11 @@
         >{t("Open MIA")}</Button
       >
       {#if !canCheckIn}
+        {#if materialCourse}
+          <Button variant="ghost" icon="books" onclick={openMaterials}
+            >{t("Materials")}</Button
+          >
+        {/if}
         <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
           >{t("Show in schedule")}</Button
         >
@@ -246,8 +377,8 @@
   }
   /* Details settle in once the sheet has arrived. */
   dl > div {
-    animation: rise-in 300ms var(--ease-out) both;
-    animation-delay: calc(120ms + var(--row, 0) * 40ms);
+    animation: rise-in var(--dur-2) var(--ease-out) both;
+    animation-delay: calc(40ms + var(--row, 0) * 20ms);
   }
   dl > div:nth-child(2) {
     --row: 1;
@@ -258,9 +389,16 @@
   dl > div:nth-child(4) {
     --row: 3;
   }
+  dl > div:nth-child(5) {
+    --row: 4;
+  }
+  dl > div:nth-child(6) {
+    --row: 5;
+  }
   dl > div {
     display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: start;
     gap: var(--space-3);
     padding: var(--space-2-5, 0.625rem) 0;
     border-bottom: 1px solid var(--line);
@@ -268,10 +406,14 @@
   }
   dt {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-2);
-    height: 1.25rem;
+    min-height: 1.25rem;
     color: var(--fg-muted);
+  }
+  dt > :global(.icon) {
+    flex: none;
+    margin-top: 0.1875rem;
   }
   dd {
     display: grid;
@@ -283,11 +425,20 @@
     color: var(--fg-muted);
   }
   .plate {
+    display: inline-flex;
+    align-items: center;
     justify-self: start;
-    padding: 0.0625rem 0.375rem;
+    height: 1.25rem;
+    padding: 0 0.375rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
-    font: 500 var(--text-xs) / 1.4 var(--font-mono);
+    background: var(--surface);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
+  }
+  .related .plate {
+    height: 1.125rem;
+    padding: 0 0.3125rem;
+    font-size: var(--text-2xs);
   }
   .lecturer {
     display: block;
@@ -297,5 +448,57 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: 1.6;
+  }
+  .related {
+    margin-top: var(--space-5);
+  }
+  .related h3 {
+    margin: 0 0 var(--space-1);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .related ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .related li button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 2.25rem;
+    padding: var(--space-1-5) var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    width: calc(100% + var(--space-4));
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg);
+    font-size: var(--text-sm);
+    text-align: start;
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  .related li button:hover {
+    background: var(--hover);
+  }
+  .item-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item-when {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    flex: none;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  dd {
+    justify-items: start;
   }
 </style>

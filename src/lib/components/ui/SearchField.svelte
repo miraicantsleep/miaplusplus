@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Icon from "./Icon.svelte";
   import Kbd from "./Kbd.svelte";
 
@@ -15,6 +16,11 @@
     shortcut?: string;
     ref?: HTMLInputElement;
   } = $props();
+
+  function clear() {
+    value = "";
+    ref?.focus();
+  }
 </script>
 
 <label class="field">
@@ -34,7 +40,18 @@
       }
     }}
   />
-  {#if shortcut && !value}<Kbd keys={[shortcut]} />{/if}
+  {#if value}
+    <button
+      type="button"
+      class="clear"
+      aria-label={t("Clear search")}
+      onclick={clear}
+    >
+      <Icon name="x" size={12} />
+    </button>
+  {:else if shortcut}
+    <span class="hint"><Kbd keys={[shortcut]} /></span>
+  {/if}
 </label>
 
 <style>
@@ -70,9 +87,44 @@
   input::-webkit-search-cancel-button {
     display: none;
   }
+  .clear {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-inline-end: calc(var(--space-1) * -1);
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--fg-muted);
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
+  }
+  .clear:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .hint {
+    display: inline-flex;
+    flex: none;
+  }
   @media (pointer: coarse) {
     .field {
-      height: 2.5rem;
+      height: var(--target-touch);
+    }
+    .clear {
+      width: 2.25rem;
+      height: 2.25rem;
+    }
+    .hint {
+      display: none;
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .hint {
+      display: none;
     }
   }
 </style>

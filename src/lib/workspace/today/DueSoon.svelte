@@ -61,8 +61,11 @@
 {/if}
 
 <style>
-  .done {
-    opacity: 0.6;
+  /* Finished rows step back in ink, not opacity, so they keep AA contrast. */
+  .done .title {
+    color: var(--fg-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
   }
   .due {
     display: grid;
@@ -74,7 +77,8 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-2-5, 0.625rem);
-    width: 100%;
+    width: calc(100% + var(--row-inset) * 2);
+    margin-inline: calc(var(--row-inset) * -1);
     padding: var(--space-2) var(--row-inset);
     border: 0;
     border-radius: var(--radius-sm);

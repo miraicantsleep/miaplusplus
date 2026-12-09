@@ -35,29 +35,24 @@
    */
   const summary = $derived.by(() => {
     if (below && close)
-      return t(
-        "{below} can no longer reach the {attendanceMinimum}% minimum, and {close} have one absence or none left.",
-        { below: courses(below), close: courses(close), attendanceMinimum },
-      );
+      return t("{below} below {attendanceMinimum}% · {close} at limit", {
+        below: courses(below),
+        close: courses(close),
+        attendanceMinimum,
+      });
     if (below)
-      return t(
-        "{below} can no longer reach the {attendanceMinimum}% minimum.",
-        {
-          below: courses(below),
-          attendanceMinimum,
-        },
-      );
+      return t("{below} below {attendanceMinimum}%", {
+        below: courses(below),
+        attendanceMinimum,
+      });
     if (close)
-      return t(
-        "{close} have one absence or none left before the {attendanceMinimum}% minimum.",
-        { close: courses(close), attendanceMinimum },
-      );
-    return t(
-      ws.incompleteAttendance
-        ? "From the totals available, every course still allows at least {count} more absences."
-        : "Every course still allows at least {count} more absences.",
-      { count: fewestLeft },
-    );
+      return t("{close} near {attendanceMinimum}% limit", {
+        close: courses(close),
+        attendanceMinimum,
+      });
+    return t("At least {count} absences left in every course", {
+      count: fewestLeft,
+    });
   });
   const loading = $derived(
     !ws.demo &&
@@ -71,7 +66,7 @@
   <header class="block-head">
     <h2 id="attendance-title">{t("Attendance")}</h2>
     <a class="more" href="/presensi"
-      >{t("Presensi")} <Icon name="arrow-right" size={12} /></a
+      >{t("Presensi")} <Icon name="arrow-right" size={12} class="nudge" /></a
     >
   </header>
   {#if loading}
@@ -93,11 +88,15 @@
     <ul>
       {#each closest as { course, risk } (course.id_kelas)}
         <li class={risk.state}>
-          <CourseTag name={course.nama_mk} size="sm" />
-          <span class="text">
-            <span class="name">{ws.attendanceName(course).title}</span>
-            <span class="left num">{allowanceText(risk, locale.language)}</span>
-          </span>
+          <a class="watch-row" href={`/presensi?course=${course.id_kelas}`}>
+            <CourseTag name={course.nama_mk} size="sm" />
+            <span class="text">
+              <span class="name">{ws.attendanceName(course).title}</span>
+              <span class="left num"
+                >{allowanceText(risk, locale.language)}</span
+              >
+            </span>
+          </a>
         </li>
       {/each}
     </ul>
@@ -111,28 +110,36 @@
   }
   .quiet,
   .summary {
-    margin: 0 0 var(--space-2);
-    padding-inline: var(--row-inset);
+    margin: 0 0 var(--space-1);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
   ul {
     display: grid;
-    gap: var(--space-2-5);
+    gap: var(--space-0-5);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   /* The allowance sits under the name, so the name keeps the line. */
-  li {
+  .watch-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--space-2);
-    padding-inline: var(--row-inset);
+    width: calc(100% + var(--row-inset) * 2);
+    margin-inline: calc(var(--row-inset) * -1);
+    padding: var(--space-1-5) var(--row-inset);
+    border-radius: var(--radius-sm);
+    color: var(--fg);
     font-size: var(--text-sm);
+    text-decoration: none;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
-  li :global(.tag) {
+  .watch-row:hover {
+    background: var(--hover);
+  }
+  .watch-row :global(.tag) {
     margin-top: var(--space-0-5);
   }
   .text {

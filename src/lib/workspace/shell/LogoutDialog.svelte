@@ -11,7 +11,7 @@
   bind:open={ws.logoutOpen}
   title={t("Log out of MIA++?")}
   description={t(
-    "This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan.",
+    "Ends your myITS session and clears the saved sign-in on this device.",
   )}
   width="26rem"
 >

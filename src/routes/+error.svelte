@@ -61,6 +61,13 @@
     justify-content: space-between;
     padding: var(--space-4) var(--space-5);
   }
+  /* A flex box, not a line box, so the mark centres with the menu button
+     instead of sitting on the text baseline above it. */
+  header > a {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-sm);
+  }
   main {
     display: grid;
     justify-items: center;
@@ -83,11 +90,13 @@
     margin: 0;
     font-size: var(--text-lg);
   }
+  /* Centred lines read best evened out, with no word stranded below. */
   .text {
     max-width: 40ch;
     margin: 0;
     color: var(--fg-muted);
     font-size: var(--text-sm);
+    text-wrap: balance;
   }
   .actions {
     display: flex;

@@ -2,8 +2,11 @@
   import { t } from "$lib/i18n/locale.svelte";
   import Departures from "../today/Departures.svelte";
   import { eventTimestamp, type AgendaEvent } from "../data";
-  import { formatDay } from "$lib/workspace/display-format.svelte";
-  import { dayLabel } from "$lib/workspace/display-format.svelte";
+  import {
+    dayLabel,
+    endTimestamp,
+    formatDay,
+  } from "$lib/workspace/display-format.svelte";
 
   /** The period as a list, day by day. Empty days stay visible but quiet. */
   let {
@@ -20,10 +23,17 @@
     onselect: (event: AgendaEvent) => void;
   } = $props();
 
+  const all = $derived(days.flatMap((day) => byDay.get(day) ?? []));
+  const hasNow = $derived(
+    all.some(
+      (event) =>
+        event.kind === "class" &&
+        eventTimestamp(event) <= now &&
+        endTimestamp(event) >= now,
+    ),
+  );
   const next = $derived(
-    days
-      .flatMap((day) => byDay.get(day) ?? [])
-      .find((event) => eventTimestamp(event) > now),
+    hasNow ? undefined : all.find((event) => eventTimestamp(event) > now),
   );
 </script>
 
@@ -42,13 +52,17 @@
     >
       <h2 class:today={day === today}>
         <span class="num date">{formatDay(day, { day: "numeric" })}</span>
-        <span class="label"
-          >{formatDay(day, {
-            weekday: "long",
-          })}{#if ["Today", "Tomorrow", "Yesterday"].includes(dayLabel(day, today))}<span
-              class="rel">{` · ${dayLabel(day, today)}`}</span
-            >{/if}</span
-        >
+        <span class="label">
+          <span class="weekday">{formatDay(day, { weekday: "long" })}</span>
+          {#if ["Today", "Tomorrow", "Yesterday"].includes(dayLabel(day, today))}
+            <span class="rel"
+              ><span class="rel-dot" aria-hidden="true">· </span>{dayLabel(
+                day,
+                today,
+              )}</span
+            >
+          {/if}
+        </span>
       </h2>
       {#if items.length}
         <Departures
@@ -106,9 +120,17 @@
   .today .date {
     color: var(--accent-ink);
   }
+  .label {
+    display: grid;
+    gap: 0.0625rem;
+  }
   .rel {
     color: var(--fg-muted);
+    font-size: var(--text-xs);
     font-weight: 400;
+  }
+  .rel-dot {
+    display: none;
   }
   .nothing {
     margin: 0;
@@ -127,6 +149,14 @@
     /* The day's name lines up with the times in its rows. */
     h2 {
       padding: var(--space-1) var(--row-inset) 0;
+    }
+    .label {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-1);
+    }
+    .rel-dot {
+      display: inline;
     }
   }
 </style>

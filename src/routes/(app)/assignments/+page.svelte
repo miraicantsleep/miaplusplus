@@ -184,6 +184,7 @@
       event.key === "/" &&
       !isTyping(event) &&
       !ws.keyLeader &&
+      !ws.checkInOpen &&
       !event.ctrlKey &&
       !event.metaKey
     ) {
@@ -212,13 +213,10 @@
   {#snippet context()}
     {#if !ws.demo && ws.firstDate && ws.lastDate}
       <span
-        >{t("Classroom deadlines,")}
-        {formatDay(ws.firstDate, {
+        >{formatDay(ws.firstDate, {
           day: "numeric",
           month: "short",
-        })}
-        {t("to")}
-        {formatDay(ws.lastDate, {
+        })} – {formatDay(ws.lastDate, {
           day: "numeric",
           month: "short",
         })}</span
@@ -230,17 +228,20 @@
     <Button
       size="sm"
       variant="ghost"
+      class="schedule-link"
       icon="chart-bar-horizontal"
       onclick={showOnTimeline}>{t("See in Schedule")}</Button
     >
   {/snippet}
   {#snippet toolbar()}
-    <Segmented
-      bind:value={filter}
-      options={filters}
-      label={t("Show")}
-      variant="tabs"
-    />
+    <div class="status-tabs">
+      <Segmented
+        bind:value={filter}
+        options={filters}
+        label={t("Show")}
+        variant="tabs"
+      />
+    </div>
     {#if kinds.length > 1}
       <!-- Wide: every type at a glance. Narrow: one menu on the tabs row. -->
       <div class="types">
@@ -322,7 +323,7 @@
   {:else if !ws.deadlinesReady}
     <div class="list">
       <EmptyState icon="cloud-slash" title={t("Deadlines are unavailable")}>
-        {t("Classroom has not loaded. Use the notice above to try again.")}
+        {t("Classroom didn't load.")}
       </EmptyState>
     </div>
   {:else if !total && ws.classroomDetailsLoading}
@@ -334,10 +335,10 @@
       {#if words.length}
         <EmptyState icon="magnifying-glass" title={t("No assignments match")}>
           {kind === "all"
-            ? t("Nothing in this view matches “{query}”.", {
+            ? t("Nothing matches “{query}”.", {
                 query: query.trim(),
               })
-            : t("Nothing in this view matches “{query}” among {type}.", {
+            : t("Nothing matches “{query}” in {type}.", {
                 query: query.trim(),
                 type: t(activityPlurals[kind]).toLocaleLowerCase(),
               })}
@@ -369,12 +370,10 @@
         <EmptyState
           icon="calendar-check"
           title={t("No deadlines passed recently")}
-        >
-          {t("Deadlines from this semester appear here.")}
-        </EmptyState>
+        />
       {:else}
         <EmptyState icon="calendar-check" title={t("Nothing due")}>
-          {t("No upcoming Classroom deadlines in the next six weeks.")}
+          {t("No upcoming deadlines.")}
         </EmptyState>
       {/if}
     </div>
@@ -437,20 +436,23 @@
                       </span>
                       <span class="what">
                         <span class="title">{item.title}</span>
-                        <span class="course">
-                          <CourseTag name={courseOf(item)} size="sm" />
-                          <span class="cname">{item.course}</span>
+                        <span class="course facts">
+                          <span class="fact-course"
+                            ><CourseTag
+                              name={courseOf(item)}
+                              size="sm"
+                            />{item.course}</span
+                          >
                           {#if item.activity && item.activity !== "assign"}<span
-                              class="kind"
                               >{t(activityLabels[item.activity])}</span
                             >{/if}
-                          {#if item.undated && !item.dateless}<span class="kind"
-                              >{t(
-                                "Due by the end of its week (no date set)",
-                              )}</span
+                          {#if item.undated && !item.dateless}<span
+                              >{t("End of week (no date)")}</span
                             >{/if}
-                          {#if badge}<Badge tone={badge.tone} dot
-                              >{t(badge.label)}</Badge
+                          {#if badge}<span class="fact-plain"
+                              ><Badge tone={badge.tone} size="sm" dot
+                                >{t(badge.label)}</Badge
+                              ></span
                             >{/if}
                         </span>
                       </span>
@@ -486,13 +488,9 @@
             </section>
           {/each}
         </div>
-        <p class="foot">
-          {ws.checkingSubmissions
-            ? t("Checking submission status in Classroom…")
-            : t(
-                "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status.",
-              )}
-        </p>
+        {#if ws.checkingSubmissions}
+          <p class="foot">{t("Checking submission status…")}</p>
+        {/if}
       </div>
       {#if wide.current && selected}
         <aside class="pane" aria-label={t("Selected deadline")}>
@@ -506,16 +504,40 @@
       {/if}
     </div>
   {/if}
+  <p class="sr-only" aria-live="polite">
+    {#if words.length || kind !== "all"}
+      {t(total === 1 ? "{count} match" : "{count} matches", { count: total })}
+    {/if}
+  </p>
 </div>
 
 <style>
+  .status-tabs :global(.tabs) {
+    border-bottom: 0;
+  }
+  /* The tabs reach down to the header's rule, but their labels sit on the
+     row's centre line with the type filter and the search field. */
+  @media (min-width: 48rem) {
+    .status-tabs {
+      display: flex;
+      align-self: stretch;
+      margin-bottom: calc(var(--space-2) * -1);
+    }
+    .status-tabs :global(.tabs button) {
+      height: auto;
+      padding-bottom: var(--space-2);
+    }
+  }
   .search {
+    flex: 0 1 18rem;
+    min-width: 11rem;
     width: min(18rem, 100%);
     margin-inline-start: auto;
   }
   /* A hairline sets the type filter apart from the tabs, as in Schedule. */
   .types {
-    padding-inline-start: var(--space-2);
+    margin-inline-start: var(--space-2);
+    padding-inline-start: var(--space-3);
     border-inline-start: 1px solid var(--line);
   }
   :global(.type-menu) {
@@ -586,8 +608,6 @@
     border-top: 1px solid var(--line);
   }
   h2 {
-    position: sticky;
-    top: 0;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -653,21 +673,9 @@
     white-space: nowrap;
   }
   .course {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1-5);
-    min-width: 0;
+    row-gap: var(--space-0-5);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-  }
-  .kind {
-    flex: none;
-    color: var(--fg-muted);
-  }
-  .cname {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .when {
     display: grid;
@@ -701,8 +709,11 @@
     translate: 0 -50%;
     border-radius: var(--radius-sm);
     color: var(--fg-muted);
-    opacity: 0;
-    transition: opacity var(--dur-1) var(--ease-out);
+    opacity: 0.35;
+    transition:
+      opacity var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
   }
   li:hover .open,
   .open:focus-visible {
@@ -722,20 +733,40 @@
       opacity: 1;
     }
   }
-  @media (max-width: 47.99rem) {
-    .search {
-      width: 100%;
+  @media (pointer: coarse) {
+    :global(.type-menu) {
+      min-height: var(--target-touch);
     }
+    .open {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
+  }
+  @media (max-width: 40rem) {
+    :global(.btn.schedule-link) {
+      display: none;
+    }
+  }
+  @media (max-width: 64rem) {
     .types {
       display: none;
     }
     :global(.type-menu) {
       display: inline-flex;
+      margin-inline-start: 0;
     }
-    /* Course, type note and status wrap instead of running off the row. */
-    .course {
-      flex-wrap: wrap;
-      row-gap: var(--space-0-5);
+  }
+  @media (max-width: 47.99rem) {
+    .status-tabs :global(.tabs) {
+      border-bottom: 1px solid var(--line);
+    }
+    .search {
+      flex: 1 1 100%;
+      width: 100%;
+    }
+    :global(.type-menu) {
+      margin-inline-start: auto;
+      min-height: 2.25rem;
     }
     .row {
       grid-template-columns: minmax(0, 1fr);

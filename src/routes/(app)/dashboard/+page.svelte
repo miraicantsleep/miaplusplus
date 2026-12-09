@@ -28,6 +28,7 @@
   import DueSoon from "$lib/workspace/today/DueSoon.svelte";
   import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
   import Announcements from "$lib/workspace/today/Announcements.svelte";
+  import ExamStrip from "$lib/workspace/schedule/ExamStrip.svelte";
   import {
     checkedIn,
     liveTitle,
@@ -189,6 +190,12 @@
     ws.pastDeadlines.filter((event) => event.date >= addDays(ws.today, -14))
       .length,
   );
+  /** Float attendance above announcements when any course is at or over the limit. */
+  const urgentAttendance = $derived(
+    ws.attendanceRisks.some(
+      (item) => item.risk.state === "over" || item.risk.state === "risk",
+    ),
+  );
   const greeting = $derived.by(() => {
     const hour = Number(
       new Intl.DateTimeFormat("en-GB", {
@@ -278,23 +285,27 @@
                 <CourseTag name={courseOf(lead.event)} />
                 <span class="lead-title">{lead.event.title}</span>
               </span>
-              <span class="lead-meta num">
+              <span class="lead-meta facts num">
                 <span class="status" class:later={lead.later}
                   >{lead.status}</span
                 >
-                <span aria-hidden="true">·</span>
                 {#if lead.event.kind === "deadline"}
-                  {t("Due {value1} WIB", { value1: lead.event.time })}
-                  <span aria-hidden="true">·</span>
-                  {lead.event.course}
+                  <span
+                    >{t("Due {value1} WIB", { value1: lead.event.time })}</span
+                  >
+                  <span class="lead-course">{lead.event.course}</span>
                 {:else}
-                  {lead.event.endTime
-                    ? `${lead.event.time}–${lead.event.endTime}`
-                    : lead.event.time} WIB
-                  {#if lead.event.location}<span aria-hidden="true">·</span>
-                    <span class="plate">{lead.event.location}</span>{/if}
-                  {#if lead.event.endTime}<span aria-hidden="true">·</span>
-                    {duration(lead.event.time, lead.event.endTime)}{/if}
+                  <span
+                    >{lead.event.endTime
+                      ? `${lead.event.time}–${lead.event.endTime}`
+                      : lead.event.time} WIB</span
+                  >
+                  {#if lead.event.location}<span
+                      ><span class="plate">{lead.event.location}</span></span
+                    >{/if}
+                  {#if lead.event.endTime}<span
+                      >{duration(lead.event.time, lead.event.endTime)}</span
+                    >{/if}
                 {/if}
               </span>
             </span>
@@ -308,24 +319,20 @@
                   ? t("Your timetable is unavailable")
                   : t("No classes left this semester")}
               </h2>
-              <span class="lead-meta">
-                {classesFailed
-                  ? t("MIA did not load. Use the notice above to try again.")
-                  : t("MIA's timetable has no more classes this semester.")}
-              </span>
+              {#if classesFailed}
+                <span class="lead-meta">
+                  {t("MIA did not load. Use the notice above to try again.")}
+                </span>
+              {/if}
             </span>
           </div>
         {/if}
         {#if ws.live && openForCheckIn(ws.live)}
           <div class="check-in">
-            <Icon name="user-check" size={20} />
+            <Icon name="user-check" size={18} />
             <p>
-              <strong>{t("Check-in is open")}</strong>
-              <span
-                >{t("For {course} in Presensi", {
-                  course: liveTitle(ws.live, locale.language, true),
-                })}</span
-              >
+              <strong>{t("Check-in open")}</strong>
+              <span>{liveTitle(ws.live, locale.language, true)}</span>
             </p>
             <Button
               size="sm"
@@ -352,8 +359,8 @@
 
       {#snippet planLink()}
         <button type="button" class="plan-week" onclick={planWeek}>
-          {t("Plan the rest of the week in Schedule")}
-          <Icon name="arrow-right" size={12} />
+          {t("Open Schedule")}
+          <Icon name="arrow-right" size={12} class="nudge" />
         </button>
       {/snippet}
 
@@ -389,6 +396,7 @@
           </div>
         {:else if todayItems.length}
           <Departures
+            flush
             events={todayItems}
             now={ws.now}
             next={nextToday}
@@ -401,6 +409,7 @@
         {:else if nextDay}
           <Departures
             dense
+            flush
             events={nextDayItems}
             now={ws.now}
             label={t("Classes and deadlines on {value1}", {
@@ -416,11 +425,11 @@
               ? t("Nothing scheduled today")
               : t("Today may be incomplete")}
           >
-            {ws.classesReady && ws.deadlinesReady
-              ? t("No classes or deadlines fall on today.")
-              : t(
-                  "Some services did not load, so classes or deadlines may be missing.",
-                )}
+            {#if !(ws.classesReady && ws.deadlinesReady)}
+              {t(
+                "Some services did not load, so classes or deadlines may be missing.",
+              )}
+            {/if}
           </EmptyState>
         {/if}
         {#if !showTomorrow}{@render planLink()}{/if}
@@ -446,6 +455,7 @@
           {#if tomorrowItems.length}
             <Departures
               dense
+              flush
               events={tomorrowItems}
               now={ws.now}
               label={t("Classes and deadlines on {value1}", {
@@ -459,6 +469,17 @@
           {@render planLink()}
         </section>
       {/if}
+
+      {#if ws.soonExams.length}
+        <section class="block">
+          <ExamStrip
+            exams={ws.soonExams}
+            today={ws.today}
+            heading="Upcoming exams"
+            compact
+          />
+        </section>
+      {/if}
     </div>
 
     <aside
@@ -467,9 +488,9 @@
     >
       <section class="block" aria-labelledby="due-title">
         <header class="block-head">
-          <h2 id="due-title">{t("Due in the next 7 days")}</h2>
+          <h2 id="due-title">{t("Due this week")}</h2>
           <a class="more" href="/assignments"
-            >{t("All")} <Icon name="arrow-right" size={12} /></a
+            >{t("All")} <Icon name="arrow-right" size={12} class="nudge" /></a
           >
         </header>
         {#if ws.deadlinesLoading && !ws.deadlines.length}
@@ -498,39 +519,33 @@
                 {t("Checking Classroom for more deadlines…")}
               {:else}
                 <Icon name="check-circle" size={14} />
-                {t("No deadlines in the next 7 days.")}
+                {t("Nothing due this week.")}
               {/if}
             </p>
           {/if}
           {#if pastCount}
             <a class="past-link" href="/assignments?filter=past">
-              {t(
-                pastCount === 1
-                  ? "{count} deadline passed in the last 14 days"
-                  : "{count} deadlines passed in the last 14 days",
-                { count: pastCount },
-              )}
-              <Icon name="arrow-right" size={12} />
+              {t("{count} recently passed", { count: pastCount })}
+              <Icon name="arrow-right" size={12} class="nudge" />
             </a>
           {/if}
           {#if ws.datelessDeadlines.length}
             {@const n = ws.datelessDeadlines.length}
             <a class="past-link" href="/assignments">
-              {t(
-                n === 1
-                  ? "{count} assignment has no due date in Classroom"
-                  : "{count} assignments have no due date in Classroom",
-                { count: n },
-              )}
-              <Icon name="arrow-right" size={12} />
+              {t("{count} without a due date", { count: n })}
+              <Icon name="arrow-right" size={12} class="nudge" />
             </a>
           {/if}
         {/if}
       </section>
 
-      <Announcements />
-
-      <AttendanceWatch />
+      {#if urgentAttendance}
+        <AttendanceWatch />
+        <Announcements />
+      {:else}
+        <Announcements />
+        <AttendanceWatch />
+      {/if}
     </aside>
   </div>
 </div>
@@ -566,6 +581,10 @@
     grid-area: rail;
     gap: var(--space-5);
   }
+  .rail > :global(.block + .block) {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
   .block-head .count {
     margin-inline-start: var(--space-1-5);
     font-weight: 400;
@@ -576,6 +595,7 @@
     justify-self: start;
     gap: var(--space-1);
     min-height: 1.5rem;
+    margin-inline-start: calc(var(--row-inset) * -1);
     padding: var(--space-1) var(--row-inset);
     border: 0;
     border-radius: var(--radius-xs);
@@ -584,14 +604,33 @@
     font-size: var(--text-xs);
     font-weight: 500;
     cursor: pointer;
+    transition:
+      color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
   }
   .plan-week:hover {
     color: var(--fg);
+    background: var(--hover);
+  }
+  @container (max-width: 61.99rem) {
+    .today .rail {
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--line);
+    }
   }
   @container (min-width: 40rem) and (max-width: 61.99rem) {
     .today .rail {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-8);
+    }
+    .today .rail > :global(.block + .block) {
+      padding-top: 0;
+      border-top: 0;
+    }
+    .today .rail > :global(:last-child) {
+      grid-column: 1 / -1;
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--line);
     }
   }
   @container (min-width: 62rem) {
@@ -628,6 +667,7 @@
     background: transparent;
     color: var(--fg);
     text-align: start;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   div.lead {
     display: grid;
@@ -641,12 +681,15 @@
     gap: var(--space-1-5);
     min-width: 0;
   }
-  /* The tag sits on the title's first line when a long name wraps. */
+  /* The tag sits centered on the title's first line when a long name wraps. */
   .lead-title-row {
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     gap: var(--space-2-5, 0.625rem);
     min-width: 0;
+  }
+  .lead-title-row :global(.tag) {
+    margin-top: 0.3125rem;
   }
   .lead h2,
   .lead-title {
@@ -666,12 +709,15 @@
     white-space: normal;
   }
   .lead-meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 var(--space-1-5);
+    row-gap: 0.125rem;
     color: var(--fg-muted);
     font-size: var(--text-sm);
+  }
+  /* A narrow hero gives the course its own line. */
+  @container (max-width: 34rem) {
+    .lead-course {
+      flex-basis: 100%;
+    }
   }
   .status {
     color: var(--accent-ink);
@@ -682,11 +728,15 @@
     color: var(--fg);
   }
   .plate {
-    padding: 0 0.3125rem;
+    display: inline-flex;
+    align-items: center;
+    height: 1.25rem;
+    padding: 0 0.375rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
+    background: var(--surface);
     color: var(--fg);
-    font: 500 var(--text-xs) / 1.5 var(--font-mono);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
   }
   /* Presensi is waiting for this class's code: the one action that
      cannot wait, set on the accent tint so it reads before the ribbon. */
@@ -694,7 +744,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-2-5) var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background: var(--accent-soft);
     color: var(--accent-ink);
@@ -762,6 +812,7 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
+    transition: color var(--dur-1) var(--ease-out);
   }
   .today :global(.more:hover),
   .past-link:hover {
@@ -773,14 +824,14 @@
     min-height: 1.5rem;
   }
   .past-link {
-    padding: var(--space-1) var(--row-inset);
+    padding: var(--space-1) 0;
   }
   .quiet-line {
     display: flex;
     align-items: center;
     gap: var(--space-1-5);
     margin: 0;
-    padding: var(--space-2) var(--row-inset);
+    padding: var(--space-2) 0;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -806,6 +857,11 @@
     .countdown {
       order: -1;
       font-size: var(--text-lg);
+    }
+    .plan-week,
+    .today :global(.more),
+    .past-link {
+      min-height: 2.25rem;
     }
   }
 </style>

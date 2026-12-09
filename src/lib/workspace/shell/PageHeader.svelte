@@ -40,6 +40,7 @@
     padding-inline: var(--page-gutter);
     border-bottom: 1px solid var(--line);
     background: color-mix(in oklch, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
     backdrop-filter: saturate(1.4) blur(12px);
   }
   .row {
@@ -78,10 +79,14 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
+  /* A context with nothing to say takes no line and no gap. */
+  .context:empty {
+    display: none;
+  }
   .actions {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     flex: none;
   }
   .toolbar {
@@ -95,11 +100,14 @@
     .page-header {
       position: static;
       background: transparent;
+      -webkit-backdrop-filter: none;
       backdrop-filter: none;
       border-bottom: 0;
     }
     .row {
+      flex-wrap: wrap;
       align-items: flex-start;
+      row-gap: var(--space-2);
       padding-top: var(--space-4);
       min-height: 0;
     }
@@ -107,8 +115,15 @@
       display: grid;
       gap: var(--space-0-5);
     }
+    /* As tall as the title's first line, so the actions centre on it
+       rather than hugging the top of the title block. */
+    .actions {
+      flex-wrap: wrap;
+      min-height: calc(var(--text-xl) * 1.2);
+    }
     h1 {
       font-size: var(--text-xl);
+      white-space: normal;
     }
     .context {
       flex-direction: column;

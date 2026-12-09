@@ -30,9 +30,9 @@ fn confirmation(body: &str, source: &Url) -> AuthResult<(Url, Vec<(String, Strin
     }
     let document = Html::parse_document(body);
     let inputs = selector("input");
-    for form in document.select(&selector("form")) {
+    for form in document.select(selector("form")) {
         let fields = form
-            .select(&inputs)
+            .select(inputs)
             .filter_map(|input| {
                 Some((
                     input.value().attr("name")?.to_owned(),

@@ -1,12 +1,15 @@
 use super::selector;
-use super::{AuthResult, Connection, Context, read_body_with_limit};
+use super::{AuthResult, Connection, Context, fresh, read_body_with_limit};
 use scraper::{ElementRef, Html, Selector};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::time::{Duration, Instant};
 use tauri::Url;
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The Kemahasiswaan session expired. Reconnect and try again.";
+/// How long the `/beranda` HTML captured during connect can be reused.
+const CONNECT_HOME_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,7 +102,18 @@ impl Connection {
         &self,
         context: &Context,
     ) -> AuthResult<SkemProgress> {
-        let home = self.skem_page(self.url("/beranda"), context).await?;
+        let prewarmed = self
+            .memo
+            .lock()
+            .unwrap()
+            .skem_home
+            .take()
+            .filter(|(at, _)| fresh(*at, Instant::now(), CONNECT_HOME_TTL))
+            .map(|(_, body)| body);
+        let home = match prewarmed {
+            Some(body) => body,
+            None => self.skem_page(self.url("/beranda"), context).await?,
+        };
         let (mut progress, links) = parse_home(&home, &self.origin);
         let HomeLinks { application, plan } = links;
         // The home page's status card is filled from this endpoint.
@@ -117,12 +131,12 @@ impl Connection {
         context.check()?;
         // Kemahasiswaan also redirects pages a student may not use, such as
         // the SKEM plan for a new master's student. Only when the home page
-        // redirects too has the session expired.
+        // redirects too has the session expired; HEAD avoids re-downloading HTML.
         if [&statistic, &application, &plan_page]
             .iter()
             .any(|page| matches!(page, Optional::Redirected))
         {
-            self.skem_page(self.url("/beranda"), context).await?;
+            self.skem_head_alive(context).await?;
         }
         let [statistic, application, plan_page] =
             [statistic, application, plan_page].map(Optional::page);
@@ -163,6 +177,24 @@ impl Connection {
             Err(error) if error == SESSION_EXPIRED => Optional::Redirected,
             Err(_) => Optional::Missing,
         }
+    }
+
+    async fn skem_head_alive(&self, context: &Context) -> AuthResult<()> {
+        let response = self
+            .read_request(
+                self.client
+                    .head(self.url("/beranda"))
+                    .header("Referer", self.origin.as_str()),
+                context,
+            )
+            .await?;
+        if response.status().is_redirection() || response.status().as_u16() == 401 {
+            return Err(SESSION_EXPIRED.into());
+        }
+        if !response.status().is_success() {
+            return Err("Kemahasiswaan could not load SKEM. Please try again.".into());
+        }
+        Ok(())
     }
 
     async fn skem_page(&self, url: Url, context: &Context) -> AuthResult<String> {
@@ -227,7 +259,7 @@ fn apply_statistic(progress: &mut SkemProgress, body: &str) {
                 .collect::<Vec<_>>()
                 .join(" ");
             let hint = fragment
-                .select(&selector("[title]"))
+                .select(selector("[title]"))
                 .find_map(|el| el.value().attr("title"))
                 .map(|t| t.trim().to_owned())
                 .filter(|t| !t.is_empty());
@@ -270,6 +302,29 @@ fn normalize(element: ElementRef<'_>) -> String {
         .to_lowercase()
 }
 
+/// Normalizes an element's text, returning `None` as soon as the normalized
+/// text exceeds `max_bytes`, avoiding huge allocations on container `<div>`s.
+fn normalize_bounded(element: ElementRef<'_>, max_bytes: usize) -> Option<String> {
+    let mut out = String::new();
+    for piece in element.text() {
+        for word in piece.split_whitespace() {
+            let need = word.len() + usize::from(!out.is_empty());
+            if out.len() + need > max_bytes {
+                return None;
+            }
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            for ch in word.chars() {
+                for lower in ch.to_lowercase() {
+                    out.push(lower);
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The home page's links to the SKEM applications and the SKEM plan.
 struct HomeLinks {
     application: Option<Url>,
@@ -281,8 +336,9 @@ fn parse_home(body: &str, origin: &Url) -> (SkemProgress, HomeLinks) {
     let links = selector("a[href]");
     // Only plain same-origin SKEM pages are followed.
     let find = |names: &[&str]| {
-        document.select(&links).find_map(|link| {
-            if !names.contains(&normalize(link).as_str()) {
+        document.select(links).find_map(|link| {
+            let text = normalize_bounded(link, 48)?;
+            if !names.contains(&text.as_str()) {
                 return None;
             }
             let url = origin.join(link.attr("href")?).ok()?;
@@ -317,17 +373,17 @@ fn parse_plan(body: &str, url: &Url) -> Option<SkemPlan> {
         return None;
     }
     let alerts: Vec<String> = document
-        .select(&selector(".alert, [role=alert]"))
+        .select(selector(".alert, [role=alert]"))
         .map(normalize)
         .collect();
-    let cancellable = document.select(&selector("form[action]")).any(|form| {
+    let cancellable = document.select(selector("form[action]")).any(|form| {
         form.value()
             .attr("action")
             .is_some_and(|action| action.contains("batalkan-pengajuan"))
     });
     let labels = selector("span, small, label, dt, th");
-    let activities = document.select(&labels).find_map(|label| {
-        let text = normalize(label);
+    let activities = document.select(labels).find_map(|label| {
+        let text = normalize_bounded(label, 48)?;
         matches!(
             text.trim_end_matches(':'),
             "jumlah ajuan rencana kegiatan" | "planned activities"
@@ -362,8 +418,10 @@ fn parse_plan(body: &str, url: &Url) -> Option<SkemPlan> {
 fn parse_progress(document: &Html) -> SkemProgress {
     let labels = selector("label, span, p, small, b, strong, div, dt, th, td");
     let mut progress = SkemProgress::default();
-    for element in document.select(&labels) {
-        let text = normalize(element);
+    for element in document.select(labels) {
+        let Some(text) = normalize_bounded(element, 48) else {
+            continue;
+        };
         match text.trim_end_matches(':') {
             "semester saat ini" | "current semester" => {
                 progress.current_semester = progress.current_semester.or_else(|| {
@@ -407,7 +465,7 @@ fn parse_progress(document: &Html) -> SkemProgress {
 }
 
 fn semester_number(element: ElementRef<'_>) -> Option<u32> {
-    let label = normalize(element);
+    let label = normalize_bounded(element, 24)?;
     label
         .strip_prefix("semester ")?
         .parse()
@@ -419,7 +477,7 @@ fn parse_semesters(document: &Html) -> Vec<SkemSemester> {
     let headings =
         selector("h1, h2, h3, h4, h5, h6, p, span, small, b, strong, div, label, dt, th, td");
     let mut semesters = std::collections::BTreeMap::new();
-    for heading in document.select(&headings) {
+    for heading in document.select(headings) {
         let Some(semester) = semester_number(heading) else {
             continue;
         };
@@ -428,16 +486,16 @@ fn parse_semesters(document: &Html) -> Vec<SkemSemester> {
             .filter_map(ElementRef::wrap)
             .take_while(|card| {
                 !card
-                    .select(&headings)
+                    .select(headings)
                     .filter_map(semester_number)
                     .any(|other| other != semester)
             })
             .collect();
-        let status = cards.iter().find_map(|card| card_status(*card, &headings));
+        let status = cards.iter().find_map(|card| card_status(*card, headings));
         let read_number = |label: &str| {
             cards.iter().find_map(|card| {
-                card.select(&headings).find_map(|field| {
-                    let text = normalize(field);
+                card.select(headings).find_map(|field| {
+                    let text = normalize_bounded(field, 32)?;
                     (text.trim_end_matches(':') == label)
                         .then(|| nearby_value(field, &text, skem_number))
                         .flatten()
@@ -827,5 +885,16 @@ mod tests {
         assert_eq!(semesters[2]["credits"], 30.0);
         assert_eq!(semesters[2]["ip"], 2.73);
         assert_eq!(semesters[3]["status"], "unknown");
+    }
+
+    #[test]
+    fn normalize_bounded_bails_early_on_large_containers() {
+        let big = "word ".repeat(500);
+        let html = format!("<div><p>Semester   3</p><section>{big}</section></div>");
+        let document = Html::parse_document(&html);
+        let div = document.select(selector("div")).next().unwrap();
+        let p = document.select(selector("p")).next().unwrap();
+        assert_eq!(normalize_bounded(div, 24), None);
+        assert_eq!(normalize_bounded(p, 24).as_deref(), Some("semester 3"));
     }
 }

@@ -70,7 +70,15 @@
   }
   @media (pointer: coarse) {
     .chip {
-      height: 2.25rem;
+      min-height: var(--target-touch);
+    }
+  }
+  @media (forced-colors: active) {
+    [aria-pressed="true"] .box {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
     }
   }
 </style>

@@ -1,27 +1,43 @@
 import { getContext, setContext, untrack } from "svelte";
 import { errorMessage } from "$lib/errors";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { goto } from "$app/navigation";
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "$lib/open-url";
 import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
 import { locale } from "$lib/i18n/locale.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { semesterClasses } from "./schedule/semester";
+import { collectExams, sampleExams, upcomingExams } from "./schedule/exams";
 import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
 import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
 import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
-import { checkInNotices, dueNotices, plannedNotices } from "./notify/notify";
+import { tray } from "./tray.svelte";
+import { updates } from "$lib/updates/updates.svelte";
 import {
+  checkInNotices,
+  dueNotices,
+  materialIds,
+  materialPollInterval,
+  newMaterialNotices,
+  plannedNotices,
+} from "./notify/notify";
+import {
+  alreadyCheckedInError,
+  friendlyCheckInError,
+  hasRecordedAttendance,
   isLiveEvent,
   openForCheckIn,
+  shouldPollLiveClass,
   type CheckInMode,
   type LiveClass,
 } from "./presensi/checkin";
+import type { ClassroomMaterials } from "./materials/materials";
+import { stillOpen } from "./assignments/status";
 import type { Position } from "./presensi/location";
 import {
   attendanceMinimum,
@@ -57,7 +73,7 @@ import {
   type Transcript,
 } from "./data";
 
-/** The five places in the workspace, in navigation order. */
+/** The six places in the workspace, in navigation order. */
 export const sections = [
   {
     id: "today",
@@ -79,9 +95,18 @@ export const sections = [
     id: "assignments",
     href: "/assignments",
     label: "Assignments",
+    shortLabel: "Tasks",
     icon: "clipboard-text",
     key: "A",
     description: "Classroom deadlines",
+  },
+  {
+    id: "materials",
+    href: "/materials",
+    label: "Materials",
+    icon: "books",
+    key: "M",
+    description: "What lecturers posted in Classroom",
   },
   {
     id: "presensi",
@@ -172,6 +197,14 @@ export class Workspace {
           : "Announcements from some courses could not be loaded.",
     },
   );
+  materials = new DashboardSource<ClassroomMaterials>(
+    "classroom_get_materials",
+    "Classroom materials",
+    {
+      partialMessage: (data) =>
+        data.complete ? "" : "Materials from some courses could not be loaded.",
+    },
+  );
   /** Enrolled Classroom courses, for "Go to class" on a class. */
   classroomCourses = new DashboardSource<ClassroomCourse[]>(
     "classroom_get_courses",
@@ -183,6 +216,9 @@ export class Workspace {
     "the Presensi class in progress",
   );
   #demoCheckedIn = $state(false);
+  /** Meetings confirmed checked in during this session, even if MIA's
+   *  dashboard widget still returns `hadir_mhs: null` for a while. */
+  #checkedInMeetings = new SvelteSet<string>();
   /** Sample data only: `?live` in the URL pretends a class runs now. */
   #demoLive = $state(false);
   checkInOpen = $state(false);
@@ -190,6 +226,7 @@ export class Workspace {
     this.classroom,
     this.classroomSubmissions,
     this.announcements,
+    this.materials,
     this.classroomFinished,
   ];
   #miaSources = [
@@ -208,6 +245,10 @@ export class Workspace {
   #classroomRun = $state.raw<Promise<void> | null>(null);
   #classroomRevision = 0;
   #wantAnnouncements = false;
+  #wantMaterials = false;
+  #snapshotUser: string | null = null;
+  #snapshotTimer: ReturnType<typeof setTimeout> | null = null;
+  #snapshotLastSaved = 0;
 
   mounted = $state(false);
   now = $state(Date.now());
@@ -414,7 +455,19 @@ export class Workspace {
 
   /** Presensi's live class; sample data uses the class running now. */
   live = $derived.by((): LiveClass | null => {
-    if (!this.demo) return this.liveClass.data;
+    if (!this.demo) {
+      if (!this.aroundClass) return null;
+      const data = this.liveClass.data;
+      if (
+        data &&
+        data.id_tm_kuliah != null &&
+        !hasRecordedAttendance(data.hadir_mhs) &&
+        this.#checkedInMeetings.has(String(data.id_tm_kuliah))
+      ) {
+        return { ...data, hadir_mhs: "H" };
+      }
+      return data;
+    }
     const running = this.calendarEvents.find(
       (event) =>
         event.kind === "class" &&
@@ -433,7 +486,9 @@ export class Workspace {
     return {
       id_tm_kuliah: 1,
       id_kelas: 1,
-      nama_mk: event.title,
+      // Like MIA's own feed: nama_mk is the Indonesian name, the course's
+      // identity for its tag; the title is already in the reader's language.
+      nama_mk: event.courseIdentity || event.title,
       nama_mk_en: event.title,
       kelas: event.classLetter ?? "A",
       kode_mk: event.courseCode ?? null,
@@ -445,6 +500,11 @@ export class Workspace {
         : formatJakartaTime(new Date(this.now - 10 * 60_000)),
     };
   });
+
+  /** Poll Presensi only around class time, stopping once checked in for it. */
+  pollLiveClass = $derived(
+    shouldPollLiveClass(this.calendarEvents, this.today, this.now, this.live),
+  );
 
   /** The timetable class matching Presensi's live class. */
   liveEvent = $derived.by(() => {
@@ -474,19 +534,56 @@ export class Workspace {
       this.#demoCheckedIn = true;
       return;
     }
-    await invoke("mia_check_in", {
-      meetingId: String(live.id_tm_kuliah),
-      mode,
-      code,
-      latitude: position.latitude,
-      longitude: position.longitude,
-    });
+    const meetingId = String(live.id_tm_kuliah);
+    try {
+      await invoke("mia_check_in", {
+        meetingId,
+        mode,
+        code,
+        latitude: position.latitude,
+        longitude: position.longitude,
+      });
+    } catch (reason) {
+      const message =
+        typeof reason === "string" ? friendlyCheckInError(reason) : reason;
+      if (typeof message === "string" && alreadyCheckedInError(message)) {
+        this.#checkedInMeetings.add(meetingId);
+        void this.liveClass.load();
+        void this.loadAttendance();
+      }
+      throw message;
+    }
+    this.#checkedInMeetings.add(meetingId);
     await this.liveClass.load();
     void this.loadAttendance();
   }
+  /** Upcoming UTS/UAS exams and special dated sessions from MIA, Presensi & Classroom. */
+  exams = $derived.by(() => {
+    if (this.demo) return sampleExams(this.today);
+    return upcomingExams(
+      collectExams({
+        courses: this.timetable.data ?? [],
+        attendance: this.attendance.data,
+        deadlines: this.deadlines,
+        language: locale.language,
+      }),
+      this.today,
+    );
+  });
+
+  /** Exams coming up in the next 14 days, surfaced on Today. */
+  soonExams = $derived(upcomingExams(this.exams, this.today, 14));
+
   upcomingDeadlines = $derived(
     this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
   );
+  /** Open deadlines in the next 7 days: the count beside Assignments. */
+  dueThisWeek = $derived.by(() => {
+    const end = Date.parse(`${addDays(this.today, 7)}T00:00:00+07:00`);
+    return this.upcomingDeadlines.filter(
+      (event) => eventTimestamp(event) < end && stillOpen(event),
+    ).length;
+  });
   pastDeadlines = $derived(
     this.deadlines
       .filter((event) => eventTimestamp(event) < this.now)
@@ -593,19 +690,51 @@ export class Workspace {
         this.auth.native &&
         (this.auth.status.state === "signed_out" ||
           this.auth.status.state === "error")
-      )
+      ) {
+        if (this.auth.status.state === "signed_out") {
+          untrack(() => notifications.clearAccountData());
+        }
         void goto("/login", { replaceState: true });
+      }
     });
 
     $effect(() => {
       if (!this.signedIn) {
         untrack(() => {
+          this.#snapshotUser = null;
+          if (this.#snapshotTimer) {
+            clearTimeout(this.#snapshotTimer);
+            this.#snapshotTimer = null;
+          }
           this.#clearSources();
           this.sheetOpen = false;
           this.selected = null;
+          updates.open = false;
           if (this.auth.native) this.commandOpen = false;
         });
       }
+    });
+
+    // Hydrate from the keychain-encrypted local snapshot for instant launch,
+    // then refresh live in the background once services connect.
+    $effect(() => {
+      const user = this.auth.status.username;
+      if (!this.auth.native || this.demo || !this.signedIn || !user) return;
+      if (this.#snapshotUser === user) return;
+      this.#snapshotUser = user;
+      untrack(() => void this.#hydrateSnapshot(user));
+    });
+
+    // Save a debounced encrypted snapshot whenever fresh live data arrives.
+    $effect(() => {
+      if (!this.auth.native || this.demo || !this.signedIn) return;
+      let latestLive = 0;
+      for (const source of this.#sources) {
+        if (!source.cached && source.updatedAt && source.updatedAt > latestLive)
+          latestLive = source.updatedAt;
+      }
+      if (latestLive <= this.#snapshotLastSaved) return;
+      untrack(() => this.#scheduleSnapshotSave(latestLive));
     });
 
     // Start the agenda reads before page effects ask for supporting data.
@@ -643,9 +772,12 @@ export class Workspace {
       if (!this.auth.native || this.demo || !this.signedIn) return;
       if (!notifyLoaded) {
         notifyLoaded = true;
-        untrack(() => notifications.load());
+        untrack(() => {
+          notifications.load();
+          tray.load();
+        });
       }
-      const { enabled, classes, deadlines } = notifications.prefs;
+      const { enabled, classes, deadlines, materials } = notifications.prefs;
       if (!enabled) return;
       const due = dueNotices(
         this.events,
@@ -654,30 +786,132 @@ export class Workspace {
         {
           classes,
           deadlines,
+          materials,
         },
         locale.language,
       );
       due.unshift(
         ...checkInNotices(
-          this.liveClass.data,
+          this.live,
           this.liveEvent ? endTimestamp(this.liveEvent) : undefined,
           this.now,
           notifications.sent,
-          { classes, deadlines },
+          { classes, deadlines, materials },
           locale.language,
         ),
       );
       untrack(() => void notifications.deliver(due));
     });
 
+    // Watch fresh live Classroom materials for new posts, never on snapshots
+    // or sample data. The first live load per account seeds a quiet baseline.
+    $effect(() => {
+      if (!this.auth.native || this.demo || !this.signedIn) return;
+      const user = this.auth.status.username;
+      const data = this.materials.data;
+      const updatedAt = this.materials.updatedAt;
+      if (
+        !user ||
+        !data ||
+        !data.complete ||
+        this.materials.cached ||
+        updatedAt === null
+      )
+        return;
+      untrack(() => {
+        notifications.load();
+        const ids = materialIds(data);
+        const seen = notifications.seenMaterials(user);
+        const { enabled, classes, deadlines, materials } = notifications.prefs;
+        if (!seen) {
+          notifications.rememberMaterials(user, ids);
+          return;
+        }
+        if (enabled && materials) {
+          const notices = newMaterialNotices(
+            data,
+            seen,
+            Date.now(),
+            notifications.sent,
+            { classes, deadlines, materials },
+            {
+              language: locale.language,
+              courseName: (course) => this.classroomName(course.name),
+            },
+          );
+          notifications.rememberMaterials(user, ids);
+          void notifications.deliver(notices);
+          return;
+        }
+        // Keep the baseline current while alerts are muted so re-enabling
+        // them later does not announce materials the user already viewed.
+        notifications.rememberMaterials(user, ids);
+      });
+    });
+
+    // Poll Classroom materials every 30 minutes while material alerts are on.
+    // Waits for startup Classroom fetches so launch stays fast and warm caches
+    // are reused, and checks on window focus only after 30 minutes elapsed.
+    $effect(() => {
+      if (
+        !this.auth.native ||
+        this.demo ||
+        !this.signedIn ||
+        this.classroomState !== "connected"
+      )
+        return;
+      untrack(() => notifications.load());
+      if (!notifications.prefs.enabled || !notifications.prefs.materials)
+        return;
+      let active = true;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const schedule = (waitFull = false) => {
+        if (!active) return;
+        if (timer) clearTimeout(timer);
+        const last = this.materials.cached ? null : this.materials.updatedAt;
+        const delay =
+          waitFull || last === null
+            ? materialPollInterval
+            : Math.max(60_000, materialPollInterval - (Date.now() - last));
+        timer = setTimeout(poll, delay);
+      };
+      const poll = () => {
+        if (!active) return;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          schedule(true);
+          return;
+        }
+        const last = this.materials.cached ? null : this.materials.updatedAt;
+        if (last !== null && Date.now() - last < materialPollInterval) {
+          schedule();
+          return;
+        }
+        const before = last;
+        void this.materials.load().finally(() => {
+          const after = this.materials.cached ? null : this.materials.updatedAt;
+          schedule(after === before);
+        });
+      };
+      const pending = untrack(() => this.#classroomRun);
+      if (pending) void pending.finally(() => untrack(poll));
+      else untrack(poll);
+      const onFocus = () => document.visibilityState === "visible" && poll();
+      document.addEventListener("visibilitychange", onFocus);
+      return () => {
+        active = false;
+        if (timer) clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onFocus);
+      };
+    });
+
     // Ask Presensi which class is open only from 10 minutes before a class
-    // until 10 minutes after it, once a minute and when the window returns.
+    // until 10 minutes after it, stopping once checked in for that class.
     $effect(() => {
       if (
         this.demo ||
         !this.signedIn ||
         this.miaState !== "connected" ||
-        !this.aroundClass
+        !this.pollLiveClass
       )
         return;
       const refresh = () => void this.liveClass.load();
@@ -727,14 +961,73 @@ export class Workspace {
     return this.auth.status.state === "signed_in";
   }
 
+  #snapshotMap() {
+    return {
+      timetable: this.timetable,
+      academicProgress: this.academicProgress,
+      week: this.week,
+      record: this.record,
+      attendance: this.attendance,
+      skem: this.skem,
+      classroom: this.classroom,
+      classroomSubmissions: this.classroomSubmissions,
+      classroomFinished: this.classroomFinished,
+      announcements: this.announcements,
+      materials: this.materials,
+      classroomCourses: this.classroomCourses,
+    } as const;
+  }
+
+  async #hydrateSnapshot(user: string) {
+    try {
+      const snapshot = await invoke<{
+        savedAt: number;
+        data: Record<string, unknown>;
+      } | null>("snapshot_load");
+      if (
+        !snapshot?.data ||
+        typeof snapshot.data !== "object" ||
+        !this.signedIn ||
+        this.auth.status.username !== user
+      )
+        return;
+      const map = this.#snapshotMap();
+      for (const [key, source] of Object.entries(map)) {
+        const value = snapshot.data[key];
+        if (value !== undefined && value !== null) {
+          (source as DashboardSource<unknown>).hydrate(value, snapshot.savedAt);
+        }
+      }
+    } catch {
+      // Snapshot is purely an optimization; live fetches still run.
+    }
+  }
+
+  #scheduleSnapshotSave(latestLive: number) {
+    if (this.#snapshotTimer) clearTimeout(this.#snapshotTimer);
+    this.#snapshotTimer = setTimeout(() => {
+      this.#snapshotTimer = null;
+      if (!this.signedIn || this.demo || !this.auth.native) return;
+      const data: Record<string, unknown> = {};
+      for (const [key, source] of Object.entries(this.#snapshotMap())) {
+        if (source.data !== null) data[key] = source.data;
+      }
+      if (!Object.keys(data).length) return;
+      this.#snapshotLastSaved = latestLive;
+      void invoke("snapshot_save", { data }).catch(() => {});
+    }, 1500);
+  }
+
   #clearSources() {
     this.#classroomRevision++;
     this.#classroomRun = null;
     for (const source of this.#sources) source.clear();
     this.liveClass.clear();
+    this.#checkedInMeetings.clear();
     this.checkInOpen = false;
     this.#attendanceDetails.clear();
     this.#wantAnnouncements = false;
+    this.#wantMaterials = false;
     this.transcript = null;
     this.history = undefined;
   }
@@ -808,12 +1101,23 @@ export class Workspace {
     return this.#runClassroom(async (current) => {
       const timeline = await this.classroom.load({ force });
       if (!current()) return;
-      if (timeline) await this.#loadSubmissions(timeline);
-      if (!current()) return;
+      // The stages share one read of each course's outline and the month
+      // calendars, so they run together. A refresh reloads materials once
+      // Materials has been opened.
       const announcements = force || this.#wantAnnouncements;
-      if (announcements) await this.announcements.load();
-      if (!current()) return;
-      if (timeline) await this.#loadFinished(timeline);
+      const watchMaterials =
+        this.auth.native &&
+        !this.demo &&
+        notifications.prefs.enabled &&
+        notifications.prefs.materials;
+      await Promise.all([
+        force && (this.#wantMaterials || watchMaterials)
+          ? this.materials.load()
+          : undefined,
+        timeline ? this.#loadSubmissions(timeline) : undefined,
+        announcements ? this.announcements.load() : undefined,
+        timeline ? this.#loadFinished(timeline) : undefined,
+      ]);
       if (current() && this.#wantAnnouncements && !announcements)
         await this.announcements.ensure();
     });
@@ -898,6 +1202,18 @@ export class Workspace {
       !this.announcements.requested
     )
       untrack(() => void this.retryClassroom("announcements"));
+  }
+
+  /**
+   * Load course materials the first time Materials is opened. It is one
+   * request, so it does not wait for the rest of Classroom: Moodle answers
+   * it between the others.
+   */
+  ensureMaterials() {
+    if (!this.signedIn) return;
+    this.#wantMaterials = true;
+    if (this.classroomState === "connected")
+      untrack(() => void this.materials.ensure());
   }
 
   /** Load the Presensi course list, with every class's totals, the first
@@ -1063,7 +1379,7 @@ export class Workspace {
       return;
     }
     event?.preventDefault();
-    openUrl(url).catch(() =>
+    openExternalUrl(url).catch(() =>
       toast.error("Could not open the link in your browser.", {
         description: "Check that a default browser is set, then try again.",
       }),

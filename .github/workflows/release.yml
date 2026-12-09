@@ -1,43 +1,239 @@
 name: Release
 
-# Push a tag such as v0.1.0-alpha.1 to build the Windows installer and attach
-# it to a draft GitHub release. Tags with a hyphen are marked as pre-releases.
+# Push a tag such as v0.1.0-alpha.9 (or v0.1.1) to build Windows, Linux and
+# macOS installers and attach them to a draft GitHub release. Include
+# [windows-only], [linux-only] or [macos-only] in the tag annotation (or commit
+# message) for a single-OS release, or run this workflow manually on main with
+# a tag to choose targets ("both" is Windows and Linux).
+#
+# The platforms build at the same time and only upload their files; the
+# finalize job then writes latest.json and the notes once, from the release.
+# A tag push hands the build to a run on main, because a run on a tag can only
+# restore build caches saved by that tag or by main: on main, each release's
+# cache is there for the next one.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Platforms to build and publish"
+        type: choice
+        default: all
+        options:
+          - all
+          - both
+          - windows
+          - linux
+          - macos
+      tag:
+        description: "Existing v* tag to release (leave blank if running directly from a tag)"
+        type: string
+        required: false
 
 permissions:
   contents: write
+  # Starts the release run on main, and Checks on a tag that has none.
+  actions: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  hand-off:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the release on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The tag annotation (if any) and the tagged commit's message may ask
+          # for a single platform.
+          ref=$(gh api "repos/$REPO/git/ref/tags/$TAG")
+          META="$(gh api "repos/$REPO/commits/$TAG" --jq .commit.message)"
+          if [ "$(jq -r .object.type <<<"$ref")" = "tag" ]; then
+            META="$META"$'\n'"$(gh api "repos/$REPO/git/tags/$(jq -r .object.sha <<<"$ref")" --jq .message)"
+          fi
+          if printf '%s' "$META" | grep -Fq '[linux-only]'; then
+            TARGETS="linux"
+          elif printf '%s' "$META" | grep -Fq '[windows-only]'; then
+            TARGETS="windows"
+          elif printf '%s' "$META" | grep -Fq '[macos-only]'; then
+            TARGETS="macos"
+          else
+            TARGETS="all"
+          fi
+          gh workflow run release.yml --repo "$REPO" --ref main -f tag="$TAG" -f targets="$TARGETS"
+          echo "Release of $TAG ($TARGETS) started on main: https://github.com/$REPO/actions/workflows/release.yml"
+
+  plan:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      windows: ${{ steps.resolve.outputs.windows }}
+      linux: ${{ steps.resolve.outputs.linux }}
+      macos: ${{ steps.resolve.outputs.macos }}
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - name: Resolve tag and target platforms
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          TARGETS: ${{ inputs.targets || 'all' }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            echo "::error::Release must run from a v* tag (or specify the 'tag' input)."
+            exit 1
+          fi
+
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid SemVer release tag: $TAG"
+            exit 1
+          fi
+
+          if ! SHA=$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha 2>/dev/null); then
+            echo "::error::Tag $TAG does not exist in this repository."
+            exit 1
+          fi
+
+          case "$TARGETS" in
+            all)     WIN=true;  LIN=true;  MAC=true ;;
+            both)    WIN=true;  LIN=true;  MAC=false ;;
+            windows) WIN=true;  LIN=false; MAC=false ;;
+            linux)   WIN=false; LIN=true;  MAC=false ;;
+            macos)   WIN=false; LIN=false; MAC=true ;;
+            *)
+              echo "::error::Unsupported targets value: $TARGETS"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "tag=$TAG"
+            echo "sha=$SHA"
+            echo "windows=$WIN"
+            echo "linux=$LIN"
+            echo "macos=$MAC"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release plan: tag=$TAG ($SHA) targets=$TARGETS (windows=$WIN, linux=$LIN, macos=$MAC)"
+      # Made here, before the platforms build, so parallel jobs never race to
+      # create it. A rerun reuses the draft and keeps what it already holds.
+      - name: Create or reuse the draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          existing=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n1)
+          if [ -n "$existing" ]; then
+            read -r id draft <<<"$existing"
+            if [ "$draft" != "true" ]; then
+              echo "::error::$TAG is already published. Unpublish it (make it a draft) to rebuild it."
+              exit 1
+            fi
+            echo "Reusing draft release $id."
+          else
+            case "$TAG" in *-*) pre=true ;; *) pre=false ;; esac
+            id=$(gh api -X POST "repos/$REPO/releases" \
+              -f tag_name="$TAG" -f name="MIA++ $TAG" \
+              -f body="Building. The notes are written when every platform is done." \
+              -F draft=true -F prerelease="$pre" --jq .id)
+            echo "Created draft release $id."
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  # Nothing ships that fails the checks. The tagged commit has normally just
+  # been checked on main (frontend, and fmt, clippy, tests and a build on each
+  # platform), so this waits for that run instead of repeating it in every
+  # build job. A tag without one gets Checks started on it.
+  verify:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Wait for Checks on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          started=
+          deadline=$((SECONDS + 45 * 60))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            runs=$(gh api "repos/$REPO/actions/workflows/check.yml/runs?head_sha=$SHA&per_page=50" \
+              --jq '.workflow_runs[] | "\(.event) \(.status) \(.conclusion) \(.html_url)"')
+            if grep -q '^[a-z_]* completed success ' <<<"$runs"; then
+              echo "Checks passed on $SHA:"
+              grep '^[a-z_]* completed success ' <<<"$runs"
+              exit 0
+            fi
+            if grep -Eq '^[a-z_]* completed (failure|timed_out) ' <<<"$runs"; then
+              echo "::error::Checks failed on $SHA:"
+              grep -E '^[a-z_]* completed (failure|timed_out) ' <<<"$runs"
+              exit 1
+            fi
+            if [ -z "$runs" ] || ! grep -qv '^[a-z_]* completed ' <<<"$runs"; then
+              # Nothing running: no run, or only cancelled ones.
+              if [ -z "$started" ]; then
+                echo "No Checks run on $SHA; starting one on $TAG."
+                gh workflow run check.yml --repo "$REPO" --ref "$TAG"
+                started=1
+              elif grep -q '^workflow_dispatch completed ' <<<"$runs"; then
+                echo "::error::Checks did not pass on $SHA:"
+                echo "$runs"
+                exit 1
+              fi
+            fi
+            sleep 30
+          done
+          echo "::error::Timed out waiting for Checks on $SHA."
+          exit 1
+
   windows:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: "1.99.1"
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: src-tauri -> target
           shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
-      # The same gate as every push: nothing ships that fails the checks.
-      - run: bun run check:all
       - name: Verify release version
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           if ($env:RELEASE_TAG -cne "v$($config.version)") {
@@ -53,63 +249,17 @@ jobs:
         with:
           tauriScript: bun run tauri
           args: --bundles nsis
-          tagName: ${{ github.ref_name }}
-          releaseName: MIA++ ${{ github.ref_name }}
-          releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          uploadUpdaterJson: true
+          releaseId: ${{ needs.plan.outputs.release_id }}
+          # The finalize job writes latest.json once every platform is in.
+          uploadUpdaterJson: false
           uploadUpdaterSignatures: true
-          releaseBody: |
-            **Early alpha.** MIA++ is in very early development. Expect missing features, rough edges and breakage whenever ITS changes its pages.
-
-            MIA++ is an independent student project. It is **not** an official ITS product.
-
-            ### Install (Windows)
-            1. Download `MIA++_*_x64-setup.exe` below and run it. It installs for your user only, without admin rights.
-            2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
-            3. Sign in with your myITS account.
-            4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app.
-
-            ### Portable (no install)
-            Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. Your session and settings are still kept in your Windows profile, not next to the exe.
-
-            ### Install (Linux)
-            1. Download `MIA++_*_amd64.AppImage`, make it executable (`chmod +x`) and run it. It updates itself, like the Windows installer.
-            2. The AppImage needs FUSE 2. On Ubuntu, install `libfuse2` (`libfuse2t64` on 24.04 and later). Without it, run the file with `--appimage-extract-and-run`.
-            3. On Ubuntu and Debian, `MIA++_*_amd64.deb` installs it into the menu instead. The deb does not update itself: download the new one when a release appears.
-            4. Linux runs on WebKitGTK 4.1, which current Ubuntu, Fedora and Arch releases ship.
-
-            ### Your data
-            MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates.
-      # A draft release gives tauri-action only API asset links, which the
-      # app rejects. Point the updater at the release's public download URL,
-      # which works once the draft is published. An installed copy reads
-      # windows-x86_64-nsis first, so that entry is the one that counts; the
-      # plain key gets the same entry as a fallback. Linux entries belong to
-      # the Linux job.
-      - name: Fix updater download link
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          gh release download $env:TAG -p latest.json -D updater --clobber
-          $manifest = Get-Content updater/latest.json -Raw | ConvertFrom-Json
-          $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-setup.exe"
-          $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$([uri]::EscapeDataString($name))"
-          $nsis = $manifest.platforms.'windows-x86_64-nsis'
-          if (-not $nsis) { throw "latest.json has no windows-x86_64-nsis entry." }
-          $nsis.url = $url
-          $manifest.platforms | Add-Member -Force -NotePropertyName 'windows-x86_64' -NotePropertyValue $nsis
-          $manifest | ConvertTo-Json -Depth 10 | Set-Content updater/latest.json -Encoding utf8NoBOM
-          gh release upload $env:TAG updater/latest.json --clobber
       # Portable build: the same optimized exe the installer ships, zipped,
-      # attached to the draft release tauri-action just created.
+      # attached to the draft release.
       - name: Attach portable zip
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
           $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-portable"
           New-Item -ItemType Directory $name | Out-Null
@@ -117,21 +267,21 @@ jobs:
           Compress-Archive -Path $name -DestinationPath "$name.zip"
           gh release upload $env:TAG "$name.zip" --clobber
 
-  # Runs after Windows so the draft release and its latest.json exist: the
-  # action merges this platform into that manifest rather than replacing it.
   linux:
-    needs: windows
+    needs: plan
+    if: needs.plan.outputs.linux == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: "1.99.1"
-          components: rustfmt, clippy
       # libfuse2 lets linuxdeploy build and test the AppImage on the runner.
       - name: Install WebKitGTK, GTK and AppImage tools
         run: |
@@ -143,13 +293,11 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: release-linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
-      # The Windows job runs the full gate; this one runs the part that
-      # depends on the platform.
-      - run: bun run check:rust
       - name: Verify release version
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           test "$RELEASE_TAG" = "v$version"
@@ -163,40 +311,106 @@ jobs:
           # The AppImage updates itself; the deb is installed by the package
           # manager and reports no update support.
           args: --bundles appimage,deb
-          tagName: ${{ github.ref_name }}
-          releaseName: MIA++ ${{ github.ref_name }}
-          releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          uploadUpdaterJson: true
+          releaseId: ${{ needs.plan.outputs.release_id }}
+          # The finalize job writes latest.json once every platform is in.
+          uploadUpdaterJson: false
           uploadUpdaterSignatures: true
-      # Same reason as Windows. An AppImage reads linux-x86_64-appimage first;
-      # the plain key copies that entry, signature included, so it can never
-      # pair the AppImage link with the deb's signature.
-      - name: Fix updater download link
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.3.14"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+      - name: Verify release version
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release download "$TAG" -p latest.json -D updater --clobber
-          python3 - <<'PY'
-          import json, os, urllib.parse
-          tag, repo = os.environ["TAG"], os.environ["REPO"]
-          version = tag.removeprefix("v")
-          def link(name):
-              return f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(name)}"
-          with open("updater/latest.json") as f:
-              manifest = json.load(f)
-          platforms = manifest["platforms"]
-          appimage = platforms.get("linux-x86_64-appimage")
-          if appimage is None:
-              raise SystemExit("latest.json has no linux-x86_64-appimage entry.")
-          appimage["url"] = link(f"MIA++_{version}_amd64.AppImage")
-          platforms["linux-x86_64"] = dict(appimage)
-          # A deb copy never updates itself, but keep its entry truthful.
-          if "linux-x86_64-deb" in platforms:
-              platforms["linux-x86_64-deb"]["url"] = link(f"MIA++_{version}_amd64.deb")
-          with open("updater/latest.json", "w") as f:
-              json.dump(manifest, f, indent=2)
-          PY
-          gh release upload "$TAG" updater/latest.json --clobber
+          version=$(bun -e "console.log(require('./src-tauri/tauri.conf.json').version)")
+          test "$RELEASE_TAG" = "v$version"
+      # The keychain trusts the signature that saved the sign-in. An ad-hoc
+      # signature changes with every build, so after each update macOS would
+      # ask for the login password. Signing every build with one certificate
+      # keeps the app's designated requirement the same. A self-signed
+      # code-signing certificate works: macOS only lists trusted identities,
+      # so it is trusted for code signing on this runner first. The secrets
+      # are APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and
+      # APPLE_SIGNING_IDENTITY (the certificate's common name). Without them
+      # the build stays ad-hoc.
+      - name: Import the signing certificate, when there is one
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -z "$CERTIFICATE" ] || [ -z "$SIGNING_IDENTITY" ]; then
+            echo "No signing certificate configured; the app is signed ad-hoc."
+            exit 0
+          fi
+          set -e
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 16)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          security find-identity -v -p codesigning "$keychain"
+          echo "APPLE_SIGNING_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: bun run tauri
+          args: --target universal-apple-darwin --bundles dmg,app
+          releaseId: ${{ needs.plan.outputs.release_id }}
+          # The finalize job writes latest.json once every platform is in.
+          uploadUpdaterJson: false
+          uploadUpdaterSignatures: true
+
+  # Once the checks pass and every chosen platform is uploaded, write
+  # latest.json and the release notes from what the release holds. The
+  # release stays a draft until it is published by hand.
+  finalize:
+    needs: [plan, verify, windows, linux, macos]
+    if: >-
+      ${{ always() && needs.plan.result == 'success' && needs.verify.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.windows.result)
+      && contains(fromJSON('["success","skipped"]'), needs.linux.result)
+      && contains(fromJSON('["success","skipped"]'), needs.macos.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: .github/scripts
+      - name: Write latest.json and the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          RELEASE_ID: ${{ needs.plan.outputs.release_id }}
+        run: python3 .github/scripts/finalize-release.py

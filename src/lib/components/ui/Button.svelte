@@ -87,7 +87,7 @@
       transform var(--dur-1) var(--ease-out);
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(calc(1 - 0.02 * var(--move)));
   }
   .btn:disabled {
     opacity: 0.5;
@@ -158,7 +158,7 @@
   @media (pointer: coarse) {
     .sm,
     .md {
-      min-height: 2.5rem;
+      min-height: var(--target-touch);
     }
   }
   @media (forced-colors: active) {

@@ -77,39 +77,34 @@
         {#if event.dateless}{t("No due date")}{:else}{formatDay(
             event.date,
             longDate,
-          )}{/if}
-        <span class="sub num"
-          >{event.dateless
-            ? t("Classroom shows no due date or opening date.")
-            : event.undated
-              ? t(
-                  "{value1} WIB. No due date in Classroom: due at the end of the week it opened.",
-                  { value1: event.time },
-                )
+          )}
+          <span class="sub num"
+            >{event.undated
+              ? t("{value1} WIB · End of opening week", {
+                  value1: event.time,
+                })
               : `${event.time} WIB`}</span
-        >
+          >{/if}
       </dd>
     </div>
-    <div>
-      <dt><Icon name="clipboard-text" size={16} />{t("Type")}</dt>
-      <dd>{t(activityLabels[event.activity ?? "assign"])}</dd>
-    </div>
+    {#if event.activity && event.activity !== "assign"}
+      <div>
+        <dt><Icon name="clipboard-text" size={16} />{t("Type")}</dt>
+        <dd>{t(activityLabels[event.activity])}</dd>
+      </div>
+    {/if}
     {#if (event.activity ?? "assign") === "assign"}
       <div>
-        <dt><Icon name="check-circle" size={16} />{t("Your submission")}</dt>
+        <dt><Icon name="check-circle" size={16} />{t("Submission")}</dt>
         <dd>
-          {#if badge}<Badge tone={badge.tone} dot>{t(badge.label)}</Badge
+          {#if badge}<Badge tone={badge.tone} size="sm" dot
+              >{t(badge.label)}</Badge
             >{:else if ws.checkingSubmissions}<span class="sub"
               >{t("Checking Classroom…")}</span
-            >{:else}<span class="sub">{t("Not reported by Classroom")}</span
-            >{/if}
+            >{:else}<span class="sub">{t("Not reported")}</span>{/if}
         </dd>
       </div>
     {/if}
-    <div>
-      <dt><Icon name="info" size={16} />{t("Source")}</dt>
-      <dd>{ws.demo ? t("Sample data") : "Classroom"}</dd>
-    </div>
   </dl>
 
   {#if event.description}<p class="description">{event.description}</p>{/if}
@@ -154,11 +149,11 @@
               <span class="item-title"
                 >{formatDay(item.date, { weekday: "long" })}</span
               >
-              <span class="item-when num"
-                >{item.time}{item.endTime
-                  ? `–${item.endTime}`
-                  : ""}{item.location ? ` · ${item.location}` : ""}</span
-              >
+              <span class="item-when num">
+                <span>{item.time}{item.endTime ? `–${item.endTime}` : ""}</span>
+                {#if item.location}<span class="plate">{item.location}</span
+                  >{/if}
+              </span>
             </button>
           </li>
         {/each}
@@ -205,7 +200,8 @@
   }
   dl > div {
     display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-columns: 7.75rem minmax(0, 1fr);
+    align-items: start;
     gap: var(--space-3);
     padding: var(--space-2-5) 0;
     border-bottom: 1px solid var(--line);
@@ -213,13 +209,18 @@
   }
   dt {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-2);
-    height: 1.25rem;
+    min-height: 1.25rem;
     color: var(--fg-muted);
+  }
+  dt > :global(.icon) {
+    flex: none;
+    margin-top: 0.1875rem;
   }
   dd {
     display: grid;
+    justify-items: start;
     gap: var(--space-0-5);
     margin: 0;
   }
@@ -258,6 +259,7 @@
     color: var(--fg);
     font-size: var(--text-sm);
     text-align: start;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   li button:hover {
     background: var(--hover);
@@ -268,8 +270,22 @@
     white-space: nowrap;
   }
   .item-when {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
     flex: none;
     color: var(--fg-muted);
     font-size: var(--text-xs);
+  }
+  .plate {
+    display: inline-flex;
+    align-items: center;
+    height: 1.125rem;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    color: var(--fg);
+    font: 500 var(--text-2xs) / 1 var(--font-mono);
   }
 </style>

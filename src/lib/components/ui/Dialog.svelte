@@ -57,11 +57,13 @@
                 >{description}</Dialog.Description
               >{/if}
           </div>
-          <Dialog.Close>
-            {#snippet child({ props })}
-              <IconButton {...props} icon="x" label={t("Close")} size="sm" />
-            {/snippet}
-          </Dialog.Close>
+          <div class="close-slot">
+            <Dialog.Close>
+              {#snippet child({ props })}
+                <IconButton {...props} icon="x" label={t("Close")} size="sm" />
+              {/snippet}
+            </Dialog.Close>
+          </div>
         </header>
       {/if}
       {#if children}
@@ -89,7 +91,19 @@
     padding-top: var(--space-1);
     font-size: var(--text-md);
     font-weight: 600;
+    line-height: 1.25;
     letter-spacing: -0.011em;
+  }
+  /* As tall as the title's first line, so the close button centres on it
+     at any size: 24px with a mouse, a full touch target on a phone. Flex
+     rather than grid: a grid row would grow to the button and pin it to
+     the top. */
+  .close-slot {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: calc(var(--text-md) * 1.25);
+    margin-top: var(--space-1);
   }
   .dialog-header :global(.dialog-description) {
     margin-top: var(--space-1);
@@ -104,7 +118,9 @@
   }
   .dialog-footer {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--line);

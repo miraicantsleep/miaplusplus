@@ -1,6 +1,11 @@
 import { activityLabels, stillOpen } from "../assignments/status";
 import { eventTimestamp, formatJakartaTime, type AgendaEvent } from "../data";
 import { relativeTime } from "../format";
+import type {
+  ClassroomMaterials,
+  CourseMaterials,
+  Material,
+} from "../materials/materials";
 import { liveTitle, openForCheckIn, type LiveClass } from "../presensi/checkin";
 import { translate, type Language } from "../../i18n/messages";
 
@@ -14,7 +19,21 @@ export const deadlineLeads = [hour, 24 * hour] as const;
 /** How far ahead Android schedules reminders; reopening the app renews them. */
 export const scheduleHorizon = 7 * 24 * hour;
 
-export type NotifyPrefs = { classes: boolean; deadlines: boolean };
+/**
+ * How often to check Classroom for newly posted materials in the background.
+ * Well above Rust's 10-minute course-state cache and aligned with
+ * `FORUM_MAX_AGE` (30 min), keeping ITS Classroom load light while staying
+ * timely in the system tray.
+ */
+export const materialPollInterval = 30 * minute;
+
+export type NotifyPrefs = {
+  classes: boolean;
+  deadlines: boolean;
+  materials: boolean;
+};
+/** The preferences that decide class and deadline reminders. */
+export type ReminderPrefs = Pick<NotifyPrefs, "classes" | "deadlines">;
 
 export type Notice = {
   key: string;
@@ -47,7 +66,7 @@ export function noticeId(key: string): number {
 }
 
 /** The reminder times an event can have, nearest to the event first. */
-function leadsFor(event: AgendaEvent, prefs: NotifyPrefs): readonly number[] {
+function leadsFor(event: AgendaEvent, prefs: ReminderPrefs): readonly number[] {
   if (event.kind === "class") return prefs.classes ? [classLead] : [];
   if (!prefs.deadlines || event.undated || !stillOpen(event)) return [];
   return deadlineLeads;
@@ -181,7 +200,7 @@ export function checkInNotices(
 export function plannedNotices(
   events: AgendaEvent[],
   now: number,
-  prefs: NotifyPrefs,
+  prefs: ReminderPrefs,
   language: Language = "en",
   horizon = scheduleHorizon,
 ): PlannedNotice[] {
@@ -197,4 +216,88 @@ export function plannedNotices(
     }
   }
   return planned.sort((a, b) => a.fireAt - b.fireAt);
+}
+
+/** All unique material module ids present in a Classroom materials snapshot. */
+export function materialIds(
+  data: ClassroomMaterials | null | undefined,
+): number[] {
+  if (!data) return [];
+  const ids = new Set<number>();
+  for (const course of data.courses) {
+    for (const section of course.sections) {
+      for (const material of section.materials) ids.add(material.id);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Notices for Classroom materials that were not in the last seen baseline.
+ * Groups multiple newly posted items in the same course into one notification
+ * so a lecturer uploading a batch of slides or group files never floods the OS.
+ */
+export function newMaterialNotices(
+  data: ClassroomMaterials | null | undefined,
+  seen: ReadonlySet<number>,
+  now: number,
+  sent: ReadonlySet<string>,
+  prefs: NotifyPrefs,
+  options: {
+    language?: Language;
+    courseName?: (course: CourseMaterials) => string;
+  } = {},
+): Notice[] {
+  if (!prefs.materials || !data) return [];
+  const language = options.language ?? "en";
+  const labelCourse =
+    options.courseName ?? ((course: CourseMaterials) => course.name);
+  const notices: Notice[] = [];
+  for (const course of data.courses) {
+    const fresh: Material[] = [];
+    const added = new Set<number>();
+    for (const section of course.sections) {
+      for (const material of section.materials) {
+        if (seen.has(material.id) || added.has(material.id)) continue;
+        added.add(material.id);
+        fresh.push(material);
+      }
+    }
+    if (!fresh.length) continue;
+    const ids = fresh.map((item) => item.id).sort((a, b) => a - b);
+    const key = `material-${course.id}-${ids.join(",")}`;
+    if (sent.has(key)) continue;
+    const name = labelCourse(course);
+    if (fresh.length === 1) {
+      notices.push({
+        key,
+        at: now,
+        title: translate(language, "New material in {course}", {
+          course: name,
+        }),
+        body: fresh[0].name,
+      });
+      continue;
+    }
+    const body =
+      fresh.length === 2
+        ? translate(language, "{first} and {second}", {
+            first: fresh[0].name,
+            second: fresh[1].name,
+          })
+        : translate(language, "{first} and {rest} more", {
+            first: fresh[0].name,
+            rest: fresh.length - 1,
+          });
+    notices.push({
+      key,
+      at: now,
+      title: translate(language, "{count} new materials in {course}", {
+        count: fresh.length,
+        course: name,
+      }),
+      body,
+    });
+  }
+  return notices;
 }

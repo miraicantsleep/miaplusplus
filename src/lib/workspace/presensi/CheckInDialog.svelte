@@ -11,8 +11,10 @@
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import {
+    alreadyCheckedInError,
     checkInModes,
     cleanCode,
+    friendlyCheckInError,
     liveTitle,
     modeLabels,
     openForCheckIn,
@@ -40,6 +42,7 @@
   let approximate = $state(false);
   let locating = $state(false);
   let problem = $state<LocationProblem | null>(null);
+  let problemDetail = $state("");
   let sending = $state(false);
   let error = $state("");
   let input = $state<HTMLInputElement | null>(null);
@@ -49,12 +52,16 @@
   async function locate() {
     locating = true;
     problem = null;
+    problemDetail = "";
     const result = await currentPosition();
     locating = false;
     if (result.ok) {
       position = result.position;
       approximate = result.approximate;
-    } else problem = result.problem;
+    } else {
+      problem = result.problem;
+      problemDetail = result.detail ?? "";
+    }
   }
 
   // Each opening starts clean, finds the location and puts the caret in
@@ -97,10 +104,16 @@
       ws.checkInOpen = false;
       toast.success(t("Checked in to {name}", { name }));
     } catch (reason) {
-      error =
+      const resolved =
         typeof reason === "string"
-          ? reason
-          : t("MIA could not be reached. Check your connection and try again.");
+          ? friendlyCheckInError(reason)
+          : "MIA could not be reached. Check your connection and try again.";
+      if (alreadyCheckedInError(resolved)) {
+        ws.checkInOpen = false;
+        toast.info(serviceMessage(resolved));
+        return;
+      }
+      error = resolved;
       await tick();
       input?.select();
     } finally {
@@ -113,7 +126,9 @@
   {#if live}
     <form id="check-in" class="form" onsubmit={submit} novalidate>
       <div class="course">
-        <CourseTag name={title} />
+        <!-- The Indonesian name is the course's identity everywhere else,
+             so its code and colour match the rest of the app. -->
+        <CourseTag name={live.nama_mk || title} />
         <div class="names">
           <p class="name">{title}</p>
           <p class="meta num">
@@ -147,7 +162,7 @@
           disabled={sending}
         />
         <p id="check-in-hint" class="hint">
-          {t("The 6 digits your lecturer shares in class.")}
+          {t("6-digit code from your lecturer")}
         </p>
       </div>
 
@@ -173,14 +188,18 @@
         {:else if position}
           <Icon name="map-pin" size={14} />
           <span
-            >{t("Your location is sent to MIA with this check-in.")}
+            >{t("Location shared with MIA")}
             {#if approximate}
-              {t("It is only approximate; turn on Wi-Fi for a precise one.")}
+              · {t("Approximate — turn on Wi-Fi for better accuracy.")}
             {/if}</span
           >
         {:else if problem}
           <Icon name="warning-circle" size={14} />
-          <span>{t(locationMessages[problem])}</span>
+          <span
+            >{problemDetail
+              ? serviceMessage(problemDetail)
+              : t(locationMessages[problem])}</span
+          >
           <Button size="sm" variant="ghost" onclick={locate}
             >{t("Try again")}</Button
           >

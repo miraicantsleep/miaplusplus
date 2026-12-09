@@ -28,8 +28,10 @@
     font: 600 var(--text-3xs) / 1 var(--font-mono);
     letter-spacing: 0.02em;
   }
+  /* Wide enough for a four-letter code (MPPL), so titles beside small tags
+     share one column instead of stepping right on the longer codes. */
   .sm {
-    min-width: 1.875rem;
+    min-width: 2.0625rem;
     height: 1rem;
     font-size: var(--text-3xs);
   }

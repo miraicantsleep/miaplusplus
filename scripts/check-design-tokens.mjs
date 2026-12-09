@@ -103,7 +103,7 @@ for (const [name, t] of Object.entries({ light, dark, highLight, highDark })) {
     "--accent-soft",
   ])
     for (const fg of ["--fg", "--fg-muted"]) pair(fg, bg, 4.5);
-  for (const bg of ["--bg", "--surface", "--accent-soft"])
+  for (const bg of ["--bg", "--surface", "--surface-2", "--accent-soft"])
     pair("--accent-ink", bg, 4.5);
   pair("--accent-on", "--accent", 4.5, "accent labels");
   pair("--primary-on", "--primary", 4.5, "primary buttons");
@@ -112,6 +112,7 @@ for (const [name, t] of Object.entries({ light, dark, highLight, highDark })) {
   for (const tone of ["--danger", "--warning", "--success"]) {
     pair(tone, `${tone}-soft`, 4.5);
     pair(tone, "--surface", 4.5);
+    pair(tone, "--surface-2", 4.5);
   }
   for (const bg of ["--bg", "--surface", "--bg-sidebar"]) {
     pair("--control-edge", bg, 3, `control edge on ${bg}`);

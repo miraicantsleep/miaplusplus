@@ -22,7 +22,7 @@
     flex: none;
   }
   .name {
-    font: 650 0.9375rem / 1 var(--font-sans);
+    font: 600 var(--text-base) / 1 var(--font-sans);
     letter-spacing: -0.02em;
   }
 </style>

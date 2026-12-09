@@ -22,6 +22,12 @@
   });
   const recorded = $derived(meetings.filter((m) => m.jenis_hadir).length);
   let showAll = $state(false);
+  const hasFoldable = $derived.by(() => {
+    const keep = Math.max(0, recorded - 3);
+    return meetings.some(
+      (meeting, index) => meeting.jenis_hadir === "H" && index < keep,
+    );
+  });
 
   type Row =
     | { kind: "meeting"; meeting: Meeting; key: string }
@@ -59,12 +65,22 @@
 <div class="list">
   <h3>
     {t("Meetings")}
-    <span class="num"
-      >{recorded}
-      {t("recorded")}{planned
-        ? t(" of {planned} planned", { planned })
-        : ""}</span
-    >
+    <span class="head-right">
+      {#if showAll && hasFoldable}
+        <button
+          type="button"
+          class="link-button"
+          onclick={() => (showAll = false)}
+          >{t("Collapse earlier meetings")}</button
+        >
+      {/if}
+      <span class="num"
+        >{recorded}
+        {t("recorded")}{planned
+          ? t(" of {planned} planned", { planned })
+          : ""}</span
+      >
+    </span>
   </h3>
   <ol>
     {#each rows as row (row.key)}
@@ -74,7 +90,7 @@
           <span class="no range num">{span(row.meetings)}</span>
           <button
             type="button"
-            class="topic more"
+            class="topic link-button"
             onclick={() => (showAll = true)}
             >{t("Show")}
             {count}
@@ -121,12 +137,19 @@
   }
   h3 {
     display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-2);
     margin: 0;
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
+  }
+  .head-right {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-3);
   }
   ol {
     display: grid;
@@ -181,24 +204,5 @@
   /* Upcoming meetings step back in ink, not opacity, so they keep AA contrast. */
   .upcoming {
     color: var(--fg-muted);
-  }
-  .more {
-    justify-self: start;
-    min-height: 1.5rem;
-    padding: 0;
-    text-align: start;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-    border: 0;
-    background: none;
-    color: var(--fg-muted);
-    font: inherit;
-    font-size: var(--text-xs);
-    text-decoration: underline;
-    cursor: pointer;
-  }
-  .more:hover {
-    color: var(--fg);
-    text-decoration-color: currentColor;
   }
 </style>

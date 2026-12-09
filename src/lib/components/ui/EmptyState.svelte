@@ -53,11 +53,13 @@
     font-size: var(--text-sm);
     font-weight: 600;
   }
+  /* Centred lines read best evened out, with no word stranded below. */
   .text {
     max-width: 38ch;
     margin: 0;
     color: var(--fg-muted);
     font-size: var(--text-sm);
+    text-wrap: balance;
   }
   .action {
     margin-top: var(--space-3);
