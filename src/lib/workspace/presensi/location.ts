@@ -32,7 +32,7 @@ export const preciseMetres = 200;
 /** A fix this rough is an IP guess, not where the device is. */
 export const approximateMetres = 1_000;
 /** How long to look for a fix at all. */
-export const searchMs = 15_000;
+export const searchMs = 20_000;
 /**
  * Once there is a fix, how long a better one may take to arrive. GeoClue's
  * Wi-Fi fix came 5 s after its IP guess on a campus machine.
@@ -42,7 +42,7 @@ export const settleMs = 10_000;
 export type Fix = Position & { accuracy: number };
 type Outcome =
   | { ok: true; position: Position; approximate: boolean }
-  | { ok: false; problem: LocationProblem };
+  | { ok: false; problem: LocationProblem; detail?: string };
 
 const fromWifi = () => invoke<Fix>("location_from_wifi");
 
@@ -82,10 +82,19 @@ export async function currentPosition(
     if (!best || fix.accuracy < best.accuracy) best = fix;
     improved?.(first);
   }
+  let wifiError: string | undefined;
   const wifiDone = wifi?.().then(
     ({ latitude, longitude, accuracy }) =>
       offer({ latitude, longitude, accuracy }),
-    () => {},
+    (reason) => {
+      wifiError =
+        typeof reason === "string" && reason.trim()
+          ? reason.trim()
+          : reason instanceof Error && reason.message.trim()
+            ? reason.message.trim()
+            : undefined;
+      console.warn("[location] Wi-Fi lookup failed:", reason);
+    },
   );
 
   const watch = (geolocation: Geolocation, options: PositionOptions) =>
@@ -137,27 +146,48 @@ export async function currentPosition(
       enableHighAccuracy: true,
       maximumAge: 0,
     });
-    if (error?.code === 1) return { ok: false, problem: "denied" };
-    if (!best && error && Date.now() < deadline)
+    // Without a Wi-Fi fallback (Windows/macOS), a refusal ends the search at
+    // once. On Linux, WebKitGTK/GeoClue often returns code 1 when no desktop
+    // agent is running, so skip the coarse retry and let the Wi-Fi lookup win.
+    if (error?.code === 1 && !wifiDone) return { ok: false, problem: "denied" };
+    if (!best && error && error.code !== 1 && Date.now() < deadline)
       error = await watch(geolocation, {
         enableHighAccuracy: false,
         maximumAge: 60_000,
       });
   }
-  // The webview gave up first; the Wi-Fi lookup may still answer in time.
-  if (!best && wifiDone)
-    await Promise.race([
+  // The webview gave up first (or refused without a GeoClue agent); the
+  // Wi-Fi lookup may still answer in time.
+  let wifiTimedOut = false;
+  if (!best && wifiDone) {
+    const timedOut = Symbol();
+    const settled = await Promise.race([
       wifiDone,
-      new Promise((resolve) =>
-        setTimeout(resolve, Math.max(0, deadline - Date.now())),
+      new Promise<typeof timedOut>((resolve) =>
+        setTimeout(() => resolve(timedOut), Math.max(0, deadline - Date.now())),
       ),
     ]);
+    wifiTimedOut = settled === timedOut;
+  }
   if (best) {
     const { latitude, longitude, accuracy } = best;
     return {
       ok: true,
       position: { latitude, longitude },
       approximate: accuracy > approximateMetres,
+    };
+  }
+  if (wifiError) {
+    return {
+      ok: false,
+      problem: "unavailable",
+      detail: wifiError,
+    };
+  }
+  if (wifiTimedOut) {
+    return {
+      ok: false,
+      problem: "timeout",
     };
   }
   return {

@@ -10,11 +10,21 @@
 
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Duration;
 
 const LOOKUP_URL: &str = "https://api.beacondb.net/v1/geolocate";
 /// A lookup on one access point would pin down that one network's owner,
 /// so the service asks for at least two.
 const MIN_ACCESS_POINTS: usize = 2;
+/// Strongest access points sent in one lookup, keeping crowded areas compact.
+const MAX_ACCESS_POINTS: usize = 64;
+const NOT_ENOUGH_APS: &str =
+    "Not enough nearby Wi-Fi networks were found to estimate your location.";
+const NOT_IN_DATABASE: &str = "Nearby Wi-Fi networks are not in the location database yet.";
+const SERVICE_UNREACHABLE: &str =
+    "Could not reach the Wi-Fi location service. Check your connection and try again.";
 const LOOKUP_ERROR: &str = "Your location could not be found from nearby Wi-Fi.";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,31 +43,66 @@ pub struct Fix {
     pub accuracy: f64,
 }
 
+fn parse_mac(mac: &str) -> Option<[u8; 6]> {
+    let bytes = mac.as_bytes();
+    if bytes.len() != 17 {
+        return None;
+    }
+    let mut octets = [0u8; 6];
+    for (index, slot) in octets.iter_mut().enumerate() {
+        let pos = index * 3;
+        if index > 0 && bytes[pos - 1] != b':' {
+            return None;
+        }
+        *slot = u8::from_str_radix(mac.get(pos..pos + 2)?, 16).ok()?;
+    }
+    Some(octets)
+}
+
 /// Networks whose owners opted out of location services (`_nomap`) and
-/// locally administered addresses (phone hotspots, randomised MACs) say
-/// nothing about where the device is, so they are never sent.
+/// invalid/multicast addresses are skipped. Locally administered unicast
+/// BSSIDs are kept because enterprise multi-SSID campus APs set bit 1;
+/// unindexed mobile hotspots are simply ignored by beaconDB.
 fn usable(point: &AccessPoint) -> bool {
-    let first = u8::from_str_radix(point.mac.get(0..2).unwrap_or(""), 16);
-    point.mac.len() == 17
-        && matches!(first, Ok(octet) if octet & 0b10 == 0)
-        && !point.ssid.ends_with("_nomap")
+    let Some(octets) = parse_mac(&point.mac) else {
+        return false;
+    };
+    let multicast = octets[0] & 0b01 != 0;
+    let all_zero = octets == [0; 6];
+    !multicast && !all_zero && !point.ssid.ends_with("_nomap")
 }
 
 /// The request body: access points only, never the IP address.
+/// Deduplicates by lowercase MAC (keeping the strongest signal) and sends
+/// the strongest access points first.
 pub fn request_body(points: &[AccessPoint]) -> Option<Value> {
-    let points: Vec<Value> = points
-        .iter()
-        .filter(|point| usable(point))
-        .map(|point| {
+    let mut best: HashMap<String, u8> = HashMap::new();
+    for point in points {
+        if !usable(point) {
+            continue;
+        }
+        let mac = point.mac.to_ascii_lowercase();
+        best.entry(mac)
+            .and_modify(|strength| *strength = (*strength).max(point.strength))
+            .or_insert(point.strength);
+    }
+    if best.len() < MIN_ACCESS_POINTS {
+        return None;
+    }
+    let mut ranked: Vec<(String, u8)> = best.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    ranked.truncate(MAX_ACCESS_POINTS);
+    let wifi_access_points: Vec<Value> = ranked
+        .into_iter()
+        .map(|(mac, strength)| {
             json!({
-                "macAddress": point.mac.to_ascii_lowercase(),
+                "macAddress": mac,
                 // NetworkManager's percentage back to an approximate dBm.
-                "signalStrength": i32::from(point.strength) / 2 - 100,
+                "signalStrength": i32::from(strength) / 2 - 100,
             })
         })
         .collect();
-    (points.len() >= MIN_ACCESS_POINTS)
-        .then(|| json!({ "considerIp": false, "wifiAccessPoints": points }))
+    Some(json!({ "considerIp": false, "wifiAccessPoints": wifi_access_points }))
 }
 
 pub fn parse_response(body: &Value) -> Result<Fix, String> {
@@ -81,18 +126,34 @@ pub fn parse_response(body: &Value) -> Result<Fix, String> {
     }
 }
 
+fn lookup_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, ()>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(6))
+                .timeout(Duration::from_secs(12))
+                .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
+                .build()
+                .map_err(|_| ())
+        })
+        .as_ref()
+        .map_err(|()| LOOKUP_ERROR.into())
+}
+
 async fn look_up(points: &[AccessPoint]) -> Result<Fix, String> {
-    let body = request_body(points).ok_or(LOOKUP_ERROR)?;
-    let response = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|_| LOOKUP_ERROR)?
+    let body = request_body(points).ok_or(NOT_ENOUGH_APS)?;
+    let response = lookup_client()?
         .post(LOOKUP_URL)
         .json(&body)
         .send()
         .await
-        .and_then(reqwest::Response::error_for_status)
+        .map_err(|_| SERVICE_UNREACHABLE)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(NOT_IN_DATABASE.into());
+    }
+    let response = response
+        .error_for_status()
         .map_err(|_| LOOKUP_ERROR)?
         .json::<Value>()
         .await
@@ -103,6 +164,7 @@ async fn look_up(points: &[AccessPoint]) -> Result<Fix, String> {
 #[cfg(target_os = "linux")]
 mod scan {
     use super::AccessPoint;
+    use futures_util::{StreamExt, stream};
     use std::collections::HashMap;
     use std::time::Duration;
     use zbus::zvariant::{OwnedObjectPath, Value};
@@ -113,7 +175,9 @@ mod scan {
     /// NM_DEVICE_TYPE_WIFI.
     const WIFI: u32 = 2;
     /// A scan older than this is refreshed before it is used.
-    const FRESH_MS: i64 = 30_000;
+    const FRESH_MS: i64 = 60_000;
+    /// Concurrent D-Bus access-point reads.
+    const AP_CONCURRENCY: usize = 16;
 
     /// Milliseconds since boot (CLOCK_BOOTTIME), the clock NetworkManager
     /// stamps its scans with.
@@ -129,7 +193,7 @@ mod scan {
     }
 
     /// Uses the last scan if it is recent; otherwise asks for a new one and
-    /// waits up to five seconds for it. NetworkManager refuses a scan right
+    /// waits up to 2.5 seconds for it. NetworkManager refuses a scan right
     /// after another, or without polkit approval, and the last scan is then
     /// used as it is.
     async fn refresh(device: &Proxy<'_>) {
@@ -145,7 +209,7 @@ mod scan {
         {
             return;
         }
-        for _ in 0..20 {
+        for _ in 0..10 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             if device.get_property::<i64>("LastScan").await.unwrap_or(last) != last {
                 return;
@@ -155,11 +219,15 @@ mod scan {
 
     async fn read(bus: &Connection, path: OwnedObjectPath) -> zbus::Result<AccessPoint> {
         let point = Proxy::new(bus, NM, path, "org.freedesktop.NetworkManager.AccessPoint").await?;
-        let ssid: Vec<u8> = point.get_property("Ssid").await.unwrap_or_default();
+        let (ssid, mac, strength) = tokio::join!(
+            point.get_property::<Vec<u8>>("Ssid"),
+            point.get_property::<String>("HwAddress"),
+            point.get_property::<u8>("Strength"),
+        );
         Ok(AccessPoint {
-            mac: point.get_property("HwAddress").await?,
-            strength: point.get_property("Strength").await?,
-            ssid: String::from_utf8_lossy(&ssid).into_owned(),
+            mac: mac?,
+            strength: strength?,
+            ssid: String::from_utf8_lossy(&ssid.unwrap_or_default()).into_owned(),
         })
     }
 
@@ -200,8 +268,12 @@ mod scan {
             else {
                 continue;
             };
-            for path in paths {
-                if let Ok(point) = read(&bus, path).await {
+            let bus = &bus;
+            let mut read_stream = stream::iter(paths)
+                .map(|path| async move { read(bus, path).await })
+                .buffer_unordered(AP_CONCURRENCY);
+            while let Some(result) = read_stream.next().await {
+                if let Ok(point) = result {
                     points.push(point);
                 }
             }
@@ -244,24 +316,43 @@ mod tests {
     }
 
     #[test]
-    fn sends_only_access_points_that_locate_the_device() {
+    fn keeps_enterprise_laa_aps_and_filters_invalid_or_nomap() {
         let body = request_body(&[
-            point("E8:10:98:AB:CD:20", 89, "myITS-WiFi"),
-            point("E8:10:98:AB:CD:31", 89, "eduroam"),
-            // A phone hotspot: locally administered, it moves with its owner.
-            point("EA:65:D4:EB:A4:0E", 100, "TendaIPC_080556"),
+            // Standard campus OUI APs
+            point("E8:10:98:AB:CD:20", 80, "myITS-WiFi"),
+            // Enterprise virtual multi-SSID APs with the LAA bit set
+            point("0A:D0:F5:E7:3A:81", 92, "ITS-WIFI-TW2"),
+            point("EA:D0:F5:E7:3A:7F", 88, "myITS-WiFi"),
+            // Duplicate MAC with weaker reading should keep the stronger one
+            point("0a:d0:f5:e7:3a:81", 40, "ITS-WIFI-TW2"),
+            // Opted out, multicast, all-zero, and malformed MACs are excluded
             point("5C:02:14:93:5C:54", 100, "home_nomap"),
+            point("01:80:C2:00:00:00", 100, "multicast"),
+            point("00:00:00:00:00:00", 100, "zero"),
             point("not-a-mac", 50, "x"),
+            point("E8-10-98-AB-CD-20", 90, "dashes"),
         ])
-        .expect("two usable access points");
+        .expect("three usable access points");
         assert_eq!(body["considerIp"], false);
         assert_eq!(
             body["wifiAccessPoints"],
             json!([
-                { "macAddress": "e8:10:98:ab:cd:20", "signalStrength": -56 },
-                { "macAddress": "e8:10:98:ab:cd:31", "signalStrength": -56 },
+                { "macAddress": "0a:d0:f5:e7:3a:81", "signalStrength": -54 },
+                { "macAddress": "ea:d0:f5:e7:3a:7f", "signalStrength": -56 },
+                { "macAddress": "e8:10:98:ab:cd:20", "signalStrength": -60 },
             ])
         );
+    }
+
+    #[test]
+    fn caps_dense_scans_to_the_strongest_access_points() {
+        let points: Vec<AccessPoint> = (0..80u8)
+            .map(|i| point(&format!("0A:D0:F5:E7:3A:{i:02X}"), i + 10, "myITS-WiFi"))
+            .collect();
+        let body = request_body(&points).expect("capped list");
+        let list = body["wifiAccessPoints"].as_array().unwrap();
+        assert_eq!(list.len(), MAX_ACCESS_POINTS);
+        assert_eq!(list[0]["macAddress"], "0a:d0:f5:e7:3a:4f");
     }
 
     #[test]

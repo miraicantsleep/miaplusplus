@@ -130,11 +130,15 @@ describe("current position", () => {
       longitude: 112.797496,
       accuracy: 86,
     };
-    const wifi = (at: number, fix: Fix | null = lookup) =>
+    const wifi = (
+      at: number,
+      fix: Fix | null = lookup,
+      reason = "Your location could not be found from nearby Wi-Fi.",
+    ) =>
       vi.fn(
         () =>
           new Promise<Fix>((resolve, reject) =>
-            setTimeout(() => (fix ? resolve(fix) : reject("none")), at),
+            setTimeout(() => (fix ? resolve(fix) : reject(reason)), at),
           ),
       );
 
@@ -177,17 +181,57 @@ describe("current position", () => {
       });
     });
 
-    it("still stops at a refusal", async () => {
-      const { geolocation } = device([{ at: 100, error: 1 }]);
+    it("waits for the Wi-Fi fix even when the webview refuses (e.g. no GeoClue agent)", async () => {
+      const { geolocation, watches } = device([{ at: 100, error: 1 }]);
       const result = currentPosition(geolocation, wifi(970));
       await vi.advanceTimersByTimeAsync(970);
-      expect(await result).toEqual({ ok: false, problem: "denied" });
+      expect(await result).toEqual({
+        ok: true,
+        position: { latitude: -7.27962, longitude: 112.797496 },
+        approximate: false,
+      });
+      // Does not retry coarse geolocation after a refusal.
+      expect(watches).toHaveLength(1);
     });
 
-    it("reports the location unavailable when neither source answers", async () => {
+    it("surfaces the Wi-Fi error detail when both GeoClue refusal and Wi-Fi fail", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { geolocation } = device([{ at: 100, error: 1 }]);
+      const result = currentPosition(
+        geolocation,
+        wifi(
+          300,
+          null,
+          "Nearby Wi-Fi networks are not in the location database yet.",
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await result).toEqual({
+        ok: false,
+        problem: "unavailable",
+        detail: "Nearby Wi-Fi networks are not in the location database yet.",
+      });
+      warn.mockRestore();
+    });
+
+    it("reports a timeout if GeoClue refuses and the Wi-Fi lookup never answers", async () => {
+      const { geolocation } = device([{ at: 100, error: 1 }]);
+      const never = vi.fn(() => new Promise<Fix>(() => {}));
+      const result = currentPosition(geolocation, never);
+      await vi.advanceTimersByTimeAsync(searchMs);
+      expect(await result).toEqual({ ok: false, problem: "timeout" });
+    });
+
+    it("reports the location unavailable with detail when neither source answers", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const result = currentPosition(undefined, wifi(300, null));
       await vi.advanceTimersByTimeAsync(300);
-      expect(await result).toEqual({ ok: false, problem: "unavailable" });
+      expect(await result).toEqual({
+        ok: false,
+        problem: "unavailable",
+        detail: "Your location could not be found from nearby Wi-Fi.",
+      });
+      warn.mockRestore();
     });
   });
 });

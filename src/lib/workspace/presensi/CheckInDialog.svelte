@@ -42,6 +42,7 @@
   let approximate = $state(false);
   let locating = $state(false);
   let problem = $state<LocationProblem | null>(null);
+  let problemDetail = $state("");
   let sending = $state(false);
   let error = $state("");
   let input = $state<HTMLInputElement | null>(null);
@@ -51,12 +52,16 @@
   async function locate() {
     locating = true;
     problem = null;
+    problemDetail = "";
     const result = await currentPosition();
     locating = false;
     if (result.ok) {
       position = result.position;
       approximate = result.approximate;
-    } else problem = result.problem;
+    } else {
+      problem = result.problem;
+      problemDetail = result.detail ?? "";
+    }
   }
 
   // Each opening starts clean, finds the location and puts the caret in
@@ -190,7 +195,11 @@
           >
         {:else if problem}
           <Icon name="warning-circle" size={14} />
-          <span>{t(locationMessages[problem])}</span>
+          <span
+            >{problemDetail
+              ? serviceMessage(problemDetail)
+              : t(locationMessages[problem])}</span
+          >
           <Button size="sm" variant="ghost" onclick={locate}
             >{t("Try again")}</Button
           >
