@@ -2,6 +2,7 @@ package com.mirai.miaplusplus
 
 import android.os.Bundle
 import android.view.View
+import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -13,6 +14,8 @@ import androidx.core.view.WindowInsetsCompat
  */
 class SignInActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Status bar icons follow the light or dark theme, as in MainActivity.
+    enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     val content = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
