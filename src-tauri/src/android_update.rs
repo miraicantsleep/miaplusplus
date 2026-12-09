@@ -65,6 +65,7 @@ pub fn pick(manifest: &[u8], version: &Version, release_root: &str, key: &str) -
 
 /// Whether `bytes` carry a valid signature from the update key. Both values
 /// are base64, as `tauri.conf.json` and `latest.json` hold them.
+#[cfg(test)]
 pub fn verified(bytes: &[u8], signature: &str, pubkey: &str) -> bool {
     verified_reader(bytes, signature, pubkey)
 }
