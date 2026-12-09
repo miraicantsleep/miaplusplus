@@ -15,6 +15,14 @@ const windows = /Windows/.test(agent);
  */
 export const wifiLookup =
   isTauri() && /Linux/.test(agent) && !/Android/.test(agent);
+/**
+ * On macOS, WKWebView refuses every location request, so the backend asks
+ * Core Location instead and the webview is not asked at all.
+ */
+export const systemLookup =
+  isTauri() && /Macintosh/.test(agent) && !/iPhone|iPad/.test(agent);
+/** What the macOS backend rejects with when location is not allowed. */
+export const systemDenied = "denied";
 
 export const locationMessages: Record<LocationProblem, Message> = {
   denied: windows
@@ -45,6 +53,7 @@ type Outcome =
   | { ok: false; problem: LocationProblem; detail?: string };
 
 const fromWifi = () => invoke<Fix>("location_from_wifi");
+const fromSystem = () => invoke<Fix>("location_from_system");
 
 function problem(error: GeolocationPositionError | undefined): LocationProblem {
   if (error?.code === 1) return "denied";
@@ -66,10 +75,15 @@ function problem(error: GeolocationPositionError | undefined): LocationProblem {
  * like any other reading.
  */
 export async function currentPosition(
-  geolocation: Geolocation | undefined = typeof navigator === "undefined"
+  geolocation: Geolocation | undefined = typeof navigator === "undefined" ||
+  systemLookup
     ? undefined
     : navigator.geolocation,
-  wifi: (() => Promise<Fix>) | undefined = wifiLookup ? fromWifi : undefined,
+  wifi: (() => Promise<Fix>) | undefined = wifiLookup
+    ? fromWifi
+    : systemLookup
+      ? fromSystem
+      : undefined,
 ): Promise<Outcome> {
   if (!geolocation && !wifi) return { ok: false, problem: "unsupported" };
   const deadline = Date.now() + searchMs;
@@ -83,10 +97,15 @@ export async function currentPosition(
     improved?.(first);
   }
   let wifiError: string | undefined;
+  let wifiDenied = false;
   const wifiDone = wifi?.().then(
     ({ latitude, longitude, accuracy }) =>
       offer({ latitude, longitude, accuracy }),
     (reason) => {
+      if (reason === systemDenied) {
+        wifiDenied = true;
+        return;
+      }
       wifiError =
         typeof reason === "string" && reason.trim()
           ? reason.trim()
@@ -177,6 +196,7 @@ export async function currentPosition(
       approximate: accuracy > approximateMetres,
     };
   }
+  if (wifiDenied) return { ok: false, problem: "denied" };
   if (wifiError) {
     return {
       ok: false,

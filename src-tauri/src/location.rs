@@ -1,12 +1,15 @@
-//! Where the device is, from nearby Wi-Fi, for check-in on Linux.
+//! Where the device is, for check-in, when the webview cannot say.
 //!
-//! On Windows and macOS the webview asks the system's own location service,
-//! which works. On Linux it asks GeoClue, which hands a position to an app
-//! only through a desktop agent (missing on tiling window managers and on
-//! some distributions) and answers first with an IP guess kilometres off.
+//! On Windows the webview asks the system's own location service, which
+//! works. On Linux it asks GeoClue, which hands a position to an app only
+//! through a desktop agent (missing on tiling window managers and on some
+//! distributions) and answers first with an IP guess kilometres off.
 //! Browsers on Linux do what this module does instead: read the access
 //! points NetworkManager has seen and ask a location service where they are.
 //! The service is beaconDB, the one GeoClue itself uses.
+//!
+//! On macOS, WKWebView refuses geolocation outright (wry does not answer its
+//! permission request there), so this module asks Core Location directly.
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -310,6 +313,197 @@ pub async fn location_from_wifi(window: tauri::WebviewWindow) -> Result<Fix, Str
     {
         let _ = look_up;
         Err("Wi-Fi location is only used on Linux.".into())
+    }
+}
+
+/// The device's position from Core Location. macOS only; WKWebView there
+/// never shares one with the page.
+#[tauri::command]
+pub async fn location_from_system(window: tauri::WebviewWindow) -> Result<Fix, String> {
+    crate::auth::authorize(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        system::locate(&window).await
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("System location is only used on macOS.".into())
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod system {
+    //! Core Location answers on the thread that created its manager, which
+    //! has to run a run loop, so the manager lives on the main thread and the
+    //! command waits for its answer.
+
+    use super::Fix;
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+    use objc2_core_location::{
+        CLAuthorizationStatus, CLLocation, CLLocationManager, CLLocationManagerDelegate,
+        kCLLocationAccuracyBest,
+    };
+    use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
+    use std::cell::RefCell;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+
+    /// The frontend turns this into its "not allowed" message.
+    const DENIED: &str = "denied";
+    const UNAVAILABLE: &str = "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security.";
+    const TIMED_OUT: &str = "Finding your location took too long. Try again.";
+    /// Below the frontend's 20 s search, so the manager is always released.
+    const LIMIT: Duration = Duration::from_secs(18);
+    /// `kCLErrorDenied`.
+    const ERROR_DENIED: isize = 1;
+
+    type Reply = oneshot::Sender<Result<Fix, String>>;
+
+    pub struct Ivars {
+        reply: RefCell<Option<Reply>>,
+    }
+
+    define_class!(
+        // SAFETY: NSObject has no subclassing requirements, and Locator does
+        // not implement Drop.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = Ivars]
+        struct Locator;
+
+        unsafe impl NSObjectProtocol for Locator {}
+
+        unsafe impl CLLocationManagerDelegate for Locator {
+            #[unsafe(method(locationManager:didUpdateLocations:))]
+            fn did_update_locations(
+                &self,
+                _manager: &CLLocationManager,
+                locations: &NSArray<CLLocation>,
+            ) {
+                let Some(location) = locations.lastObject() else {
+                    return;
+                };
+                // SAFETY: plain property reads on a location Core Location gave us.
+                let (coordinate, accuracy) =
+                    unsafe { (location.coordinate(), location.horizontalAccuracy()) };
+                // A negative accuracy marks an invalid reading.
+                if accuracy >= 0.0 {
+                    self.finish(Ok(Fix {
+                        latitude: coordinate.latitude,
+                        longitude: coordinate.longitude,
+                        accuracy,
+                    }));
+                }
+            }
+
+            #[unsafe(method(locationManager:didFailWithError:))]
+            fn did_fail(&self, _manager: &CLLocationManager, error: &NSError) {
+                self.finish(Err(if error.code() == ERROR_DENIED {
+                    DENIED
+                } else {
+                    UNAVAILABLE
+                }
+                .into()));
+            }
+
+            #[unsafe(method(locationManagerDidChangeAuthorization:))]
+            fn did_change_authorization(&self, manager: &CLLocationManager) {
+                self.advance(manager);
+            }
+        }
+    );
+
+    impl Locator {
+        fn new(mtm: MainThreadMarker, reply: Reply) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(Ivars {
+                reply: RefCell::new(Some(reply)),
+            });
+            // SAFETY: NSObject's designated initialiser.
+            unsafe { msg_send![super(this), init] }
+        }
+
+        fn finish(&self, result: Result<Fix, String>) {
+            if let Some(reply) = self.ivars().reply.borrow_mut().take() {
+                let _ = reply.send(result);
+            }
+        }
+
+        /// Asks for permission first, then for one reading.
+        fn advance(&self, manager: &CLLocationManager) {
+            if self.ivars().reply.borrow().is_none() {
+                return;
+            }
+            // SAFETY: Core Location calls on the manager's own (main) thread.
+            unsafe {
+                match manager.authorizationStatus() {
+                    CLAuthorizationStatus::NotDetermined => manager.requestWhenInUseAuthorization(),
+                    CLAuthorizationStatus::Denied | CLAuthorizationStatus::Restricted => {
+                        self.finish(Err(DENIED.into()))
+                    }
+                    _ => manager.requestLocation(),
+                }
+            }
+        }
+    }
+
+    /// A request's id, its manager and the delegate the manager answers.
+    type Request = (u64, Retained<CLLocationManager>, Retained<Locator>);
+
+    thread_local! {
+        /// The request in flight, kept alive until its command lets go.
+        static ACTIVE: RefCell<Option<Request>> = const { RefCell::new(None) };
+    }
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    fn start(id: u64, reply: Reply) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            let _ = reply.send(Err(UNAVAILABLE.into()));
+            return;
+        };
+        let locator = Locator::new(mtm, reply);
+        // SAFETY: created, configured and used on the main thread only.
+        let manager = unsafe {
+            let manager = CLLocationManager::new();
+            manager.setDesiredAccuracy(kCLLocationAccuracyBest);
+            manager.setDelegate(Some(ProtocolObject::from_ref(&*locator)));
+            manager
+        };
+        locator.advance(&manager);
+        // A newer request replaces an older one, whose command then gives up.
+        ACTIVE.with(|active| *active.borrow_mut() = Some((id, manager, locator)));
+    }
+
+    fn stop(id: u64) {
+        let released = ACTIVE.with(|active| {
+            let mut active = active.borrow_mut();
+            if active.as_ref().is_some_and(|(current, ..)| *current == id) {
+                active.take()
+            } else {
+                None
+            }
+        });
+        if let Some((_, manager, _)) = released {
+            // SAFETY: main thread; detach before the delegate is released.
+            unsafe { manager.setDelegate(None) };
+        }
+    }
+
+    pub async fn locate(window: &tauri::WebviewWindow) -> Result<Fix, String> {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let (reply, answer) = oneshot::channel();
+        window
+            .run_on_main_thread(move || start(id, reply))
+            .map_err(|_| UNAVAILABLE.to_string())?;
+        let result = match tokio::time::timeout(LIMIT, answer).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(UNAVAILABLE.into()),
+            Err(_) => Err(TIMED_OUT.into()),
+        };
+        let _ = window.run_on_main_thread(move || stop(id));
+        result
     }
 }
 

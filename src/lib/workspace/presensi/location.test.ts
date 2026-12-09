@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentPosition, type Fix, searchMs, settleMs } from "./location";
+import {
+  currentPosition,
+  type Fix,
+  searchMs,
+  settleMs,
+  systemDenied,
+} from "./location";
 
 type Step =
   | { at: number; fix: [latitude: number, longitude: number, accuracy: number] }
@@ -162,6 +168,12 @@ describe("current position", () => {
       const result = currentPosition(geolocation, wifi(970));
       await vi.advanceTimersByTimeAsync(970);
       expect((await result).ok).toBe(true);
+    });
+
+    it("reports a refusal from the system source as not allowed", async () => {
+      const result = currentPosition(undefined, wifi(300, null, systemDenied));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await result).toEqual({ ok: false, problem: "denied" });
     });
 
     it("works without a webview location at all", async () => {

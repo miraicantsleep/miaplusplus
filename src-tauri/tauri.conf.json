@@ -58,7 +58,9 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "./Entitlements.plist",
+      "minimumSystemVersion": "11.0"
     },
     "createUpdaterArtifacts": true
   },
