@@ -8,6 +8,7 @@
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme } from "$lib/styles/theme.svelte";
   import { updates } from "$lib/updates/updates.svelte";
+  import { android } from "$lib/platform";
   import { eventTimestamp, sampleAttendance, type AgendaEvent } from "../data";
   import { courseOf, dayLabel } from "$lib/workspace/display-format.svelte";
   import {
@@ -93,7 +94,9 @@
       id: "updates",
       label:
         updates.phase.kind === "ready"
-          ? t("Restart to update")
+          ? android
+            ? t("Update now")
+            : t("Restart to update")
           : t("Check for updates"),
       icon: "download-simple",
       hidden: updates.phase.kind === "unsupported",

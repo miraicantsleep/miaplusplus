@@ -774,7 +774,7 @@ export class Workspace {
         notifyLoaded = true;
         untrack(() => {
           notifications.load();
-          tray.load();
+          if (!android) tray.load();
         });
       }
       const { enabled, classes, deadlines, materials } = notifications.prefs;

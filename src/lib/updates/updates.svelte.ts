@@ -1,7 +1,18 @@
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  Channel,
+  addPluginListener,
+  invoke,
+  isTauri,
+  type PluginListener,
+} from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "svelte-sonner";
 import { t } from "$lib/i18n/locale.svelte";
+import { android } from "$lib/platform";
+
+/** The updater commands: `desktop_update_*`, or `android_update_*`. */
+const command = (name: "supported" | "check") =>
+  `${android ? "android" : "desktop"}_update_${name}`;
 
 /**
  * Where the self-update stands. Each state carries only what is true in it,
@@ -14,14 +25,25 @@ export type UpdatePhase =
   | { kind: "checking"; downloading: boolean }
   | { kind: "latest" }
   | { kind: "failed" }
-  | { kind: "ready"; version: string; restarting: boolean };
+  | {
+      kind: "ready";
+      version: string;
+      restarting: boolean;
+      /** Android: installs on its own once MIA++ is in the background. */
+      silent: boolean;
+    };
 
 /**
  * Installed copies update themselves: a new version downloads in the
  * background, is checked against MIA++'s update key, and installs silently
  * when the app closes. Restarting installs it right away.
+ *
+ * On Android, Android's installer replaces the app. Once Android lets MIA++
+ * update itself without asking (Android 12+, after MIA++ installed one
+ * update itself), the update installs when the user leaves the app;
+ * otherwise "Update now" installs it after one confirmation.
  */
-class DesktopUpdates {
+class AppUpdates {
   phase = $state<UpdatePhase>({ kind: "unsupported" });
   open = $state(false);
   #notifiedVersion: string | null = null;
@@ -40,7 +62,22 @@ class DesktopUpdates {
         else stop();
       })
       .catch(() => {});
-    void invoke<boolean>("desktop_update_supported")
+    const leave = () => {
+      if (document.visibilityState === "hidden") void this.installSilently();
+    };
+    let failures: PluginListener | undefined;
+    if (android) {
+      document.addEventListener("visibilitychange", leave);
+      void addPluginListener("apk-installer", "installFailed", () =>
+        this.installFailed(),
+      )
+        .then((listener) => {
+          if (active) failures = listener;
+          else void listener.unregister();
+        })
+        .catch(() => {});
+    }
+    void invoke<boolean>(command("supported"))
       .then((supported) => {
         if (!active || !supported) return;
         this.phase = { kind: "idle" };
@@ -53,6 +90,8 @@ class DesktopUpdates {
       .catch(() => {});
     return () => {
       active = false;
+      if (android) document.removeEventListener("visibilitychange", leave);
+      void failures?.unregister();
       unlisten?.();
       window.clearTimeout(firstCheck);
       window.clearInterval(interval);
@@ -80,21 +119,33 @@ class DesktopUpdates {
         this.phase = { kind: "checking", downloading: true };
     };
     try {
-      const version = await invoke<string | null>("desktop_update_check", {
+      const version = await invoke<string | null>(command("check"), {
         progress,
       });
       if (!version) {
         this.phase = { kind: "latest" };
         return;
       }
-      this.phase = { kind: "ready", version, restarting: false };
+      const silent =
+        android &&
+        (await invoke<boolean>("android_update_silent").catch(() => false));
+      this.phase = { kind: "ready", version, restarting: false, silent };
       if (background && this.#notifiedVersion !== version && !this.open) {
         this.#notifiedVersion = version;
         toast.info(t("Update ready"), {
-          description: t("MIA++ {version} installs when you close the app.", {
-            version,
-          }),
-          action: { label: t("Restart now"), onClick: () => this.restart() },
+          description: android
+            ? silent
+              ? t("MIA++ {version} installs when you leave the app.", {
+                  version,
+                })
+              : t("MIA++ {version} is ready to install.", { version })
+            : t("MIA++ {version} installs when you close the app.", {
+                version,
+              }),
+          action: {
+            label: android ? t("Update now") : t("Restart now"),
+            onClick: () => this.restart(),
+          },
         });
       }
     } catch {
@@ -108,13 +159,48 @@ class DesktopUpdates {
     if (ready.kind !== "ready" || ready.restarting) return;
     this.phase = { ...ready, restarting: true };
     try {
-      // The app closes and reopens on the new version.
-      await invoke("desktop_update_restart");
+      if (!android) {
+        // The app closes and reopens on the new version.
+        await invoke("desktop_update_restart");
+        return;
+      }
+      // Android replaces the app and closes it once the update is in.
+      const started = await invoke<boolean>("android_update_install");
+      if (!started) {
+        this.phase = { ...ready, restarting: false };
+        toast.info(t("Allow MIA++ to install updates"), {
+          description: t(
+            "Turn on “Allow from this source”, come back, and tap Update now again.",
+          ),
+        });
+      }
     } catch {
       this.phase = { ...ready, restarting: false };
       toast.error(t("Couldn't install the update. Try again."));
     }
   }
+
+  /** Android: install a ready update while the user is away from the app. */
+  async installSilently() {
+    const ready = this.phase;
+    if (ready.kind !== "ready" || !ready.silent || ready.restarting) return;
+    this.phase = { ...ready, restarting: true };
+    // Android closes the app when the update is in; if it is refused, the
+    // update stays ready for "Update now".
+    const started = await invoke<boolean>("android_update_install").catch(
+      () => false,
+    );
+    if (!started && this.phase.kind === "ready")
+      this.phase = { ...ready, restarting: false, silent: false };
+  }
+
+  /** Android: the installer refused the update after it started. */
+  installFailed() {
+    const ready = this.phase;
+    if (ready.kind !== "ready") return;
+    this.phase = { ...ready, restarting: false, silent: false };
+    toast.error(t("Couldn't install the update. Try again."));
+  }
 }
 
-export const updates = new DesktopUpdates();
+export const updates = new AppUpdates();

@@ -664,6 +664,15 @@ export const indonesian = {
   Upcoming: "Mendatang",
   "Update ready": "Update siap",
   "Restart now": "Restart sekarang",
+  "Update now": "Update sekarang",
+  "MIA++ {version} installs when you leave the app.":
+    "MIA++ {version} bakal terpasang saat kamu keluar dari aplikasi.",
+  "MIA++ {version} is ready to install.": "MIA++ {version} siap dipasang.",
+  "Installs when you leave MIA++.": "Terpasang saat kamu keluar dari MIA++.",
+  "Android asks you to confirm it.": "Android bakal minta konfirmasi.",
+  "Allow MIA++ to install updates": "Izinkan MIA++ memasang update",
+  "Turn on “Allow from this source”, come back, and tap Update now again.":
+    "Nyalakan “Izinkan dari sumber ini”, kembali, lalu ketuk Update sekarang lagi.",
   "Restart to update": "Restart untuk update",
   "Downloading the update…": "Mengunduh update…",
   "Couldn't install the update. Try again.":

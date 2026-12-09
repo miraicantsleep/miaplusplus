@@ -1,6 +1,9 @@
+#[cfg(any(target_os = "android", test))]
+mod android_update;
 mod auth;
 mod location;
 mod opener;
+mod release_feed;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -38,6 +41,11 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init());
+    #[cfg(target_os = "android")]
+    let app = app
+        .plugin(tauri_plugin_geolocation::init())
+        .plugin(android_update::init())
+        .manage(android_update::UpdateState::default());
     // Check-in reads the device's position. WebView2 asks Windows itself;
     // WebKitGTK passes the request to the app and denies it when nothing
     // answers, so on Linux the main window allows geolocation on the local app
@@ -93,6 +101,14 @@ pub fn run() {
             updates::desktop_update_check,
             #[cfg(desktop)]
             updates::desktop_update_restart,
+            #[cfg(target_os = "android")]
+            android_update::android_update_supported,
+            #[cfg(target_os = "android")]
+            android_update::android_update_check,
+            #[cfg(target_os = "android")]
+            android_update::android_update_silent,
+            #[cfg(target_os = "android")]
+            android_update::android_update_install,
         ])
         .build(context)
         .expect("error while building tauri application");
