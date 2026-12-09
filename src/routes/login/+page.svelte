@@ -27,9 +27,14 @@
   const photos = $derived([
     {
       theme: "light",
-      src: "/images/campus-research-center.jpg",
-      width: 3126,
-      height: 2064,
+      src: "/images/campus-research-center-2000.webp",
+      srcset:
+        "/images/campus-research-center-1000.webp 1000w, /images/campus-research-center-2000.webp 2000w",
+      width: 2000,
+      height: 1321,
+      // Cropped to fill a full-height column, so as wide as its height
+      // times the photo's shape when that beats the column's width.
+      sizes: "(max-width: 63.99rem) 100vw, max(calc(100vw - 34rem), 152vh)",
       alt: t("The ITS Research Center Building under a blue sky"),
       title: "ITS Research Center Building",
       source:
@@ -41,8 +46,11 @@
     {
       theme: "dark",
       src: "/images/campus-library-night.webp",
+      srcset:
+        "/images/campus-library-night-900.webp 900w, /images/campus-library-night.webp 1800w",
       width: 1800,
       height: 1048,
+      sizes: "(max-width: 63.99rem) 100vw, max(calc(100vw - 34rem), 172vh)",
       alt: t("The ITS library in Sukolilo, Surabaya, lit up at night"),
       title: "ITS Library",
       source: "https://commons.wikimedia.org/wiki/File:ITS_Library.jpg",
@@ -209,6 +217,8 @@
       <img
         class={photo.theme}
         src={photo.src}
+        srcset={photo.srcset}
+        sizes={photo.sizes}
         alt={photo.alt}
         width={photo.width}
         height={photo.height}
