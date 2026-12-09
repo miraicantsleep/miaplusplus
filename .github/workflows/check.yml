@@ -1,7 +1,9 @@
 name: Checks
 
 # Pull requests are checked as PRs; pushes only on main, so a branch with an
-# open PR is not checked twice. Tags are gated by the release workflow.
+# open PR is not checked twice. A release waits for these checks on the
+# tagged commit (and starts them on a tag that has none) instead of repeating
+# them in every build job.
 on:
   push:
     branches: [main]

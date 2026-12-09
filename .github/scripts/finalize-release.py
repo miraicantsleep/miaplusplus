@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Finish a draft release built by .github/workflows/release.yml.
+
+The platform jobs build in parallel and only upload their installers and
+update signatures. This runs once they are done and writes, from what the
+release holds:
+
+- latest.json, the updater manifest, with public download links (a draft's
+  API links are rejected by the app; the public ones work once published);
+- the release notes, with install steps for each platform present.
+
+Working from the release's assets rather than from this run means a rerun of
+one platform (say, macOS) keeps the others that an earlier run uploaded.
+
+Env: TAG (v0.1.0-alpha.8), REPO (owner/name), RELEASE_ID, GH_TOKEN, and
+DRY_RUN to write the files without uploading them.
+"""
+
+import datetime
+import json
+import os
+import subprocess
+import urllib.parse
+
+TAG = os.environ["TAG"]
+REPO = os.environ["REPO"]
+RELEASE_ID = os.environ["RELEASE_ID"]
+VERSION = TAG.removeprefix("v")
+
+# Each update bundle and the updater keys that point at it. An installed copy
+# reads its installer-specific key first (windows-x86_64-nsis,
+# linux-x86_64-appimage, darwin-{arch}-app) and falls back to the plain one,
+# which always carries the same entry, signature included, so a link is never
+# paired with another bundle's signature. A deb copy never updates itself,
+# but its entry stays truthful. The universal macOS build serves both Apple
+# Silicon (aarch64) and Intel (x86_64).
+BUNDLES = [
+    (f"MIA++_{VERSION}_x64-setup.exe", ["windows-x86_64-nsis", "windows-x86_64"]),
+    (f"MIA++_{VERSION}_amd64.AppImage", ["linux-x86_64-appimage", "linux-x86_64"]),
+    (f"MIA++_{VERSION}_amd64.deb", ["linux-x86_64-deb"]),
+    (
+        f"MIA++_{VERSION}_universal.app.tar.gz",
+        [
+            "darwin-aarch64-app",
+            "darwin-aarch64",
+            "darwin-x86_64-app",
+            "darwin-x86_64",
+            "darwin-universal-app",
+            "darwin-universal",
+        ],
+    ),
+]
+
+INTRO = """\
+**Early alpha.** MIA++ is in very early development. Expect missing features, rough edges and breakage whenever ITS changes its pages.
+
+MIA++ is an independent student project. It is **not** an official ITS product."""
+
+WINDOWS = """\
+### Install (Windows)
+1. Download `MIA++_*_x64-setup.exe` below and run it. It installs for your user only, without admin rights.
+2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+3. Sign in with your myITS account.
+4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app."""
+
+PORTABLE = """\
+### Portable (no install)
+Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. Your session and settings are still kept in your Windows profile, not next to the exe."""
+
+LINUX = """\
+### Install (Linux)
+1. Download `MIA++_*_amd64.AppImage`, make it executable (`chmod +x`) and run it. It updates itself, like the Windows installer.
+2. The AppImage needs FUSE 2. On Ubuntu, install `libfuse2` (`libfuse2t64` on 24.04 and later). Without it, run the file with `--appimage-extract-and-run`.
+3. On Ubuntu and Debian, `MIA++_*_amd64.deb` installs it into the menu instead. The deb does not update itself: download the new one when a release appears.
+4. Linux runs on WebKitGTK 4.1, which current Ubuntu, Fedora and Arch releases ship."""
+
+MACOS = """\
+### Install (macOS)
+1. Download `MIA++_*_universal.dmg` below, open it and drag **MIA++** into **Applications**. It runs natively on both Apple Silicon and Intel Macs.
+2. The app is not notarized with an Apple Developer certificate yet, so the first time macOS says it cannot be verified. Close that message, open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to MIA++. If macOS says it is damaged instead, run `xattr -cr /Applications/MIA++.app` in Terminal, then open it again. Run MIA++ from Applications, not from the disk image, so it can update itself.
+3. Sign in with your myITS account.
+4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app."""
+
+DATA = """\
+### Your data
+MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates."""
+
+
+CHANGELOG_MARKERS = ("## What's Changed", "## New Contributors", "**Full Changelog**")
+
+
+def gh(*args: str) -> str:
+    return subprocess.run(
+        ["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8"
+    ).stdout
+
+
+def link(name: str) -> str:
+    return f"https://github.com/{REPO}/releases/download/{TAG}/{urllib.parse.quote(name)}"
+
+
+def main() -> None:
+    assets = {
+        asset["name"]: asset
+        for asset in json.loads(
+            gh("api", f"repos/{REPO}/releases/{RELEASE_ID}/assets?per_page=100")
+        )
+    }
+
+    platforms = {}
+    for bundle, keys in BUNDLES:
+        signature = assets.get(f"{bundle}.sig")
+        if bundle not in assets or signature is None:
+            continue
+        entry = {
+            "signature": gh(
+                "api",
+                "-H",
+                "Accept: application/octet-stream",
+                f"repos/{REPO}/releases/assets/{signature['id']}",
+            ).strip(),
+            "url": link(bundle),
+        }
+        for key in keys:
+            platforms[key] = dict(entry)
+    if not platforms:
+        raise SystemExit("The release holds no signed update bundle.")
+
+    sections = [INTRO]
+    if f"MIA++_{VERSION}_x64-setup.exe" in assets:
+        sections.append(WINDOWS)
+    if f"MIA++_{VERSION}_x64-portable.zip" in assets:
+        sections.append(PORTABLE)
+    if any(name.startswith(f"MIA++_{VERSION}_amd64.") for name in assets):
+        sections.append(LINUX)
+    if f"MIA++_{VERSION}_universal.dmg" in assets:
+        sections.append(MACOS)
+    sections.append(DATA)
+    notes = "\n\n".join(sections)
+
+    manifest = {
+        "version": VERSION,
+        "notes": notes,
+        "pub_date": datetime.datetime.now(datetime.timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z"),
+        "platforms": platforms,
+    }
+    with open("latest.json", "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    # Keep a changelog GitHub already generated on the release (its "Generate
+    # release notes" button), so a rerun does not drop it.
+    body = notes
+    current = json.loads(gh("api", f"repos/{REPO}/releases/{RELEASE_ID}"))["body"] or ""
+    current = current.replace("\r\n", "\n")
+    starts = [i for i in (current.find(m) for m in CHANGELOG_MARKERS) if i >= 0]
+    if starts:
+        body += "\n\n" + current[min(starts) :].strip()
+    with open("notes.md", "w", encoding="utf-8") as f:
+        f.write(body)
+
+    if os.environ.get("DRY_RUN"):
+        print("Dry run: latest.json and notes.md written here, not uploaded.")
+    else:
+        gh("release", "upload", TAG, "latest.json", "--clobber", "--repo", REPO)
+        gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{RELEASE_ID}", "-F", "body=@notes.md")
+    print(f"latest.json covers: {', '.join(sorted(platforms))}")
+
+
+if __name__ == "__main__":
+    main()
