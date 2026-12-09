@@ -2338,7 +2338,7 @@ dependencies = [
 
 [[package]]
 name = "miaplusplus"
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.7"
 dependencies = [
  "futures-util",
  "getrandom 0.3.4",
