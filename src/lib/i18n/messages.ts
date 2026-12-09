@@ -36,6 +36,12 @@ export const indonesian = {
     "Jaringan Wi-Fi di sekitar belum terdaftar di database lokasi.",
   "Could not reach the Wi-Fi location service. Check your connection and try again.":
     "Layanan lokasi Wi-Fi tidak bisa dihubungi. Cek koneksi lalu coba lagi.",
+  "MIA++ is not allowed to use your location. Allow it in System Settings › Privacy & Security › Location Services.":
+    "Akses lokasi belum diizinkan. Izinkan di System Settings › Privacy & Security › Location Services.",
+  "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security.":
+    "Lokasi tidak ditemukan. Pastikan Location Services aktif di System Settings › Privacy & Security.",
+  "Your location could not be found. Turn on Wi-Fi: your Mac finds its location from nearby Wi-Fi networks.":
+    "Lokasi tidak ditemukan. Nyalakan Wi-Fi: Mac mencari lokasi dari jaringan Wi-Fi di sekitar.",
   "Your location could not be found from nearby Wi-Fi.":
     "Lokasi tidak ditemukan dari jaringan Wi-Fi di sekitar.",
   "Internal Error": "Error internal",

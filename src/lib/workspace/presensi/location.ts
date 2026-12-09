@@ -6,8 +6,9 @@ export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
 const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-/** Windows gets the exact settings page; other systems a general hint. */
+/** Windows and macOS get the exact settings page; others a general hint. */
 const windows = /Windows/.test(agent);
+const mac = /Macintosh/.test(agent);
 /**
  * On desktop Linux the app also locates itself from nearby Wi-Fi, through
  * the backend (src-tauri/src/location.rs), because the webview's GeoClue
@@ -27,10 +28,14 @@ export const systemDenied = "denied";
 export const locationMessages: Record<LocationProblem, Message> = {
   denied: windows
     ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
-    : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
+    : mac
+      ? "MIA++ is not allowed to use your location. Allow it in System Settings › Privacy & Security › Location Services."
+      : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
   unavailable: windows
     ? "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location."
-    : "Your location could not be found. Check that location is on in your system settings.",
+    : mac
+      ? "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security."
+      : "Your location could not be found. Check that location is on in your system settings.",
   timeout: "Finding your location took too long. Try again.",
   unsupported: "This device cannot share its location.",
 };
@@ -176,9 +181,12 @@ export async function currentPosition(
       });
   }
   // The webview gave up first (or refused without a GeoClue agent); the
-  // Wi-Fi lookup may still answer in time.
+  // Wi-Fi lookup may still answer in time. With no webview source (macOS),
+  // the backend is the only one and keeps its own limits, which leave time
+  // for the first-run "Allow location" prompt, so it is not cut short here.
   let wifiTimedOut = false;
-  if (!best && wifiDone) {
+  if (!best && wifiDone && !geolocation) await wifiDone;
+  else if (!best && wifiDone) {
     const timedOut = Symbol();
     const settled = await Promise.race([
       wifiDone,

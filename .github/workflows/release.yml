@@ -143,7 +143,7 @@ jobs:
 
           ### Install (macOS)
           1. Download `MIA++_*_universal.dmg` below, open it and drag **MIA++** into **Applications**. It runs natively on both Apple Silicon and Intel Macs.
-          2. The app is not notarized with an Apple Developer certificate yet, so macOS may report that it cannot be verified or is damaged. Run `xattr -cr /Applications/MIA++.app` in Terminal (or allow it in **System Settings › Privacy & Security**), then open it again.
+          2. The app is not notarized with an Apple Developer certificate yet, so the first time macOS says it cannot be verified. Close that message, open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to MIA++. If macOS says it is damaged instead, run `xattr -cr /Applications/MIA++.app` in Terminal, then open it again. Run MIA++ from Applications, not from the disk image, so it can update itself.
           3. Sign in with your myITS account.
           4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app.
           EOF

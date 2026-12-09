@@ -176,6 +176,13 @@ describe("current position", () => {
       expect(await result).toEqual({ ok: false, problem: "denied" });
     });
 
+    it("waits past the search limit for the system source, which keeps its own", async () => {
+      // macOS: the first-run "Allow location" prompt can outlast the search.
+      const result = currentPosition(undefined, wifi(searchMs + 30_000));
+      await vi.advanceTimersByTimeAsync(searchMs + 30_000);
+      expect((await result).ok).toBe(true);
+    });
+
     it("works without a webview location at all", async () => {
       const result = currentPosition(undefined, wifi(970));
       await vi.advanceTimersByTimeAsync(970);

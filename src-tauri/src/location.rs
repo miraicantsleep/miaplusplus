@@ -354,9 +354,16 @@ mod system {
     /// The frontend turns this into its "not allowed" message.
     const DENIED: &str = "denied";
     const UNAVAILABLE: &str = "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security.";
+    /// A Mac has no GPS: it finds itself from the Wi-Fi networks around it.
+    const NO_FIX: &str = "Your location could not be found. Turn on Wi-Fi: your Mac finds its location from nearby Wi-Fi networks.";
     const TIMED_OUT: &str = "Finding your location took too long. Try again.";
-    /// Below the frontend's 20 s search, so the manager is always released.
+    /// How long one reading may take once location is allowed.
     const LIMIT: Duration = Duration::from_secs(18);
+    /// How long the first-run "Allow location" prompt may stay unanswered.
+    /// Time spent on it does not count against `LIMIT`.
+    const PROMPT_LIMIT: Duration = Duration::from_secs(120);
+    /// `kCLErrorLocationUnknown`.
+    const ERROR_UNKNOWN: isize = 0;
     /// `kCLErrorDenied`.
     const ERROR_DENIED: isize = 1;
 
@@ -364,6 +371,8 @@ mod system {
 
     pub struct Ivars {
         reply: RefCell<Option<Reply>>,
+        /// Told once the reading is requested, which is after any prompt.
+        asked: RefCell<Option<oneshot::Sender<()>>>,
     }
 
     define_class!(
@@ -401,10 +410,10 @@ mod system {
 
             #[unsafe(method(locationManager:didFailWithError:))]
             fn did_fail(&self, _manager: &CLLocationManager, error: &NSError) {
-                self.finish(Err(if error.code() == ERROR_DENIED {
-                    DENIED
-                } else {
-                    UNAVAILABLE
+                self.finish(Err(match error.code() {
+                    ERROR_DENIED => DENIED,
+                    ERROR_UNKNOWN => NO_FIX,
+                    _ => UNAVAILABLE,
                 }
                 .into()));
             }
@@ -417,9 +426,10 @@ mod system {
     );
 
     impl Locator {
-        fn new(mtm: MainThreadMarker, reply: Reply) -> Retained<Self> {
+        fn new(mtm: MainThreadMarker, reply: Reply, asked: oneshot::Sender<()>) -> Retained<Self> {
             let this = Self::alloc(mtm).set_ivars(Ivars {
                 reply: RefCell::new(Some(reply)),
+                asked: RefCell::new(Some(asked)),
             });
             // SAFETY: NSObject's designated initialiser.
             unsafe { msg_send![super(this), init] }
@@ -443,7 +453,12 @@ mod system {
                     CLAuthorizationStatus::Denied | CLAuthorizationStatus::Restricted => {
                         self.finish(Err(DENIED.into()))
                     }
-                    _ => manager.requestLocation(),
+                    _ => {
+                        if let Some(asked) = self.ivars().asked.borrow_mut().take() {
+                            let _ = asked.send(());
+                        }
+                        manager.requestLocation()
+                    }
                 }
             }
         }
@@ -458,12 +473,12 @@ mod system {
     }
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
-    fn start(id: u64, reply: Reply) {
+    fn start(id: u64, reply: Reply, asked: oneshot::Sender<()>) {
         let Some(mtm) = MainThreadMarker::new() else {
             let _ = reply.send(Err(UNAVAILABLE.into()));
             return;
         };
-        let locator = Locator::new(mtm, reply);
+        let locator = Locator::new(mtm, reply, asked);
         // SAFETY: created, configured and used on the main thread only.
         let manager = unsafe {
             let manager = CLLocationManager::new();
@@ -494,16 +509,34 @@ mod system {
     pub async fn locate(window: &tauri::WebviewWindow) -> Result<Fix, String> {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
+        let (asked, prompted) = oneshot::channel();
         window
-            .run_on_main_thread(move || start(id, reply))
+            .run_on_main_thread(move || start(id, reply, asked))
             .map_err(|_| UNAVAILABLE.to_string())?;
-        let result = match tokio::time::timeout(LIMIT, answer).await {
-            Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err(UNAVAILABLE.into()),
-            Err(_) => Err(TIMED_OUT.into()),
-        };
+        let result = wait(prompted, answer).await;
         let _ = window.run_on_main_thread(move || stop(id));
         result
+    }
+
+    /// Waits out the permission prompt, if there is one, then the reading.
+    async fn wait(
+        prompted: oneshot::Receiver<()>,
+        mut answer: oneshot::Receiver<Result<Fix, String>>,
+    ) -> Result<Fix, String> {
+        let read = |answer: Result<Result<Fix, String>, oneshot::error::RecvError>| {
+            answer.unwrap_or_else(|_| Err(UNAVAILABLE.into()))
+        };
+        tokio::select! {
+            biased;
+            answer = &mut answer => return read(answer),
+            // Also ends if the delegate goes away; the reading then fails below.
+            _ = prompted => {}
+            _ = tokio::time::sleep(PROMPT_LIMIT) => return Err(TIMED_OUT.into()),
+        }
+        match tokio::time::timeout(LIMIT, answer).await {
+            Ok(answer) => read(answer),
+            Err(_) => Err(TIMED_OUT.into()),
+        }
     }
 }
 
