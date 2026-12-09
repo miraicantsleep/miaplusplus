@@ -1,0 +1,5 @@
+<resources>
+    <string name="updates_channel">Pembaruan</string>
+    <string name="updated_title">MIA++ sudah diperbarui</string>
+    <string name="updated_body">Versi %1$s siap. Ketuk untuk membuka.</string>
+</resources>

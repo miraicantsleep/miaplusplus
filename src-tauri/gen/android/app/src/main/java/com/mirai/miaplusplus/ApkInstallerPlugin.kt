@@ -1,6 +1,8 @@
 package com.mirai.miaplusplus
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -11,6 +13,10 @@ import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -89,7 +95,8 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
     val apk = pending
     pending = null
     if (apk != null && apk.isFile && activity.packageManager.canRequestPackageInstalls()) {
-      start(invoke, apk)
+      // Back from the switch, in the app.
+      start(invoke, apk, opened = true)
       return
     }
     // Left off: the update stays ready, as if the install were cancelled.
@@ -97,10 +104,21 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
     failed(true)
   }
 
-  private fun start(invoke: Invoke, apk: File) {
+  /**
+   * [opened]: started from the open app ("Update now"). Android closes the
+   * app to replace it and will not let it reopen itself, so the new version
+   * offers to open with a notification. A silent update after the user left
+   * does not.
+   */
+  private fun start(
+    invoke: Invoke,
+    apk: File,
+    opened: Boolean = (activity as? LifecycleOwner)?.lifecycle?.currentState
+      ?.isAtLeast(Lifecycle.State.RESUMED) == true
+  ) {
     Thread {
       try {
-        commit(apk)
+        commit(apk, opened)
         invoke.resolve(JSObject().apply { put("started", true) })
       } catch (error: Exception) {
         invoke.reject("Could not install the update.")
@@ -125,7 +143,7 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
     return installer.installingPackageName == activity.packageName
   }
 
-  private fun commit(apk: File) {
+  private fun commit(apk: File, opened: Boolean) {
     val installer = activity.packageManager.packageInstaller
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
     params.setAppPackageName(activity.packageName)
@@ -150,7 +168,9 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
         val result = PendingIntent.getBroadcast(
           activity,
           id,
-          Intent(activity, InstallResultReceiver::class.java).setPackage(activity.packageName),
+          Intent(activity, InstallResultReceiver::class.java)
+            .setPackage(activity.packageName)
+            .putExtra(InstallResultReceiver.OPENED, opened),
           flags
         )
         session.commit(result.intentSender)
@@ -164,6 +184,53 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
 
 /** Receives the install outcome from Android; not exported. */
 class InstallResultReceiver : BroadcastReceiver() {
+  companion object {
+    const val OPENED = "com.mirai.miaplusplus.OPENED"
+    private const val CHANNEL = "updates"
+    private const val NOTICE_ID = 0x4d494101
+  }
+
+  /** Offers to open the new version; Android does not let it open itself. */
+  private fun offerToOpen(context: Context) {
+    val notices = NotificationManagerCompat.from(context)
+    if (!notices.areNotificationsEnabled()) return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+        NotificationChannel(
+          CHANNEL,
+          context.getString(R.string.updates_channel),
+          NotificationManager.IMPORTANCE_HIGH
+        )
+      )
+    }
+    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    val open = PendingIntent.getActivity(
+      context,
+      NOTICE_ID,
+      launch,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val version = try {
+      context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    } catch (error: Exception) {
+      null
+    } ?: ""
+    val notice = NotificationCompat.Builder(context, CHANNEL)
+      .setSmallIcon(context.applicationInfo.icon)
+      .setContentTitle(context.getString(R.string.updated_title))
+      .setContentText(context.getString(R.string.updated_body, version))
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setContentIntent(open)
+      .setAutoCancel(true)
+      .setTimeoutAfter(15 * 60 * 1000L)
+      .build()
+    try {
+      notices.notify(NOTICE_ID, notice)
+    } catch (error: SecurityException) {
+      // Notifications were turned off in the meantime.
+    }
+  }
+
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -184,8 +251,9 @@ class InstallResultReceiver : BroadcastReceiver() {
           ApkInstallerPlugin.current?.failed(false)
         }
       }
-      // Android replaces this process with the new version.
-      PackageInstaller.STATUS_SUCCESS -> {}
+      // Android has replaced the app; this runs in the new version.
+      PackageInstaller.STATUS_SUCCESS ->
+        if (intent.getBooleanExtra(OPENED, false)) offerToOpen(context)
       PackageInstaller.STATUS_FAILURE_ABORTED -> ApkInstallerPlugin.current?.failed(true)
       else -> ApkInstallerPlugin.current?.failed(false)
     }
