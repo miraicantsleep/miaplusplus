@@ -107,6 +107,10 @@ class Notifications {
     this.#sent = readSent(now);
     this.#seenMaterials = readSeenMaterials();
     this.#saveSent();
+    // Android 13+ starts with notifications off for every app. Ask once on
+    // arrival, so the switch never reads "on" while Android blocks them; a
+    // refusal turns it off and says where to allow them.
+    if (android && this.prefs.enabled) void this.#allowed();
   }
 
   get sent(): ReadonlySet<string> {
