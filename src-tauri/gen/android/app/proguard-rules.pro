@@ -27,3 +27,8 @@
 -keep class com.mirai.miaplusplus.RustWebView {
   public <methods>;
 }
+
+# The notification plugin ships no keep rules, and Jackson reads and writes
+# its classes by reflection (PendingNotification, DateMatch, ...). Without
+# this, listing scheduled reminders fails in a release build.
+-keep class app.tauri.notification.** { *; }
