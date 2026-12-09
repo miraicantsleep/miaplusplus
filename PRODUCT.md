@@ -6,7 +6,7 @@
 
 web
 
-(Desktop app built with Tauri 2: a SvelteKit SPA in a system webview. Releases ship a Windows installer, and for Linux an AppImage and a deb; macOS is allowed by the sign-in code but is not released. The same frontend also runs in a plain browser as a sample-data preview.)
+(Desktop app built with Tauri 2: a SvelteKit SPA in a system webview. Releases ship a Windows installer, for Linux an AppImage and a deb, and for macOS a universal DMG. The same frontend also runs in a plain browser as a sample-data preview.)
 
 ## Users
 

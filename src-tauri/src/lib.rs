@@ -57,6 +57,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             auth::auth_get_status,
             location::location_from_wifi,
+            location::location_from_system,
             auth::auth_set_browser_agent,
             auth::auth_connect_apps,
             auth::auth_start_login,
@@ -106,6 +107,13 @@ pub fn run() {
             }
             tauri::RunEvent::Exit => {
                 tray::cleanup(_app);
+            }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                tray::show_main(_app);
             }
             _ => {}
         }
