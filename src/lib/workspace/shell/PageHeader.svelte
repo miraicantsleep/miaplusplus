@@ -40,6 +40,7 @@
     padding-inline: var(--page-gutter);
     border-bottom: 1px solid var(--line);
     background: color-mix(in oklch, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
     backdrop-filter: saturate(1.4) blur(12px);
   }
   .row {
@@ -99,6 +100,7 @@
     .page-header {
       position: static;
       background: transparent;
+      -webkit-backdrop-filter: none;
       backdrop-filter: none;
       border-bottom: 0;
     }

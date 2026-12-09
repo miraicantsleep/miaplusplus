@@ -86,7 +86,9 @@
           >
         {/each}
         {#if nowVisible}
-          <span class="now-tag num" style:left={x(nowMinute)}
+          <span
+            class="now-tag num"
+            style:left={`clamp(1.4rem, (100% - var(--end-gap)) * ${fraction(nowMinute)}, calc(100% - 1.4rem))`}
             >{formatJakartaTime(new Date(now))}</span
           >
         {/if}
@@ -196,6 +198,8 @@
               class="now cursor-in"
               style:left={x(nowMinute)}
               aria-hidden="true"
+            ></span>
+            <span class="now-dot" style:left={x(nowMinute)} aria-hidden="true"
             ></span>
           {/if}
         </div>
@@ -472,27 +476,37 @@
     pointer-events: none;
     z-index: 3;
   }
-  .now::before {
-    content: "";
+  /* Separate sibling from `.now` so WebKitGTK does not clip the dot or its
+     pulse ring to the 2px `mix-blend-mode` compositing surface. */
+  .now-dot {
     position: absolute;
     top: 0;
-    left: -2px;
     width: 6px;
     height: 6px;
+    translate: -50% 0;
     border-radius: 50%;
     background: var(--accent);
-    animation: pulse-ring 1.6s var(--ease-out) 600ms 2;
+    pointer-events: none;
+    z-index: 3;
+    animation:
+      cursor-in var(--dur-3) var(--ease-out) 60ms both,
+      pulse-ring 1.6s var(--ease-out) 600ms 2;
   }
   @media (prefers-reduced-motion: reduce) {
-    .now::before {
-      animation: none;
+    .now-dot {
+      animation: cursor-in var(--dur-3) var(--ease-out) 60ms both;
     }
   }
   @media (forced-colors: active) {
     .now,
-    .now::before {
+    .now-dot {
       forced-color-adjust: none;
       background: Highlight;
+    }
+    .now-tag {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
     }
     .bar {
       border-color: CanvasText;

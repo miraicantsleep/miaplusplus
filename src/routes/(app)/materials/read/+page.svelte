@@ -545,6 +545,7 @@
     min-height: var(--header-height);
     padding: 0 var(--page-gutter);
     background: color-mix(in oklch, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
     backdrop-filter: saturate(1.4) blur(12px);
     border-bottom: 1px solid var(--line);
   }

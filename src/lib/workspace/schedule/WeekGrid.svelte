@@ -181,6 +181,11 @@
             style:top={`${y(nowMinute)}%`}
             aria-hidden="true"
           ></span>
+          <span
+            class="now-dot"
+            style:top={`${y(nowMinute)}%`}
+            aria-hidden="true"
+          ></span>
         {/if}
       </div>
     {/each}
@@ -428,20 +433,25 @@
     z-index: 3;
     pointer-events: none;
   }
-  .now::before {
-    content: "";
+  /* Separate sibling from `.now` so WebKitGTK does not clip the dot or its
+     pulse ring to the 2px `mix-blend-mode` compositing surface. */
+  .now-dot {
     position: absolute;
-    left: -4px;
-    top: -3px;
+    left: -5px;
     width: 8px;
     height: 8px;
+    translate: 0 -50%;
     border-radius: 50%;
     background: var(--accent);
-    animation: pulse-ring 1.6s var(--ease-out) 600ms 2;
+    z-index: 3;
+    pointer-events: none;
+    animation:
+      cursor-in var(--dur-3) var(--ease-out) 60ms both,
+      pulse-ring 1.6s var(--ease-out) 600ms 2;
   }
   @media (prefers-reduced-motion: reduce) {
-    .now::before {
-      animation: none;
+    .now-dot {
+      animation: cursor-in var(--dur-3) var(--ease-out) 60ms both;
     }
   }
   @media (max-width: 47.99rem) {
@@ -474,7 +484,7 @@
     }
     /* Beside the sticky gutter the dot starts at the column instead of
        straddling its edge, where the gutter would cover half of it. */
-    .grid:not(.single) .gutter + .column .now::before {
+    .grid:not(.single) .gutter + .column .now-dot {
       left: 0;
     }
     .grid:not(.single) .block-title {
@@ -489,7 +499,7 @@
   }
   @media (forced-colors: active) {
     .now,
-    .now::before {
+    .now-dot {
       forced-color-adjust: none;
       background: Highlight;
     }

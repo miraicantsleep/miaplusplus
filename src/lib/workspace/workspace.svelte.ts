@@ -786,7 +786,7 @@ export class Workspace {
       );
       due.unshift(
         ...checkInNotices(
-          this.liveClass.data,
+          this.live,
           this.liveEvent ? endTimestamp(this.liveEvent) : undefined,
           this.now,
           notifications.sent,

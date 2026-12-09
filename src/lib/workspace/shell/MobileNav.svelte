@@ -106,6 +106,7 @@
     padding: 0 var(--space-2) 0 var(--space-4);
     border-bottom: 1px solid var(--line);
     background: color-mix(in oklch, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
     backdrop-filter: saturate(1.4) blur(12px);
   }
   /* A flex box, not a line box: an inline line would sit the mark on the
@@ -136,6 +137,7 @@
       calc(var(--space-1) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: color-mix(in oklch, var(--bg-sidebar) 94%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
     backdrop-filter: saturate(1.4) blur(12px);
   }
   .tabbar a {

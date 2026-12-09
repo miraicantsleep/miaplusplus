@@ -67,7 +67,9 @@
    *  minutes, so a narrow ribbon hides the ones the tag would cover. */
   let hoursWidth = $state(0);
   const coveredByNow = (hour: number) =>
-    showNow && (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 32;
+    showNow &&
+    hoursWidth > 0 &&
+    (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 32;
   const label = (event: AgendaEvent) =>
     `${event.title}, ${timeRange(event)}${event.location ? `, ${event.location}` : ""}`;
 </script>
@@ -85,6 +87,13 @@
         >
       {/if}
     {/each}
+    {#if showNow}
+      <span
+        class="now-label num cursor-in"
+        style:left={`clamp(1.35rem, ${x(nowMinute)}%, calc(100% - 1.35rem))`}
+        style:--i={0}>{formatJakartaTime(new Date(now))}</span
+      >
+    {/if}
   </div>
   <div class="track" style:--lanes={laneCount}>
     {#each hours as hour (hour)}
@@ -154,9 +163,7 @@
         style:left={`${x(nowMinute)}%`}
         style:--i={0}
         aria-hidden="true"
-      >
-        <span class="now-label num">{formatJakartaTime(new Date(now))}</span>
-      </span>
+      ></span>
     {/if}
   </div>
 </div>
@@ -169,7 +176,7 @@
   }
   .hours {
     position: relative;
-    height: 1.25rem;
+    height: 1.375rem;
   }
   .hour {
     position: absolute;
@@ -301,20 +308,27 @@
   }
   .now-label {
     position: absolute;
-    bottom: 100%;
-    left: 50%;
-    translate: -50% -0.125rem;
+    bottom: 0.3125rem;
+    translate: -50% 0;
     padding: 0.0625rem 0.25rem;
     border-radius: var(--radius-xs);
     background: var(--accent);
     color: var(--accent-on);
     font-size: var(--text-3xs);
     font-weight: 600;
+    line-height: 1.25;
+    pointer-events: none;
+    transition: left 600ms var(--ease-out);
   }
   @media (forced-colors: active) {
     .now {
       forced-color-adjust: none;
       background: Highlight;
+    }
+    .now-label {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
     }
     .segment,
     .flag {
