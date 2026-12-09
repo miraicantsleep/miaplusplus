@@ -297,6 +297,20 @@ fn dev_host(url: &tauri::Url) -> bool {
         None => false,
     }
 }
+/// Closing a window on Android drops its WebView but leaves its Activity
+/// open, so the sign-in Activity is finished from Kotlin (SignInPlugin.kt).
+#[cfg(target_os = "android")]
+pub struct SignInActivity(tauri::plugin::PluginHandle<tauri::Wry>);
+#[cfg(target_os = "android")]
+pub fn android_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("sign-in")
+        .setup(|app, api| {
+            let handle = api.register_android_plugin("com.mirai.miaplusplus", "SignInPlugin")?;
+            app.manage(SignInActivity(handle));
+            Ok(())
+        })
+        .build()
+}
 pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     let url = window.url().map_err(|_| "Untrusted caller")?;
     if window.label() != "main" || !local_origin(&url) {
@@ -551,6 +565,10 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     // Publish success before Destroyed can cancel it.
     finish(app, id, result, true);
     let _ = window.close();
+    #[cfg(target_os = "android")]
+    if let Some(activity) = app.try_state::<SignInActivity>() {
+        let _ = activity.0.run_mobile_plugin::<()>("finish", ());
+    }
     Ok(())
 }
 fn finish(

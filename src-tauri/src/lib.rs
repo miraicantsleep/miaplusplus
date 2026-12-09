@@ -44,6 +44,7 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let app = app
         .plugin(android_update::init())
+        .plugin(auth::android_plugin())
         .manage(android_update::UpdateState::default());
     // Check-in reads the device's position. WebView2 asks Windows itself, and
     // on Android wry asks for the location permission declared in the manifest;
