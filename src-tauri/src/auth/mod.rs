@@ -476,6 +476,10 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     .on_navigation(|url| url.as_str() == "about:blank" || allowed(url));
     #[cfg(target_os = "windows")]
     let builder = builder.data_directory(profile.path().to_owned());
+    // Android opens each window in its own Activity; the class is declared in
+    // gen/android (SignInActivity.kt), and Back or closing it ends sign-in.
+    #[cfg(target_os = "android")]
+    let builder = builder.activity_name("SignInActivity");
     let window = builder.build().map_err(|_| "Could not open ITS sign-in")?;
     let close_app = app.clone();
     window.on_window_event(move |event| {

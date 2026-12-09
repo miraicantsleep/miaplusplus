@@ -68,8 +68,10 @@ class AppUpdates {
     let failures: PluginListener | undefined;
     if (android) {
       document.addEventListener("visibilitychange", leave);
-      void addPluginListener("apk-installer", "installFailed", () =>
-        this.installFailed(),
+      void addPluginListener<{ cancelled?: boolean }>(
+        "apk-installer",
+        "installFailed",
+        (event) => this.installFailed(event?.cancelled === true),
       )
         .then((listener) => {
           if (active) failures = listener;
@@ -165,14 +167,10 @@ class AppUpdates {
         return;
       }
       // Android replaces the app and closes it once the update is in.
-      const started = await invoke<boolean>("android_update_install");
-      if (!started) {
-        this.phase = { ...ready, restarting: false };
-        toast.info(t("Allow MIA++ to install updates"), {
-          description: t(
-            "Turn on “Allow from this source”, come back, and tap Update now again.",
-          ),
-        });
+      // False when Android cleared the downloaded update; check again.
+      if (!(await invoke<boolean>("android_update_install"))) {
+        this.phase = { kind: "idle" };
+        toast.error(t("Couldn't install the update. Try again."));
       }
     } catch {
       this.phase = { ...ready, restarting: false };
@@ -194,12 +192,12 @@ class AppUpdates {
       this.phase = { ...ready, restarting: false, silent: false };
   }
 
-  /** Android: the installer refused the update after it started. */
-  installFailed() {
+  /** Android: the install did not go through, or the user cancelled it. */
+  installFailed(cancelled: boolean) {
     const ready = this.phase;
     if (ready.kind !== "ready") return;
     this.phase = { ...ready, restarting: false, silent: false };
-    toast.error(t("Couldn't install the update. Try again."));
+    if (!cancelled) toast.error(t("Couldn't install the update. Try again."));
   }
 }
 

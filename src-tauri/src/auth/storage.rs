@@ -42,6 +42,32 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
         .ok_or(STORE_ERROR)?;
     keyring::Entry::new_in_store(store, SERVICE, account).map_err(|_| STORE_ERROR.into())
 }
+/// Whether the Android store can never read this entry again: its Keystore
+/// key was invalidated or is missing (app data restored onto another phone),
+/// or the stored bytes are damaged.
+#[cfg(any(target_os = "android", test))]
+fn unreadable(err: &keyring_core::Error) -> bool {
+    matches!(
+        err,
+        keyring_core::Error::PlatformFailure(_) | keyring_core::Error::BadDataFormat(..)
+    )
+}
+/// Such an entry is dropped and read as absent, so the user signs in again
+/// instead of seeing a storage error on every launch.
+#[cfg(target_os = "android")]
+fn lost(account: &str, err: &keyring::Error) -> bool {
+    if !unreadable(err) {
+        return false;
+    }
+    if let Ok(entry) = entry(account) {
+        let _ = entry.delete_credential();
+    }
+    true
+}
+#[cfg(not(target_os = "android"))]
+fn lost(_: &str, _: &keyring::Error) -> bool {
+    false
+}
 fn write(account: &str, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_SECRET {
         return Err("The ITS session exceeds the secure storage limit.".into());
@@ -100,6 +126,7 @@ pub(super) fn load() -> Result<Option<Session>, String> {
             session.central_only().map(Some)
         }
         Err(keyring::Error::NoEntry) => Ok(None),
+        Err(err) if lost(ACCOUNT, &err) => Ok(None),
         Err(_) => Err(STORE_ERROR.into()),
     }
 }
@@ -133,6 +160,7 @@ pub(super) fn load_snapshot_key() -> Result<Option<Zeroizing<[u8; 32]>>, String>
             Ok(Some(Zeroizing::new(array)))
         }
         Err(keyring::Error::NoEntry) => Ok(None),
+        Err(err) if lost(SNAPSHOT_KEY_ACCOUNT, &err) => Ok(None),
         Err(_) => Err(STORE_ERROR.into()),
     }
 }
@@ -148,6 +176,7 @@ pub(super) fn get_or_create_snapshot_key() -> Result<Zeroizing<[u8; 32]>, String
             }
         }
         Err(keyring::Error::NoEntry) => {}
+        Err(err) if lost(SNAPSHOT_KEY_ACCOUNT, &err) => {}
         Err(_) => return Err(STORE_ERROR.into()),
     }
     let mut key = Zeroizing::new([0u8; 32]);
@@ -164,6 +193,7 @@ pub(super) fn clear_snapshot_key() {
     }
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 fn restored_cookie(origin: &str, raw: &str) -> Result<tauri::webview::Cookie<'static>, String> {
     let url = tauri::Url::parse(origin).map_err(|_| "Invalid stored session")?;
     let host = url
@@ -184,6 +214,8 @@ fn restored_cookie(origin: &str, raw: &str) -> Result<tauri::webview::Cookie<'st
     }
     Ok(cookie)
 }
+// Android's WebView keeps cookies in its own shared store.
+#[cfg(not(target_os = "android"))]
 pub(super) fn restore_cookies(
     window: &tauri::WebviewWindow,
     session: &Session,
@@ -208,6 +240,16 @@ mod tests {
                 format!("session={value}; Path=/; Secure; HttpOnly"),
             )],
         }
+    }
+    #[test]
+    fn unreadable_android_entries_read_as_signed_out() {
+        use keyring_core::Error;
+        let damaged = || Box::new(std::io::Error::other("damaged")) as _;
+        assert!(unreadable(&Error::PlatformFailure(damaged())));
+        assert!(unreadable(&Error::BadDataFormat(vec![1], damaged())));
+        // A locked or missing store is not a lost session.
+        assert!(!unreadable(&Error::NoStorageAccess(damaged())));
+        assert!(!unreadable(&Error::NoEntry));
     }
     #[test]
     fn preparation_rejects_oversized_or_invalid_sessions() {

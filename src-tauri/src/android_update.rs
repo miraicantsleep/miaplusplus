@@ -269,13 +269,19 @@ mod device {
         installer: State<'_, Installer<Wry>>,
     ) -> Result<bool, String> {
         crate::auth::authorize(&window)?;
-        let path = state
-            .ready
-            .lock()
-            .map_err(|_| INSTALL_ERROR)?
-            .as_ref()
-            .map(|(_, path)| path.to_string_lossy().into_owned())
-            .ok_or(INSTALL_ERROR)?;
+        let path = {
+            let mut ready = state.ready.lock().map_err(|_| INSTALL_ERROR)?;
+            let path = ready
+                .as_ref()
+                .map(|(_, path)| path.clone())
+                .ok_or(INSTALL_ERROR)?;
+            // Android may clear the cache; the next check downloads it again.
+            if !path.is_file() {
+                *ready = None;
+                return Ok(false);
+            }
+            path.to_string_lossy().into_owned()
+        };
         installer
             .0
             .run_mobile_plugin::<Started>("install", InstallArgs { path })
