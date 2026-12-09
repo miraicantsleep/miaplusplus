@@ -79,5 +79,3 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 [target.'cfg(target_os = "android")'.dependencies]
 keyring-core = "1"
 android-native-keyring-store = "2"
-# Check-in location from Android's location service (src/lib/workspace/presensi/location.ts).
-tauri-plugin-geolocation = "2"

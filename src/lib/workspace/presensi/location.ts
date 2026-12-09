@@ -6,9 +6,10 @@ export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
 const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-/** Windows and macOS get the exact settings page; others a general hint. */
+/** Windows, macOS and Android get the exact settings page; others a hint. */
 const windows = /Windows/.test(agent);
 const mac = /Macintosh/.test(agent);
+const android = /Android/.test(agent);
 /**
  * On desktop Linux the app also locates itself from nearby Wi-Fi, through
  * the backend (src-tauri/src/location.rs), because the webview's GeoClue
@@ -30,12 +31,16 @@ export const locationMessages: Record<LocationProblem, Message> = {
     ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
     : mac
       ? "MIA++ is not allowed to use your location. Allow it in System Settings › Privacy & Security › Location Services."
-      : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
+      : android
+        ? "MIA++ is not allowed to use your location. Allow it in Settings › Apps › MIA++ › Permissions, and turn on Location."
+        : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
   unavailable: windows
     ? "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location."
     : mac
       ? "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security."
-      : "Your location could not be found. Check that location is on in your system settings.",
+      : android
+        ? "Your location could not be found. Check that Location is on in quick settings."
+        : "Your location could not be found. Check that location is on in your system settings.",
   timeout: "Finding your location took too long. Try again.",
   unsupported: "This device cannot share its location.",
 };

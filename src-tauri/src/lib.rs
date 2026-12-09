@@ -43,10 +43,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init());
     #[cfg(target_os = "android")]
     let app = app
-        .plugin(tauri_plugin_geolocation::init())
         .plugin(android_update::init())
         .manage(android_update::UpdateState::default());
-    // Check-in reads the device's position. WebView2 asks Windows itself;
+    // Check-in reads the device's position. WebView2 asks Windows itself, and
+    // on Android wry asks for the location permission declared in the manifest;
     // WebKitGTK passes the request to the app and denies it when nothing
     // answers, so on Linux the main window allows geolocation on the local app
     // origin only, and nothing else.

@@ -40,6 +40,10 @@ export const indonesian = {
     "Akses lokasi belum diizinkan. Izinkan di System Settings › Privacy & Security › Location Services.",
   "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security.":
     "Lokasi tidak ditemukan. Pastikan Location Services aktif di System Settings › Privacy & Security.",
+  "MIA++ is not allowed to use your location. Allow it in Settings › Apps › MIA++ › Permissions, and turn on Location.":
+    "Akses lokasi belum diizinkan. Izinkan di Pengaturan › Aplikasi › MIA++ › Izin, lalu nyalakan Lokasi.",
+  "Your location could not be found. Check that Location is on in quick settings.":
+    "Lokasi tidak ditemukan. Pastikan Lokasi aktif di setelan cepat.",
   "Your location could not be found. Turn on Wi-Fi: your Mac finds its location from nearby Wi-Fi networks.":
     "Lokasi tidak ditemukan. Nyalakan Wi-Fi: Mac mencari lokasi dari jaringan Wi-Fi di sekitar.",
   "Your location could not be found from nearby Wi-Fi.":
@@ -665,6 +669,10 @@ export const indonesian = {
   "Update ready": "Update siap",
   "Restart now": "Restart sekarang",
   "Update now": "Update sekarang",
+  "Notifications are blocked. Allow them for MIA++ in your device settings, then turn them on again.":
+    "Notifikasi diblokir. Izinkan untuk MIA++ di pengaturan perangkat, lalu nyalakan lagi.",
+  "Notifications are blocked. Allow them in Settings › Apps › MIA++ › Notifications, then turn them on again.":
+    "Notifikasi diblokir. Izinkan di Pengaturan › Aplikasi › MIA++ › Notifikasi, lalu nyalakan lagi.",
   "MIA++ {version} installs when you leave the app.":
     "MIA++ {version} bakal terpasang saat kamu keluar dari aplikasi.",
   "MIA++ {version} is ready to install.": "MIA++ {version} siap dipasang.",

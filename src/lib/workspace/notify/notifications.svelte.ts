@@ -11,6 +11,7 @@ import {
 import { toast } from "svelte-sonner";
 import type { Notice, NotifyPrefs, PlannedNotice } from "./notify";
 
+import { t } from "$lib/i18n/locale.svelte";
 import { android } from "$lib/platform";
 
 const channelId = "reminders";
@@ -225,7 +226,11 @@ class Notifications {
       }
       this.prefs.enabled = false;
       toast.error(
-        "Notifications are blocked. Allow them for MIA++ in your device settings, then turn them on again.",
+        t(
+          android
+            ? "Notifications are blocked. Allow them in Settings › Apps › MIA++ › Notifications, then turn them on again."
+            : "Notifications are blocked. Allow them for MIA++ in your device settings, then turn them on again.",
+        ),
       );
       return false;
     })();
