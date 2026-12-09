@@ -192,7 +192,7 @@ jobs:
               grep -E '^[a-z_]* completed (failure|timed_out) ' <<<"$runs"
               exit 1
             fi
-            if ! grep -qv '^[a-z_]* completed ' <<<"$runs"; then
+            if [ -z "$runs" ] || ! grep -qv '^[a-z_]* completed ' <<<"$runs"; then
               # Nothing running: no run, or only cancelled ones.
               if [ -z "$started" ]; then
                 echo "No Checks run on $SHA; starting one on $TAG."
