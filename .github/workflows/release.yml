@@ -145,7 +145,7 @@ jobs:
           1. Download `MIA++_*_universal.dmg` below, open it and drag **MIA++** into **Applications**. It runs natively on both Apple Silicon and Intel Macs.
           2. The app is not notarized with an Apple Developer certificate yet, so macOS may report that it cannot be verified or is damaged. Run `xattr -cr /Applications/MIA++.app` in Terminal (or allow it in **System Settings › Privacy & Security**), then open it again.
           3. Sign in with your myITS account.
-          4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app. After an update, macOS may ask for your login password so MIA++ can read its saved sign-in; choose **Always Allow**.
+          4. After that, MIA++ updates itself: new versions download in the background and install the next time you close the app.
           EOF
             fi
             cat <<'EOF'
@@ -375,27 +375,39 @@ jobs:
           version=$(bun -e "console.log(require('./src-tauri/tauri.conf.json').version)")
           test "$RELEASE_TAG" = "v$version"
       # The keychain trusts the signature that saved the sign-in. An ad-hoc
-      # signature changes with every build, so after each update macOS asks
-      # for the login password. A lasting certificate (an Apple Developer ID,
-      # or a self-signed code-signing certificate) avoids that: add it as the
-      # APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and
-      # APPLE_SIGNING_IDENTITY secrets. Without them the build stays ad-hoc.
-      - name: Use the signing certificate, when there is one
+      # signature changes with every build, so after each update macOS would
+      # ask for the login password. Signing every build with one certificate
+      # keeps the app's designated requirement the same. A self-signed
+      # code-signing certificate works: macOS only lists trusted identities,
+      # so it is trusted for code signing on this runner first. The secrets
+      # are APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and
+      # APPLE_SIGNING_IDENTITY (the certificate's common name). Without them
+      # the build stays ad-hoc.
+      - name: Import the signing certificate, when there is one
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          if [ -n "$CERTIFICATE" ] && [ -n "$SIGNING_IDENTITY" ]; then
-            {
-              echo "APPLE_CERTIFICATE=$CERTIFICATE"
-              echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
-              echo "APPLE_SIGNING_IDENTITY=$SIGNING_IDENTITY"
-            } >> "$GITHUB_ENV"
-            echo "Signing with the configured certificate."
-          else
+          if [ -z "$CERTIFICATE" ] || [ -z "$SIGNING_IDENTITY" ]; then
             echo "No signing certificate configured; the app is signed ad-hoc."
+            exit 0
           fi
+          set -e
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 16)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          security find-identity -v -p codesigning "$keychain"
+          echo "APPLE_SIGNING_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
