@@ -218,6 +218,24 @@ export function plannedNotices(
   return planned.sort((a, b) => a.fireAt - b.fireAt);
 }
 
+/**
+ * The planned reminders to hand Android. Once a session has armed them,
+ * only those Android does not hold yet. The first plan of a session arms
+ * all of them again: the plugin's saved list (`waiting`) outlives the alarms
+ * themselves, since a force stop clears the alarms but not the list, and
+ * only Android 15 and newer re-arm them when the app returns. Arming an id
+ * that is already armed replaces it rather than doubling it.
+ */
+export function remindersToArm(
+  planned: readonly PlannedNotice[],
+  waiting: Iterable<number>,
+  armed: boolean,
+): PlannedNotice[] {
+  if (!armed) return [...planned];
+  const held = new Set(waiting);
+  return planned.filter((item) => !held.has(item.id));
+}
+
 /** All unique material module ids present in a Classroom materials snapshot. */
 export function materialIds(
   data: ClassroomMaterials | null | undefined,

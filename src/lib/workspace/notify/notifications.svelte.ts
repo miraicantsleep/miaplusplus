@@ -10,7 +10,12 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { toast } from "svelte-sonner";
-import type { Notice, NotifyPrefs, PlannedNotice } from "./notify";
+import {
+  remindersToArm,
+  type Notice,
+  type NotifyPrefs,
+  type PlannedNotice,
+} from "./notify";
 
 import { t } from "$lib/i18n/locale.svelte";
 import { android } from "$lib/platform";
@@ -99,6 +104,8 @@ class Notifications {
   #permission: Promise<boolean> | null = null;
   #channel: Promise<void> | null = null;
   #scheduleRun = 0;
+  /** Whether this session has armed its reminders with Android yet. */
+  #armed = false;
 
   /** Read saved state. Safe to call more than once; loads once per session. */
   load(now = Date.now()) {
@@ -197,9 +204,11 @@ class Notifications {
     const wanted = new Set(planned.map((item) => item.id));
     const stale = waiting.filter((id) => !wanted.has(id));
     if (stale.length) await cancel(stale).catch(() => {});
-    const scheduled = new Set(waiting);
-    const fresh = planned.filter((item) => !scheduled.has(item.id));
-    if (!fresh.length) return;
+    const fresh = remindersToArm(planned, waiting, this.#armed);
+    if (!fresh.length) {
+      this.#armed = true;
+      return;
+    }
     // `batch`, not `sendNotification`: only batched notifications are saved
     // by the plugin, which is what `pending()` reads and what Android
     // re-arms after a reboot.
@@ -216,6 +225,7 @@ class Notifications {
     } catch {
       return;
     }
+    this.#armed = true;
     for (const item of fresh) this.#sent.set(item.key, item.at);
     this.#saveSent();
   }

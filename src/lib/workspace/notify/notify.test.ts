@@ -11,6 +11,7 @@ import {
   noticeId,
   noticeKey,
   plannedNotices,
+  remindersToArm,
 } from "./notify";
 
 const minute = 60_000;
@@ -374,5 +375,29 @@ describe("newMaterialNotices", () => {
     expect(newMaterialNotices(null, new Set(), now, new Set(), prefs)).toEqual(
       [],
     );
+  });
+});
+
+describe("remindersToArm", () => {
+  const plan = [1, 2, 3].map((id) => ({
+    id,
+    key: `k${id}`,
+    at: now,
+    fireAt: now,
+    title: "",
+    body: "",
+  }));
+
+  it("arms every reminder on a session's first plan, even ones listed as held", () => {
+    // After a force stop the plugin still lists 1 and 2, but holds no alarm.
+    expect(remindersToArm(plan, [1, 2], false).map((item) => item.id)).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("then arms only the reminders Android does not hold yet", () => {
+    expect(remindersToArm(plan, [1, 2], true).map((item) => item.id)).toEqual([
+      3,
+    ]);
   });
 });
