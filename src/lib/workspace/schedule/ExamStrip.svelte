@@ -166,6 +166,12 @@
     text-decoration: none;
     transition: background-color var(--dur-1) var(--ease-out);
   }
+  /* A room plate's frame sits on the bottom edge of its line, where text
+     would leave air under its letters. The row gives that air back, so the
+     hairline under a plate sits as far from it as from the date over it. */
+  .row:has(.plate) {
+    padding-bottom: calc(var(--space-2-5, 0.625rem) + var(--space-1));
+  }
   .row.interactive:hover {
     background: var(--hover);
   }

@@ -248,6 +248,12 @@
     min-height: 2.75rem;
     padding-block: var(--space-1-5);
   }
+  /* A room plate's frame sits on the bottom edge of its line, where text
+     would leave air under its letters. The row gives that air back, so the
+     hairline under a plate sits as far from it as from the title over it. */
+  .dense .row:has(.sub-room) {
+    padding-bottom: calc(var(--space-1-5) + var(--space-1));
+  }
   .row:hover {
     background: var(--hover);
   }
@@ -429,6 +435,9 @@
        board, rather than hanging from the title's line. */
     .row {
       padding-block: var(--space-2-5, 0.625rem);
+    }
+    .board:not(.dense) .row:has(.sub-room) {
+      padding-bottom: calc(var(--space-2-5, 0.625rem) + var(--space-1));
     }
     /* Two lines a row: the title, then where (or which course) and when.
        The tag already names the course, so a class with a room drops its
