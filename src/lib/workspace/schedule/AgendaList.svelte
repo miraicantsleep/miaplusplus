@@ -161,12 +161,16 @@
       background: none;
       overflow: visible;
     }
-    /* One rhythm down the list: a day's hairline, its heading and its
-       first and last rows keep the same space as the rows between. */
+    /* A day break gets a little more room than the hairlines between
+       rows, the same on both sides of its line, and the heading stays
+       closer to its own rows than to the day before. */
     .day {
       grid-template-columns: minmax(0, 1fr);
       gap: 0;
-      padding: 0;
+      padding: 0 0 var(--space-2);
+    }
+    .day:last-child {
+      padding-bottom: 0;
     }
     /* The day sits on its rows' grid: the date over the times, the
        weekday over the course tags. */
@@ -176,7 +180,7 @@
       column-gap: var(--space-3);
       /* No negative margin under the heading: a highlighted first row's
          tint would run into it. */
-      padding: var(--space-2-5, 0.625rem) 0 0;
+      padding: var(--space-4) 0 0;
     }
     .day:first-child h2 {
       padding-top: 0;
