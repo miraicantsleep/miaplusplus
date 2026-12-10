@@ -586,5 +586,23 @@
     .foot:not(.demo-only) {
       display: none;
     }
+    /* With the keyboard up the app is only the height above it, so the
+       results take what the window has left down to its margin rather
+       than a share of the screen. */
+    :global(.command [data-command-root]) {
+      display: flex;
+      flex: 0 1 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+    :global(.command .results) {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 26rem;
+    }
+    .input,
+    .foot {
+      flex: none;
+    }
   }
 </style>
