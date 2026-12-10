@@ -687,6 +687,7 @@
                 placeholder={t("Filter by name or course")}
                 shortcut="/"
               />
+              <span class="search-rule" aria-hidden="true"></span>
             </div>
 
             {#if searching && !wide.current}
@@ -910,6 +911,10 @@
     gap: var(--space-3);
     padding: var(--space-3);
   }
+  /* The filter's stuck hairline, drawn only on a phone. */
+  .search-rule {
+    display: none;
+  }
   .lead-icon {
     display: inline-grid;
     place-items: center;
@@ -975,9 +980,41 @@
     gap: var(--space-2);
   }
   @media (max-width: 47.99rem) {
+    /* Under the phone's top bar, which is as tall as the status bar too. */
     .sub-topbar {
-      top: 3rem;
+      top: calc(3rem + env(safe-area-inset-top));
       min-height: 2.75rem;
+    }
+    /* The filter stays in reach under the top bar as the courses scroll,
+       on a strip of the bar's own glass; a hairline parts it from the list
+       once the list runs under it. */
+    .master:not(.has-detail) .search {
+      position: sticky;
+      top: calc(3rem + env(safe-area-inset-top));
+      z-index: 10;
+      container-type: scroll-state;
+      margin: calc(var(--space-2) * -1) calc(var(--page-gutter) * -1);
+      padding: var(--space-2) var(--page-gutter);
+      background: color-mix(
+        in oklch,
+        var(--bg) var(--bar-fill, 92%),
+        transparent
+      );
+      -webkit-backdrop-filter: var(--bar-blur);
+      backdrop-filter: var(--bar-blur);
+    }
+    .search-rule {
+      display: block;
+      position: absolute;
+      inset: auto 0 0;
+      border-bottom: 1px solid var(--line);
+      opacity: 0;
+      transition: opacity var(--dur-1) var(--ease-out);
+    }
+    @container scroll-state(stuck: top) {
+      .search-rule {
+        opacity: 1;
+      }
     }
     .pane-head {
       padding: var(--space-4);
