@@ -418,6 +418,14 @@
       overflow-x: auto;
       overscroll-behavior: contain;
     }
+    /* The views share the full row, so it ends on the page's edge with
+       the filters under it. */
+    .views :global(.segmented) {
+      display: flex;
+    }
+    .views :global(.segmented button) {
+      flex: 1 1 auto;
+    }
     .filters {
       margin-inline-start: auto;
       padding-inline-start: 0;

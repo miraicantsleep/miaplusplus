@@ -32,7 +32,15 @@
       start = Math.min(start, Math.floor(from / 60) * 60);
       end = Math.max(end, Math.ceil((to + 1) / 60) * 60);
     }
-    return { start, end: Math.min(end, 24 * 60) };
+    end = Math.min(end, 24 * 60);
+    // A long day is labelled every other hour; an even span of hours lets
+    // those labels land evenly on both ends instead of leaving one wide gap.
+    const span = (end - start) / 60;
+    if (span > 12 && span % 2 === 1) {
+      if (start >= 60) start -= 60;
+      else end += 60;
+    }
+    return { start, end };
   });
   const hours = $derived(
     Array.from(
@@ -42,14 +50,7 @@
   );
   /** Label every other hour when the day runs long. */
   const labelStep = $derived(hours.length > 13 ? 2 : 1);
-  /** The last hour always carries a label, so the stepped label just before
-   *  it gives way instead of colliding with it. */
-  const labelled = (index: number) => {
-    const last = hours.length - 1;
-    return (
-      index === last || (index % labelStep === 0 && last - index >= labelStep)
-    );
-  };
+  const labelled = (index: number) => index % labelStep === 0;
   const x = (minute: number) =>
     ((minute - range.start) / (range.end - range.start)) * 100;
   const classes = $derived(events.filter((event) => event.kind === "class"));
@@ -80,8 +81,6 @@
       {#if labelled(index)}
         <span
           class="hour num"
-          class:first={index === 0}
-          class:last={index === hours.length - 1}
           class:covered={coveredByNow(hour)}
           style:left={`${x(hour * 60)}%`}>{String(hour).padStart(2, "0")}</span
         >
@@ -188,12 +187,7 @@
   .hour.covered {
     visibility: hidden;
   }
-  .hour.first {
-    translate: 0 0;
-  }
-  .hour.last {
-    translate: -100% 0;
-  }
+
   .track {
     /* One lane is 36px; overlapping classes add a 24px lane each. */
     --track-h: max(var(--track), calc(var(--lanes, 1) * 1.5rem + 0.5rem));

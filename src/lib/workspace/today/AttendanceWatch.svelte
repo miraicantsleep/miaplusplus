@@ -66,7 +66,7 @@
   <header class="block-head">
     <h2 id="attendance-title">{t("Attendance")}</h2>
     <a class="more" href="/presensi"
-      >{t("Presensi")} <Icon name="arrow-right" size={12} class="nudge" /></a
+      >{t("All")} <Icon name="arrow-right" size={12} class="nudge" /></a
     >
   </header>
   {#if loading}

@@ -118,12 +118,14 @@
         class:finished={isFinished(event)}
         onclick={() => onselect(event)}
       >
+        <!-- A deadline's flag sits where a class shows its end, so every
+             start time lines up down the column. -->
         <span class="time num">
-          <span class="start">
-            {#if deadline}<Icon name="flag" size={12} weight="fill" />{/if}
-            {event.time}
-          </span>
-          {#if event.endTime}<span class="end">{event.endTime}</span>{/if}
+          <span class="start">{event.time}</span>
+          {#if deadline}<span class="end flag"
+              ><Icon name="flag" size={12} weight="fill" /></span
+            >{:else if event.endTime}<span class="end">{event.endTime}</span
+            >{/if}
         </span>
         <span class="course">
           <CourseTag name={courseOf(event)} />
@@ -181,6 +183,23 @@
   }
   .flush .row {
     border-radius: var(--radius-md);
+  }
+  /* A flush row's hairline keeps to the text's edges: drawn as the row's
+     border it would bend round the row's rounded corners. */
+  .flush li + li .row {
+    border-top: 0;
+  }
+  .flush li + li .row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: var(--row-inset);
+    border-top: 1px solid var(--line);
+  }
+  .flush li + li .next::before,
+  .flush li + li .now::before,
+  .flush li:has(.next, .now) + li .row::before {
+    border-top-color: transparent;
   }
   /* Keep overlapping live classes cleanly joined with a rounded outer frame. */
   .flush li:has(.now) + li .now {
@@ -253,8 +272,10 @@
   .dense .start {
     font-size: var(--text-sm);
   }
-  .start :global(.icon) {
-    color: var(--fg-muted);
+  .flag {
+    display: flex;
+    align-items: center;
+    min-height: calc(var(--text-xs) * 1.5);
   }
   .end {
     color: var(--fg-muted);
@@ -416,9 +437,24 @@
     .sub.roomed .sub-text {
       display: none;
     }
+    /* The line under the title is a run of facts: it wraps rather than
+       run off the screen, and a fact that starts a line drops its dot. */
     .sub {
-      gap: var(--space-1-5);
+      --fact-sep: 0.875rem;
+      flex-wrap: wrap;
+      gap: 0.125rem var(--fact-sep);
       margin-top: 0.125rem;
+      overflow-x: clip;
+    }
+    .sub > * {
+      margin-inline-start: calc(var(--fact-sep) * -1);
+      padding-inline-start: var(--fact-sep);
+    }
+    /* A course name gives way to the status before the status wraps. */
+    .sub-text {
+      flex: 1 1 0;
+      min-width: 4.5rem;
+      max-width: max-content;
     }
     .sub-status {
       display: inline-flex;
@@ -429,8 +465,22 @@
     }
     .sub-status::before {
       content: "·";
-      margin-inline-end: var(--space-0-5);
+      content: "·" / "";
+      display: inline-block;
+      width: var(--fact-sep);
+      margin-inline: calc(var(--fact-sep) * -1) calc(var(--space-1) * -1);
       color: var(--fg-faint);
+      text-align: center;
+    }
+    /* The tint already marks the next row; its label stays for screen
+       readers. */
+    .sub-status .next-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     .next .sub-status,
     .now .sub-status {

@@ -841,7 +841,7 @@ export const indonesian = {
   "{value1} WIB · End of opening week": "{value1} WIB · Akhir minggu dibuka",
   "{count} item · {date}": "{count} materi · {date}",
   "{count} items · {date}": "{count} materi · {date}",
-  "Newest first": "Terbaru",
+  "Newest first": "Urut dari yang paling baru",
   "Nothing posted this semester.": "Belum ada materi semester ini.",
   "Open in MIA": "Buka di MIA",
   "{minimum}% minimum · Excused & sick count":
@@ -893,6 +893,15 @@ export const indonesian = {
   "Sort materials": "Urutkan materi",
   Oldest: "Terlama",
   Newest: "Terbaru",
+  "Not yet submitted": "Belum diajukan",
+  Unavailable: "Tidak tersedia",
+  "In review": "Sedang ditinjau",
+  "Requirements not met": "Syarat belum terpenuhi",
+  "Check in StudentConnect": "Cek di StudentConnect",
+  "No plan yet": "Belum ada rencana",
+  "Plan submitted": "Rencana diajukan",
+  "Plan approved": "Rencana disetujui",
+  "Plan status unclear": "Status rencana belum jelas",
 } as const;
 
 export type Message = keyof typeof indonesian;

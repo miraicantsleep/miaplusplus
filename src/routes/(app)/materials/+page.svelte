@@ -988,6 +988,19 @@
     .pane .item {
       padding-inline: var(--space-4);
     }
+    /* The sort gets its own row under the course name: drawn across it,
+       not left floating at the far end. */
+    .pane-actions {
+      flex: 1 1 100%;
+      margin-inline-start: 0;
+    }
+    .pane-actions :global(.segmented) {
+      display: flex;
+      flex: 1;
+    }
+    .pane-actions :global(.segmented button) {
+      flex: 1 1 0;
+    }
   }
   @media (pointer: coarse) {
     .back {
@@ -1212,6 +1225,13 @@
       align-items: center;
       min-height: var(--target-touch);
       padding-inline: var(--space-3);
+    }
+  }
+  /* A phone row is too narrow for the label and every choice on one line:
+     the label goes above, so the choices stay together on the next. */
+  @media (max-width: 47.99rem) {
+    .variant-label {
+      flex-basis: 100%;
     }
   }
 </style>

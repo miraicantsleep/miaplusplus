@@ -358,15 +358,15 @@
     {:else}
       <header class="doc-head">
         {#if course}
-          <div class="meta-line">
-            <CourseTag name={course.name} size="sm" />
-            <span class="course-name">{courseLabel}</span>
+          <!-- A run of facts: a line that wraps never starts or ends on a dot. -->
+          <div class="meta-line facts">
+            <span class="fact-course"
+              ><CourseTag name={course.name} size="sm" />{courseLabel}</span
+            >
             {#if showSection && section}
-              <span class="sep" aria-hidden="true">·</span>
-              <span class="sec-name">{section.title}</span>
+              <span>{section.title}</span>
             {/if}
             {#if material.updatedAt != null}
-              <span class="sep" aria-hidden="true">·</span>
               <span class="num"
                 >{changedLabel(
                   material.updatedAt,
@@ -608,15 +608,9 @@
     border-bottom: 1px solid var(--line);
   }
   .meta-line {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-2);
+    row-gap: var(--space-1);
     font-size: var(--text-xs);
     color: var(--fg-muted);
-  }
-  .sep {
-    color: var(--fg-faint);
   }
   .doc-title {
     margin: 0;
@@ -722,8 +716,11 @@
     font-size: var(--text-sm);
     line-height: 1.5;
   }
+  /* A cell keeps its words whole, such as an address or a prefix: the
+     table scrolls sideways rather than breaking one mid-way. */
   th,
   td {
+    overflow-wrap: normal;
     padding: var(--space-2-5, 0.625rem) var(--space-3);
     text-align: left;
     border-bottom: 1px solid var(--line);

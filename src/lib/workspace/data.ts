@@ -761,7 +761,7 @@ export function sampleAttendanceStats(id: string): AttendanceStats {
 /* SKEM (Kemahasiswaan). */
 export const skemStatuses = {
   not_started: "Not started",
-  not_submitted: "Not submitted",
+  not_submitted: "Not yet submitted",
   unavailable: "Unavailable",
   in_review: "In review",
   approved: "Approved",

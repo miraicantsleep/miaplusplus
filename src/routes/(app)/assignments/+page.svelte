@@ -756,16 +756,27 @@
       margin-inline-start: 0;
     }
   }
+  /* Phones: the tabs take the first row and draw the rule across it; the
+     type menu shares the second row with the search field instead of
+     sitting alone on a row of its own. */
   @media (max-width: 47.99rem) {
+    .status-tabs {
+      flex: 1 1 100%;
+    }
     .status-tabs :global(.tabs) {
+      display: flex;
       border-bottom: 1px solid var(--line);
     }
     .search {
-      flex: 1 1 100%;
-      width: 100%;
+      flex: 1 1 0;
+      order: 1;
+      min-width: 0;
+      width: auto;
     }
     :global(.type-menu) {
-      margin-inline-start: auto;
+      order: 2;
+      flex: none;
+      margin-inline-start: 0;
       min-height: 2.25rem;
     }
     .row {

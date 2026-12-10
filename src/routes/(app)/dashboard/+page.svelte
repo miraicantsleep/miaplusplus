@@ -303,7 +303,7 @@
                   {#if lead.event.location}<span
                       ><span class="plate">{lead.event.location}</span></span
                     >{/if}
-                  {#if lead.event.endTime}<span
+                  {#if lead.event.endTime}<span class="lead-duration"
                       >{duration(lead.event.time, lead.event.endTime)}</span
                     >{/if}
                 {/if}
@@ -713,10 +713,14 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  /* A narrow hero gives the course its own line. */
+  /* A narrow hero gives the course its own line, and leaves out the
+     length the time range already shows, so the facts keep to one line. */
   @container (max-width: 34rem) {
     .lead-course {
       flex-basis: 100%;
+    }
+    .lead-duration {
+      display: none;
     }
   }
   .status {
@@ -858,10 +862,13 @@
       order: -1;
       font-size: var(--text-lg);
     }
+    /* A 36px target to tap, laid out at 24px so the links keep close to
+       what they belong to. */
     .plan-week,
     .today :global(.more),
     .past-link {
       min-height: 2.25rem;
+      margin-block: -0.375rem;
     }
   }
   /* A phone reads Today as one long column: sections part with real space
@@ -882,6 +889,11 @@
     }
     .today :global(.block-head h2) {
       font-size: var(--text-base);
+    }
+    /* The one card on the page gets a little more air around its parts. */
+    .day-panel {
+      gap: var(--space-5);
+      padding: var(--space-5);
     }
   }
 </style>

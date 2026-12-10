@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { t } from "$lib/i18n/locale.svelte";
   import Departures from "../today/Departures.svelte";
-  import { eventTimestamp, type AgendaEvent } from "../data";
+  import { addDays, eventTimestamp, type AgendaEvent } from "../data";
   import {
-    dayLabel,
     endTimestamp,
     formatDay,
   } from "$lib/workspace/display-format.svelte";
@@ -35,6 +35,17 @@
   const next = $derived(
     hasNow ? undefined : all.find((event) => eventTimestamp(event) > now),
   );
+  /** On a phone the rows reach the page's edges, so their text lines up
+   *  with the headings above them. */
+  const phone = new MediaQuery("(max-width: 40rem)");
+
+  /** "Today", "Tomorrow" or "Yesterday"; nothing for any other day. */
+  function relative(day: string) {
+    if (day === today) return t("Today");
+    if (day === addDays(today, 1)) return t("Tomorrow");
+    if (day === addDays(today, -1)) return t("Yesterday");
+    return "";
+  }
 </script>
 
 <div class="agenda">
@@ -54,11 +65,10 @@
         <span class="num date">{formatDay(day, { day: "numeric" })}</span>
         <span class="label">
           <span class="weekday">{formatDay(day, { weekday: "long" })}</span>
-          {#if ["Today", "Tomorrow", "Yesterday"].includes(dayLabel(day, today))}
+          {#if relative(day)}
             <span class="rel"
-              ><span class="rel-dot" aria-hidden="true">· </span>{dayLabel(
+              ><span class="rel-dot" aria-hidden="true">·</span>{relative(
                 day,
-                today,
               )}</span
             >
           {/if}
@@ -67,6 +77,7 @@
       {#if items.length}
         <Departures
           dense
+          flush={phone.current}
           events={items}
           {now}
           {next}
@@ -158,17 +169,29 @@
     .day:first-child {
       padding-top: 0;
     }
-    /* The day's name lines up with the times in its rows. */
+    /* The day sits on its rows' grid: the date over the times, the
+       weekday over the course tags. */
     h2 {
-      padding: 0 var(--row-inset);
+      display: grid;
+      grid-template-columns: 3.5rem minmax(0, 1fr);
+      column-gap: var(--space-3);
     }
     .label {
       display: inline-flex;
       align-items: baseline;
-      gap: var(--space-1);
+      gap: var(--space-1-5);
+    }
+    .rel {
+      display: inline-flex;
+      gap: var(--space-1-5);
     }
     .rel-dot {
       display: inline;
+      color: var(--fg-faint);
+    }
+    /* An empty day's note sits under its weekday. */
+    .nothing {
+      padding: 0 0 0 calc(3.5rem + var(--space-3));
     }
   }
 </style>
