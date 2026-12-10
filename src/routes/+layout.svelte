@@ -6,12 +6,17 @@
   import { Toaster } from "svelte-sonner";
   import { theme } from "$lib/styles/theme.svelte";
   import { locale } from "$lib/i18n/locale.svelte";
+  import { android } from "$lib/platform";
+  import { background } from "$lib/workspace/background.svelte";
   import AboutDialog from "$lib/updates/AboutDialog.svelte";
   import { updates } from "$lib/updates/updates.svelte";
 
   let { children } = $props();
   onMount(() => theme.mount());
   onMount(() => updates.mount());
+  onMount(() => {
+    if (isTauri() && !android) void background.load();
+  });
   $effect(() => locale.apply());
 
   function onkeydown(event: KeyboardEvent) {

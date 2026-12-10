@@ -62,7 +62,7 @@ fn alt_f4_pressed() -> bool {
     false
 }
 
-pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open MIA++", true, None::<&str>)?;
     let check_updates = MenuItem::with_id(
         app,
@@ -109,6 +109,39 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+fn set_tray_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
+    if visible {
+        if let Some(tray) = app.tray_by_id(TRAY_ID) {
+            tray.set_visible(true)
+                .map_err(|_| "Could not show the system tray icon.".to_string())?;
+        } else {
+            build_tray(app).map_err(|_| "Could not show the system tray icon.".to_string())?;
+        }
+    } else {
+        if let Some(tray) = app.tray_by_id(TRAY_ID) {
+            tray.set_visible(false)
+                .map_err(|_| "Could not hide the system tray icon.".to_string())?;
+        }
+        // Never leave the app running hidden with no tray icon to bring it back.
+        if let Some(window) = app.get_webview_window("main")
+            && !window.is_visible().unwrap_or(true)
+        {
+            show_main(app);
+        }
+    }
+    Ok(())
+}
+
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    build_tray(app.handle())?;
+    if crate::autostart::started_in_background()
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let _ = window.hide();
+    }
+    Ok(())
+}
+
 pub fn handle_window_event(window: &Window, event: &WindowEvent) {
     if window.label() != "main" {
         return;
@@ -144,5 +177,6 @@ pub fn desktop_set_minimize_to_tray(
     app.state::<TrayState>()
         .minimize_to_tray
         .store(enabled, Ordering::Relaxed);
+    set_tray_visible(&app, enabled)?;
     Ok(())
 }
