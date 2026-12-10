@@ -425,9 +425,9 @@
     .board:not(.dense) .sub-room {
       display: inline;
     }
+    /* The times and the course tag centre on the row, as in the wide
+       board, rather than hanging from the title's line. */
     .row {
-      --title-line: calc(var(--text-base) * 1.5);
-      align-items: start;
       padding-block: var(--space-2-5, 0.625rem);
     }
     /* Two lines a row: the title, then where (or which course) and when.
@@ -486,21 +486,6 @@
     .now .sub-status {
       color: var(--accent-ink);
       font-weight: 500;
-    }
-    .dense .row {
-      --title-line: calc(var(--text-sm) * 1.5);
-    }
-    /* Stacked rows read along their first line: the start time and the
-       course tag centre on the title's line instead of floating between
-       the title and the line under it. */
-    .start {
-      min-height: var(--title-line);
-    }
-    .course {
-      align-items: flex-start;
-    }
-    .course > :global(.tag) {
-      margin-top: calc((var(--title-line) - 1.125rem) / 2);
     }
   }
   @media (forced-colors: active) {
