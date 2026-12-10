@@ -161,16 +161,13 @@
       background: none;
       overflow: visible;
     }
-    /* A day break gets a little more room than the hairlines between
-       rows, the same on both sides of its line, and the heading stays
-       closer to its own rows than to the day before. */
+    /* A day's last row keeps the same space under it as every row, so it
+       sits centred between its lines; the room for the day break goes
+       above the next heading instead. */
     .day {
       grid-template-columns: minmax(0, 1fr);
       gap: 0;
-      padding: 0 0 var(--space-2);
-    }
-    .day:last-child {
-      padding-bottom: 0;
+      padding: 0;
     }
     /* The day sits on its rows' grid: the date over the times, the
        weekday over the course tags. */
@@ -180,7 +177,7 @@
       column-gap: var(--space-3);
       /* No negative margin under the heading: a highlighted first row's
          tint would run into it. */
-      padding: var(--space-4) 0 0;
+      padding: var(--space-5) 0 0;
     }
     .day:first-child h2 {
       padding-top: 0;
