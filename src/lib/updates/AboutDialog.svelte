@@ -7,6 +7,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import Notice from "$lib/components/ui/Notice.svelte";
   import { t } from "$lib/i18n/locale.svelte";
+  import { android } from "$lib/platform";
   import { updates } from "./updates.svelte";
 
   const version = __APP_VERSION__;
@@ -74,7 +75,13 @@
             <p class="status ready">
               {t("Version {version} is ready", { version: phase.version })}
             </p>
-            <p class="note">{t("Installs when you close MIA++.")}</p>
+            <p class="note">
+              {android
+                ? phase.silent
+                  ? t("Installs when you leave MIA++.")
+                  : t("Installs when you tap Update now.")
+                : t("Installs when you close MIA++.")}
+            </p>
           {:else if phase.kind === "checking"}
             <p class="status">
               {phase.downloading
@@ -101,7 +108,7 @@
               loading={phase.restarting}
               onclick={() => updates.restart()}
             >
-              {t("Restart now")}
+              {android ? t("Update now") : t("Restart now")}
             </Button>
           {:else if phase.kind === "unsupported"}
             <Button

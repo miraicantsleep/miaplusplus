@@ -384,7 +384,7 @@
                           <Badge tone={tone(item)} size="sm" dot
                             >{upcoming(item)
                               ? t("Upcoming")
-                              : skemStatuses[item.status]}</Badge
+                              : t(skemStatuses[item.status])}</Badge
                           >
                         </td>
                       </tr>
@@ -406,7 +406,7 @@
               <p class="plan facts num">
                 <span
                   >{t("Rencana SKEM / Konversi:")}
-                  {skemPlanStatuses[skem.plan.status]}</span
+                  {t(skemPlanStatuses[skem.plan.status])}</span
                 >
                 {#if skem.plan.activities}<span
                     >{skem.plan.activities}
@@ -671,7 +671,6 @@
   }
   thead th {
     padding: var(--space-1-5) var(--space-2);
-    border-bottom: 1px solid var(--line);
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -680,11 +679,24 @@
   tbody th,
   td {
     padding: var(--space-1-5) var(--space-2);
-    border-bottom: 1px solid var(--line);
     text-align: start;
   }
+  /* The table reaches past the text only so the current row's tint has
+     room; its hairlines keep to the text's edges, like the page's. */
+  th,
+  td {
+    background: linear-gradient(var(--line), var(--line)) no-repeat left
+      bottom / 100% 1px;
+  }
+  tr > :first-child {
+    background-position: right bottom;
+    background-size: calc(100% - var(--space-2)) 1px;
+  }
+  tr > :last-child {
+    background-size: calc(100% - var(--space-2)) 1px;
+  }
   tbody tr:last-child > * {
-    border-bottom: 0;
+    background: none;
   }
   tbody th {
     font-weight: 600;
@@ -712,5 +724,19 @@
     color: var(--accent-ink);
     font-size: var(--text-2xs);
     font-weight: 500;
+  }
+  /* Phones: the panels sit on the page, parted by a hairline and space,
+     so the figures get the full width instead of a frame in a frame. */
+  @media (max-width: 47.99rem) {
+    .pair {
+      gap: var(--space-8);
+    }
+    .panel {
+      padding: var(--space-8) 0 0;
+      border: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      background: none;
+    }
   }
 </style>

@@ -6,9 +6,10 @@ export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
 const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-/** Windows and macOS get the exact settings page; others a general hint. */
+/** Windows, macOS and Android get the exact settings page; others a hint. */
 const windows = /Windows/.test(agent);
 const mac = /Macintosh/.test(agent);
+const android = /Android/.test(agent);
 /**
  * On desktop Linux the app also locates itself from nearby Wi-Fi, through
  * the backend (src-tauri/src/location.rs), because the webview's GeoClue
@@ -22,6 +23,11 @@ export const wifiLookup =
  */
 export const systemLookup =
   isTauri() && /Macintosh/.test(agent) && !/iPhone|iPad/.test(agent);
+/**
+ * On Android the app asks for the location permission itself before the
+ * WebView looks: wry's own prompt asks again in a loop after a refusal.
+ */
+export const permissionLookup = isTauri() && /Android/.test(agent);
 /** What the macOS backend rejects with when location is not allowed. */
 export const systemDenied = "denied";
 
@@ -30,12 +36,16 @@ export const locationMessages: Record<LocationProblem, Message> = {
     ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
     : mac
       ? "MIA++ is not allowed to use your location. Allow it in System Settings › Privacy & Security › Location Services."
-      : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
+      : android
+        ? "MIA++ is not allowed to use your location. Allow it in Settings › Apps › MIA++ › Permissions, and turn on Location."
+        : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
   unavailable: windows
     ? "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location."
     : mac
       ? "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security."
-      : "Your location could not be found. Check that location is on in your system settings.",
+      : android
+        ? "Your location could not be found. Check that Location is on in quick settings."
+        : "Your location could not be found. Check that location is on in your system settings.",
   timeout: "Finding your location took too long. Try again.",
   unsupported: "This device cannot share its location.",
 };
@@ -59,6 +69,7 @@ type Outcome =
 
 const fromWifi = () => invoke<Fix>("location_from_wifi");
 const fromSystem = () => invoke<Fix>("location_from_system");
+const androidAllows = () => invoke<boolean>("location_allowed");
 
 function problem(error: GeolocationPositionError | undefined): LocationProblem {
   if (error?.code === 1) return "denied";
@@ -89,8 +100,16 @@ export async function currentPosition(
     : systemLookup
       ? fromSystem
       : undefined,
+  allowed: (() => Promise<boolean>) | undefined = permissionLookup
+    ? androidAllows
+    : undefined,
 ): Promise<Outcome> {
   if (!geolocation && !wifi) return { ok: false, problem: "unsupported" };
+  if (allowed) {
+    const answer = await allowed().catch(() => undefined);
+    if (answer === undefined) return { ok: false, problem: "unavailable" };
+    if (!answer) return { ok: false, problem: "denied" };
+  }
   const deadline = Date.now() + searchMs;
   let best: Fix | undefined;
   /** The running watch's reaction to a new best fix. */

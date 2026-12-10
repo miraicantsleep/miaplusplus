@@ -62,7 +62,7 @@ export class AuthSession {
     if (this.pending || this.#disposed) return;
     this.message = "";
     if (!this.native) {
-      this.message = "Open the desktop app to sign in with your ITS account.";
+      this.message = "Open the MIA++ app to sign in with your ITS account.";
       return;
     }
     this.pending = true;
@@ -114,8 +114,7 @@ export class AuthSession {
         .catch(() => {
           if (this.#disposed) return;
           this.status = { ...this.status, state: "error" };
-          this.message =
-            "Could not connect to the desktop app. Please restart it.";
+          this.message = "Could not connect to MIA++. Please restart the app.";
         });
     } else {
       this.status = { state: "signed_out", revision: 0, apps: [] };

@@ -44,6 +44,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "android-native-keyring-store"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e7549eeb03c580838eb31a569a6784b55e81411c04e33de4e2756369c04f8f9"
+dependencies = [
+ "base64 0.22.1",
+ "jni 0.21.1",
+ "keyring-core",
+ "log",
+ "ndk-context",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2189,6 +2207,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyring-core"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "281c851dbae0de36d405299dd463126df4826dc32665c1314e931696b8cdee77"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "libappindicator"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2340,13 +2367,19 @@ dependencies = [
 name = "miaplusplus"
 version = "0.1.0-alpha.8"
 dependencies = [
+ "android-native-keyring-store",
+ "base64 0.22.1",
  "futures-util",
  "getrandom 0.3.4",
+ "jni 0.21.1",
  "keyring",
+ "keyring-core",
  "libc",
+ "minisign-verify",
  "objc2",
  "objc2-core-location",
  "objc2-foundation",
+ "regex",
  "reqwest 0.12.28",
  "ring",
  "scraper",
@@ -4515,8 +4548,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-notification"
 version = "2.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14a226bfb8189ec4ab2c1936e66330ad06c44d9f6c54a674338208491dee177f"
+source = "git+https://github.com/tauri-apps/plugins-workspace?rev=4140767e222a299eb1b2a1ac98f529151e37dfc6#4140767e222a299eb1b2a1ac98f529151e37dfc6"
 dependencies = [
  "log",
  "notify-rust",

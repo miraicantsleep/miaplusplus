@@ -626,3 +626,44 @@ mod tests {
         }
     }
 }
+
+/// Android: the WebView reads the position, but wry's prompt for it asks
+/// again in a loop after a refusal, so the app asks for the permission
+/// itself first (LocationPlugin.kt) and only then lets the page look.
+#[cfg(target_os = "android")]
+pub mod android {
+    use std::collections::HashMap;
+    use tauri::{Manager, State, WebviewWindow, Wry, plugin::PluginHandle};
+
+    pub struct LocationPermission(PluginHandle<Wry>);
+
+    pub fn init() -> tauri::plugin::TauriPlugin<Wry> {
+        tauri::plugin::Builder::new("location-permission")
+            .setup(|app, api| {
+                let handle =
+                    api.register_android_plugin("com.mirai.miaplusplus", "LocationPlugin")?;
+                app.manage(LocationPermission(handle));
+                Ok(())
+            })
+            .build()
+    }
+
+    /// Asks once if needed; true when at least approximate location is allowed.
+    #[tauri::command]
+    pub fn location_allowed(
+        window: WebviewWindow,
+        permission: State<'_, LocationPermission>,
+    ) -> Result<bool, String> {
+        crate::auth::authorize(&window)?;
+        let states = permission
+            .0
+            .run_mobile_plugin::<HashMap<String, String>>(
+                "requestPermissions",
+                serde_json::json!({ "permissions": ["location", "coarseLocation"] }),
+            )
+            .map_err(|_| "Could not ask for location access.")?;
+        Ok(["location", "coarseLocation"]
+            .iter()
+            .any(|alias| states.get(*alias).is_some_and(|state| state == "granted")))
+    }
+}

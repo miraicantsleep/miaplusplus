@@ -101,7 +101,11 @@
     stepped = true;
     prefs.date = step(prefs.view, selected, direction);
   }
+  /** Asks the agenda to bring today into view, as a calendar's Today does. */
+  let todayJump = $state(0);
   function goToday() {
+    todayJump++;
+    if (!prefs.date || prefs.date === ws.today) return;
     travel = selected > ws.today ? -1 : 1;
     stepped = true;
     prefs.date = undefined;
@@ -150,7 +154,7 @@
 
 <svelte:window {onkeydown} />
 
-<PageHeader title={t("Schedule")}>
+<PageHeader title={t("Schedule")} stickyToolbar>
   {#snippet context()}
     <span aria-live="polite"
       >{periodLabel(prefs.view, selected, locale.tag)}</span
@@ -171,7 +175,8 @@
       <Button
         size="sm"
         variant="secondary"
-        disabled={!prefs.date || prefs.date === ws.today}
+        disabled={prefs.view !== "agenda" &&
+          (!prefs.date || prefs.date === ws.today)}
         onclick={goToday}>{t("Today")}</Button
       >
       <IconButton
@@ -309,6 +314,7 @@
           />
         {:else}
           <AgendaList
+            jump={todayJump}
             {days}
             {byDay}
             today={ws.today}
@@ -375,6 +381,16 @@
   .exam-section {
     margin-top: var(--space-2);
   }
+  /* On a phone the exams open a new section under the agenda, a
+     --section-break below the last row's text, less what that row and the
+     page's own gap already give. */
+  @media (max-width: 40rem) {
+    .exam-section {
+      margin-top: calc(
+        var(--section-break) - var(--list-row-space) - var(--space-4)
+      );
+    }
+  }
   /* Moving between periods slides the calendar the way you went. */
   .view {
     display: grid;
@@ -417,6 +433,14 @@
       margin: 0;
       overflow-x: auto;
       overscroll-behavior: contain;
+    }
+    /* The views share the full row, so it ends on the page's edge with
+       the filters under it. */
+    .views :global(.segmented) {
+      display: flex;
+    }
+    .views :global(.segmented button) {
+      flex: 1 1 auto;
     }
     .filters {
       margin-inline-start: auto;

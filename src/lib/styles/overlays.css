@@ -115,7 +115,9 @@
   left: 50%;
   top: 50%;
   width: min(calc(100vw - 2rem), var(--dialog-width, 28rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(
+    100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
   overflow: auto;
   overscroll-behavior: contain;
   translate: -50% -50%;
@@ -178,9 +180,12 @@
   .ui-sheet[data-state="closed"] {
     animation-name: sheet-out-bottom;
   }
+  /* On a phone the page runs under the status bar, so keep clear of it. */
   .ui-dialog.top {
-    top: var(--space-4);
-    max-height: calc(100dvh - 2rem);
+    top: calc(var(--space-4) + env(safe-area-inset-top));
+    max-height: calc(
+      100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
   }
 }
 @media (forced-colors: active) {
@@ -193,5 +198,12 @@
   .ui-menu-item[data-highlighted] {
     background: Highlight;
     color: HighlightText;
+  }
+}
+
+/* Keyboard-only actions are hidden where there is no keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  .keyboard-only {
+    display: none;
   }
 }

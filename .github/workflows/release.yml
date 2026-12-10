@@ -1,10 +1,11 @@
 name: Release
 
 # Push a tag such as v0.1.0-alpha.9 (or v0.1.1) to build Windows, Linux and
-# macOS installers and attach them to a draft GitHub release. Include
-# [windows-only], [linux-only] or [macos-only] in the tag annotation (or commit
-# message) for a single-OS release, or run this workflow manually on main with
-# a tag to choose targets ("both" is Windows and Linux).
+# macOS installers and the Android APK and attach them to a draft GitHub
+# release. Include [windows-only], [linux-only], [macos-only] or
+# [android-only] in the tag annotation (or commit message) for a single-OS
+# release, or run this workflow manually on main with a tag to choose targets
+# ("both" is Windows and Linux).
 #
 # The platforms build at the same time and only upload their files; the
 # finalize job then writes latest.json and the notes once, from the release.
@@ -27,6 +28,7 @@ on:
           - windows
           - linux
           - macos
+          - android
       tag:
         description: "Existing v* tag to release (leave blank if running directly from a tag)"
         type: string
@@ -66,6 +68,8 @@ jobs:
             TARGETS="windows"
           elif printf '%s' "$META" | grep -Fq '[macos-only]'; then
             TARGETS="macos"
+          elif printf '%s' "$META" | grep -Fq '[android-only]'; then
+            TARGETS="android"
           else
             TARGETS="all"
           fi
@@ -82,6 +86,7 @@ jobs:
       windows: ${{ steps.resolve.outputs.windows }}
       linux: ${{ steps.resolve.outputs.linux }}
       macos: ${{ steps.resolve.outputs.macos }}
+      android: ${{ steps.resolve.outputs.android }}
       release_id: ${{ steps.release.outputs.id }}
     steps:
       - name: Resolve tag and target platforms
@@ -114,11 +119,12 @@ jobs:
           fi
 
           case "$TARGETS" in
-            all)     WIN=true;  LIN=true;  MAC=true ;;
-            both)    WIN=true;  LIN=true;  MAC=false ;;
-            windows) WIN=true;  LIN=false; MAC=false ;;
-            linux)   WIN=false; LIN=true;  MAC=false ;;
-            macos)   WIN=false; LIN=false; MAC=true ;;
+            all)     WIN=true;  LIN=true;  MAC=true;  AND=true ;;
+            both)    WIN=true;  LIN=true;  MAC=false; AND=false ;;
+            windows) WIN=true;  LIN=false; MAC=false; AND=false ;;
+            linux)   WIN=false; LIN=true;  MAC=false; AND=false ;;
+            macos)   WIN=false; LIN=false; MAC=true;  AND=false ;;
+            android) WIN=false; LIN=false; MAC=false; AND=true ;;
             *)
               echo "::error::Unsupported targets value: $TARGETS"
               exit 1
@@ -131,8 +137,9 @@ jobs:
             echo "windows=$WIN"
             echo "linux=$LIN"
             echo "macos=$MAC"
+            echo "android=$AND"
           } >> "$GITHUB_OUTPUT"
-          echo "Release plan: tag=$TAG ($SHA) targets=$TARGETS (windows=$WIN, linux=$LIN, macos=$MAC)"
+          echo "Release plan: tag=$TAG ($SHA) targets=$TARGETS (windows=$WIN, linux=$LIN, macos=$MAC, android=$AND)"
       # Made here, before the platforms build, so parallel jobs never race to
       # create it. A rerun reuses the draft and keeps what it already holds.
       - name: Create or reuse the draft release
@@ -391,16 +398,84 @@ jobs:
           uploadUpdaterJson: false
           uploadUpdaterSignatures: true
 
+  # One universal APK (arm64, 32-bit arm, and x86_64 for emulators and
+  # Chromebooks), signed with the release key from the repository secrets.
+  # Its .sig is the Tauri update key's signature, which installed copies
+  # check before they install an update (src-tauri/src/android_update.rs).
+  android:
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.3.14"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+      - name: Verify release version
+        env:
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          version=$(bun -e "console.log(require('./src-tauri/tauri.conf.json').version)")
+          test "$RELEASE_TAG" = "v$version"
+      - name: Build, sign and upload the APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The ANDROID_KEYSTORE secret is missing; an unsigned APK cannot be installed or updated."
+            exit 1
+          fi
+          export JAVA_HOME="$JAVA_HOME_21_X64" NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          android=src-tauri/gen/android
+          trap 'rm -f "$android/release.jks" "$android/keystore.properties"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$android/release.jks"
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > "$android/keystore.properties"
+          # Tauri's own versionCode ignores the pre-release part.
+          code=$(python3 .github/scripts/android-version-code.py "$TAG")
+          bun run tauri android build --apk --target aarch64 armv7 x86_64 \
+            --config "{\"bundle\":{\"android\":{\"versionCode\":$code}}}"
+          apk="MIA++_${TAG#v}_android.apk"
+          cp "$android/app/build/outputs/apk/universal/release/app-universal-release.apk" "$apk"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner" verify --print-certs "$apk"
+          bun run tauri signer sign "$apk"
+          gh release upload "$TAG" "$apk" "$apk.sig" --clobber
+
   # Once the checks pass and every chosen platform is uploaded, write
   # latest.json and the release notes from what the release holds. The
   # release stays a draft until it is published by hand.
   finalize:
-    needs: [plan, verify, windows, linux, macos]
+    needs: [plan, verify, windows, linux, macos, android]
     if: >-
       ${{ always() && needs.plan.result == 'success' && needs.verify.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.windows.result)
       && contains(fromJSON('["success","skipped"]'), needs.linux.result)
-      && contains(fromJSON('["success","skipped"]'), needs.macos.result) }}
+      && contains(fromJSON('["success","skipped"]'), needs.macos.result)
+      && contains(fromJSON('["success","skipped"]'), needs.android.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -1,20 +1,11 @@
+use crate::release_feed::{self, CHECK_ERROR, MAX_RELEASES_TO_PROBE};
 use semver::Version;
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-// The public Atom feed avoids GitHub's 60 req/hr REST API limit on shared
-// campus IPs. It also lists bare git tags and unpublished drafts, so each
-// candidate tag's `latest.json` is probed and 404s are skipped as unpublished.
-const RELEASE_FEED: &str = "https://github.com/miraicantsleep/miaplusplus/releases.atom";
-const RELEASE_TAG: &str = "https://github.com/miraicantsleep/miaplusplus/releases/tag/";
-const RELEASE_DOWNLOAD: &str = "https://github.com/miraicantsleep/miaplusplus/releases/download/";
-const CHECK_ERROR: &str = "Could not check for updates.";
 const DOWNLOAD_ERROR: &str = "Could not download the update.";
 const INSTALL_ERROR: &str = "Could not install the update.";
-/// Probe enough recent tags to skip several consecutive platform-only releases.
-const MAX_RELEASES_TO_PROBE: usize = 10;
-const MAX_FEED_BYTES: usize = 512 * 1024;
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -25,25 +16,6 @@ pub struct UpdateState {
 struct PreparedUpdate {
     update: Update,
     bytes: Vec<u8>,
-}
-
-/// Release tags in the feed, newer than `current` and on its channel
-/// (pre-release builds take pre-releases; stable builds only stable), newest first.
-fn newer_releases(feed: &str, current: &Version) -> Vec<(Version, String)> {
-    let mut releases: Vec<(Version, String)> = feed
-        .split(RELEASE_TAG)
-        .skip(1)
-        .filter_map(|rest| {
-            let tag = &rest[..rest.find('"')?];
-            let version = Version::parse(tag.strip_prefix('v')?).ok()?;
-            let allowed = version.cmp_precedence(current).is_gt()
-                && (version.pre.is_empty() || !current.pre.is_empty());
-            allowed.then(|| (version, tag.to_owned()))
-        })
-        .collect();
-    releases.sort_by(|(left, _), (right, _)| right.cmp_precedence(left));
-    releases.dedup_by(|a, b| a.1 == b.1);
-    releases
 }
 
 enum ReleaseCheck {
@@ -68,8 +40,7 @@ async fn check_release(
     version: &Version,
     tag: &str,
 ) -> ReleaseCheck {
-    // SemVer tags can contain '+' in their build metadata, which GitHub encodes.
-    let release_root = format!("{RELEASE_DOWNLOAD}{}/", tag.replace('+', "%2B"));
+    let release_root = release_feed::release_root(tag);
     let Ok(manifest) = Url::parse(&format!("{release_root}latest.json")) else {
         return ReleaseCheck::Failed;
     };
@@ -196,32 +167,8 @@ pub async fn desktop_update_check(
         return Ok(Some(ready.update.version.clone()));
     }
     let current = &app.package_info().version;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|_| CHECK_ERROR)?;
-    let mut feed_response = client
-        .get(RELEASE_FEED)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| CHECK_ERROR)?;
-    if feed_response
-        .content_length()
-        .is_some_and(|len| len > MAX_FEED_BYTES as u64)
-    {
-        return Err(CHECK_ERROR.into());
-    }
-    let mut feed_bytes = Vec::new();
-    while let Some(chunk) = feed_response.chunk().await.map_err(|_| CHECK_ERROR)? {
-        if feed_bytes.len().saturating_add(chunk.len()) > MAX_FEED_BYTES {
-            return Err(CHECK_ERROR.into());
-        }
-        feed_bytes.extend_from_slice(&chunk);
-    }
-    let feed = String::from_utf8(feed_bytes).map_err(|_| CHECK_ERROR)?;
-    let releases = newer_releases(&feed, current);
+    let client = release_feed::client()?;
+    let releases = release_feed::fetch_newer(&client, current).await?;
     if releases.is_empty() {
         return Ok(None);
     }
@@ -300,38 +247,6 @@ pub fn desktop_update_restart(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn feed(tags: &[&str]) -> String {
-        tags.iter()
-            .map(|tag| {
-                format!("<link rel=\"alternate\" type=\"text/html\" href=\"{RELEASE_TAG}{tag}\"/>")
-            })
-            .collect()
-    }
-
-    fn tags(feed: &str, current: &str) -> Vec<String> {
-        newer_releases(feed, &Version::parse(current).unwrap())
-            .into_iter()
-            .map(|(_, tag)| tag)
-            .collect()
-    }
-
-    #[test]
-    fn lists_newer_releases_on_the_current_channel_newest_first() {
-        let feed = feed(&[
-            "v0.1.0-alpha.9",
-            "v0.1.0-alpha.10",
-            "v0.0.9",
-            "vbackup",
-            "v0.2.0",
-        ]);
-        assert_eq!(
-            tags(&feed, "0.1.0-alpha.8"),
-            ["v0.2.0", "v0.1.0-alpha.10", "v0.1.0-alpha.9"]
-        );
-        assert_eq!(tags(&feed, "0.0.8"), ["v0.2.0", "v0.0.9"]);
-        assert!(tags(&feed, "0.2.0").is_empty());
-    }
 
     #[test]
     fn missing_target_errors_are_treated_as_unavailable() {

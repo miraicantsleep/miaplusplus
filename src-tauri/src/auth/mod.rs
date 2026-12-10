@@ -1,8 +1,12 @@
 //! ITS sign-in and connection state.
 mod apps;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod background;
 mod logout;
 mod snapshot;
 mod storage;
+#[cfg(target_os = "android")]
+pub(crate) use storage::open_android_store;
 
 use self::apps::{App, AppStatus, Connection, ConnectionState};
 use self::apps::{classroom, material_io, mia, student_connect};
@@ -18,7 +22,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroize;
 
 const PORTAL_AUTH: &str = "https://portal.its.ac.id/api/auth";
-const POLL: Duration = Duration::from_millis(400);
+// Each poll reads only local window state, never the network.
+const POLL: Duration = Duration::from_millis(250);
 pub(super) type AuthResult<T> = Result<T, String>;
 
 /// Typestate for one generation of auth work. Every `begin` starts a new
@@ -283,8 +288,33 @@ pub(crate) fn local_origin(url: &tauri::Url) -> bool {
             && url.port().is_none())
         || (cfg!(debug_assertions)
             && url.scheme() == "http"
-            && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
-            && url.port() == Some(1420))
+            && url.port() == Some(1420)
+            && dev_host(url))
+}
+/// Debug builds load the Vite server from this machine, or over the LAN
+/// from a phone, where `tauri android dev` serves it on a private address.
+fn dev_host(url: &tauri::Url) -> bool {
+    match url.host_str() {
+        Some("localhost") => true,
+        Some(host) => host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback() || ip.is_private()),
+        None => false,
+    }
+}
+/// Closing a window on Android drops its WebView but leaves its Activity
+/// open, so the sign-in Activity is finished from Kotlin (SignInPlugin.kt).
+#[cfg(target_os = "android")]
+pub struct SignInActivity(tauri::plugin::PluginHandle<tauri::Wry>);
+#[cfg(target_os = "android")]
+pub fn android_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("sign-in")
+        .setup(|app, api| {
+            let handle = api.register_android_plugin("com.mirai.miaplusplus", "SignInPlugin")?;
+            app.manage(SignInActivity(handle));
+            Ok(())
+        })
+        .build()
 }
 pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     let url = window.url().map_err(|_| "Untrusted caller")?;
@@ -294,9 +324,10 @@ pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     if !cfg!(any(
         target_os = "windows",
         target_os = "macos",
-        target_os = "linux"
+        target_os = "linux",
+        target_os = "android"
     )) {
-        return Err("Sign-in is currently supported on Windows, macOS and Linux.".into());
+        return Err("Sign-in is currently supported on Windows, macOS, Linux and Android.".into());
     }
     Ok(())
 }
@@ -405,10 +436,23 @@ fn same_account(reported: &Status, confirmed: &Status) -> bool {
 fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
     let cookies = window
         .cookies_for_url("https://my.its.ac.id/".parse().unwrap())
-        .map_err(|_| "Could not read the User session")?
+        .map_err(|_| "Could not read the User session")?;
+    session_from(cookies, cfg!(target_os = "android"))
+}
+/// Android's WebView reports only `name=value` for the cookies sent to a
+/// URL, so with `hostless` a cookie without a domain counts as my.its.ac.id's.
+fn session_from(
+    cookies: Vec<tauri::webview::Cookie<'static>>,
+    hostless: bool,
+) -> AuthResult<Session> {
+    let cookies = cookies
         .into_iter()
         .filter_map(|mut c| {
-            let domain = c.domain()?.to_owned();
+            let domain = match c.domain() {
+                Some(domain) => domain.to_owned(),
+                None if hostless => "my.its.ac.id".to_owned(),
+                None => return None,
+            };
             let host = domain.trim_start_matches('.');
             if host != "my.its.ac.id" || c.name() != "session" {
                 return None;
@@ -426,8 +470,11 @@ fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
     }
     .central_only()
 }
+/// The wait after `failures` portal checks that did not find a signed-in
+/// account. The portal often needs a moment after the redirect before it
+/// reports the account, so the first retries come quickly.
 fn probe_delay(failures: u32) -> Duration {
-    Duration::from_secs(2u64.saturating_pow(failures).min(30))
+    Duration::from_millis(250u64.saturating_mul(1 << failures.min(7)).min(30_000))
 }
 fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     let saved = auth(app).session.clone();
@@ -451,10 +498,20 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     .on_navigation(|url| url.as_str() == "about:blank" || allowed(url));
     #[cfg(target_os = "windows")]
     let builder = builder.data_directory(profile.path().to_owned());
+    // Android opens each window in its own Activity; the class is declared in
+    // gen/android (SignInActivity.kt), and Back or closing it ends sign-in.
+    #[cfg(target_os = "android")]
+    let builder = builder.activity_name("SignInActivity");
     let window = builder.build().map_err(|_| "Could not open ITS sign-in")?;
+    // Set once the session is captured: the window is then closed by us, and
+    // its closing must not cancel the identity check that follows.
+    let captured = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let close_app = app.clone();
+    let closed_by_us = captured.clone();
     window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
+        if matches!(event, tauri::WindowEvent::Destroyed)
+            && !closed_by_us.load(std::sync::atomic::Ordering::SeqCst)
+        {
             let app = close_app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 let mut inner = auth(&app);
@@ -470,9 +527,13 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
         if !active(app, id) {
             return Err("Sign-in cancelled".into());
         }
+        // Android's WebView cannot set cookies; its shared store keeps them.
+        #[cfg(not(target_os = "android"))]
         if let Some(session) = saved {
             storage::restore_cookies(&window, &session)?;
         }
+        #[cfg(target_os = "android")]
+        drop(saved);
         if !active(app, id) {
             return Err("Sign-in cancelled".into());
         }
@@ -492,6 +553,10 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
                 ) {
                     Ok(status) if status.state == Phase::SignedIn => {
                         let session = capture(&window)?;
+                        // Nothing more is needed from the page, so it closes
+                        // now instead of after the identity check.
+                        captured.store(true, std::sync::atomic::Ordering::SeqCst);
+                        close_sign_in(app, &window);
                         return confirm_identity(app, &status, session);
                     }
                     Err(error) => {
@@ -507,9 +572,12 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
                     _ => {}
                 }
                 failures = failures.saturating_add(1);
-            }
-            let until = deadline.min(Instant::now() + probe_delay(failures));
-            while active(app, id) && Instant::now() < until {
+                let until = deadline.min(Instant::now() + probe_delay(failures));
+                while active(app, id) && Instant::now() < until {
+                    std::thread::sleep(POLL);
+                }
+            } else {
+                // Only the window's address is read here, so check often.
                 std::thread::sleep(POLL);
             }
         }
@@ -517,8 +585,21 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     })();
     // Publish success before Destroyed can cancel it.
     finish(app, id, result, true);
-    let _ = window.close();
+    if !captured.load(std::sync::atomic::Ordering::SeqCst) {
+        close_sign_in(app, &window);
+    }
     Ok(())
+}
+/// Closes the sign-in window and brings the app back to the front.
+fn close_sign_in(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
+    let _ = window.close();
+    #[cfg(target_os = "android")]
+    if let Some(activity) = app.try_state::<SignInActivity>() {
+        let _ = activity.0.run_mobile_plugin::<()>("finish", ());
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_focus();
+    }
 }
 fn finish(
     app: &tauri::AppHandle,
@@ -827,11 +908,15 @@ pub async fn classroom_download_material(
     url: String,
     suggested_name: Option<String>,
 ) -> AuthResult<material_io::DownloadedMaterial> {
+    // Android saves into the app cache first; see android_downloads.rs.
+    #[cfg(target_os = "android")]
+    let download_dir = crate::android_downloads::staging(&app)?;
+    #[cfg(not(target_os = "android"))]
     let download_dir = app
         .path()
         .download_dir()
         .map_err(|_| "Could not locate your Downloads folder.".to_string())?;
-    app_request(
+    let saved = app_request(
         &app,
         &window,
         App::Classroom,
@@ -846,7 +931,23 @@ pub async fn classroom_download_material(
                 .await
         },
     )
-    .await
+    .await?;
+    #[cfg(target_os = "android")]
+    let saved = {
+        let handle = app.clone();
+        let (path, filename) = (saved.path, saved.filename);
+        let (path, filename) = tauri::async_runtime::spawn_blocking(move || {
+            crate::android_downloads::publish(&handle, path, filename)
+        })
+        .await
+        .map_err(|_| "Could not save the file to Downloads.".to_string())??;
+        material_io::DownloadedMaterial {
+            path,
+            filename,
+            bytes: saved.bytes,
+        }
+    };
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -1295,6 +1396,34 @@ mod tests {
         assert!(!inner.cancel.is_cancelled());
     }
     #[test]
+    fn hostless_cookies_count_only_where_the_platform_omits_domains() {
+        let cookies = || {
+            vec![
+                tauri::webview::Cookie::parse("other=1".to_owned()).unwrap(),
+                tauri::webview::Cookie::parse("session=central".to_owned()).unwrap(),
+            ]
+        };
+        let session = session_from(cookies(), true).unwrap();
+        assert_eq!(session.cookies.len(), 1);
+        assert_eq!(session.cookies[0].0, "https://my.its.ac.id/");
+        let cookie = tauri::webview::Cookie::parse(session.cookies[0].1.clone()).unwrap();
+        assert_eq!(cookie.name(), "session");
+        assert_eq!(cookie.value(), "central");
+        assert!(session_from(cookies(), false).is_err());
+    }
+    #[test]
+    fn dev_origins_are_local_or_private_only() {
+        let origin = |url: &str| local_origin(&url.parse().unwrap());
+        assert!(origin("tauri://localhost"));
+        assert!(origin("http://tauri.localhost"));
+        assert!(origin("http://127.0.0.1:1420"));
+        assert!(origin("http://192.168.1.20:1420"));
+        assert!(origin("http://10.0.2.2:1420"));
+        assert!(!origin("http://8.8.8.8:1420"));
+        assert!(!origin("http://192.168.1.20:8080"));
+        assert!(!origin("http://evil.example:1420"));
+    }
+    #[test]
     fn snapshots_keep_only_the_exact_central_sso_cookie() {
         let session = Session {
             version: 1,
@@ -1376,9 +1505,10 @@ mod tests {
     }
     #[test]
     fn verification_retries_back_off_and_are_bounded() {
-        assert_eq!(probe_delay(0), Duration::from_secs(1));
-        assert_eq!(probe_delay(1), Duration::from_secs(2));
-        assert_eq!(probe_delay(4), Duration::from_secs(16));
+        assert_eq!(probe_delay(1), Duration::from_millis(500));
+        assert_eq!(probe_delay(2), Duration::from_secs(1));
+        assert_eq!(probe_delay(5), Duration::from_secs(8));
+        assert_eq!(probe_delay(7), Duration::from_secs(30));
         assert_eq!(probe_delay(100), Duration::from_secs(30));
     }
     #[test]

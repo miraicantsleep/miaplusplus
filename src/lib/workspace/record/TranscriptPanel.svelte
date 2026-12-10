@@ -87,7 +87,7 @@
   <p class="note">{t("No grades published yet.")}</p>
 {:else}
   <div class="top">
-    <dl class="facts num">
+    <dl class="totals num">
       <div>
         <dt>{t("Courses")}</dt>
         <dd>{courses.length}</dd>
@@ -188,16 +188,17 @@
     gap: var(--space-3) var(--space-6);
     margin-bottom: var(--space-3);
   }
-  .facts {
+  /* Not the shared .facts run: these are labelled totals, with no dots. */
+  .totals {
     display: flex;
     gap: var(--space-6);
     margin: 0;
   }
-  .facts dt {
+  .totals dt {
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
-  .facts dd {
+  .totals dd {
     margin: 0;
     font-size: var(--text-md);
     font-weight: 600;

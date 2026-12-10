@@ -10,6 +10,11 @@ const SNAPSHOT_KEY_ACCOUNT: &str = "snapshot-key-v1";
 const MAX_SECRET: usize = 2560;
 const STORE_ERROR: &str = "Could not access secure session storage. Please try again.";
 
+// Android uses keyring-core's Keystore-backed store, which mirrors keyring's API.
+#[cfg(target_os = "android")]
+use keyring_core as keyring;
+
+#[cfg(not(target_os = "android"))]
 fn entry(account: &str) -> Result<keyring::Entry, String> {
     if !cfg!(any(
         target_os = "windows",
@@ -20,6 +25,69 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
         return Err("Secure session storage is unavailable on this platform.".into());
     }
     keyring::Entry::new(SERVICE, account).map_err(|_| STORE_ERROR.into())
+}
+#[cfg(target_os = "android")]
+static STORE: std::sync::OnceLock<Option<std::sync::Arc<keyring::CredentialStore>>> =
+    std::sync::OnceLock::new();
+/// SharedPreferences encrypted with an Android Keystore key. Tauri has
+/// already initialised the NDK context the store needs, or the background
+/// check opened the store with its own context ([`open_android_store`]).
+#[cfg(target_os = "android")]
+fn entry(account: &str) -> Result<keyring::Entry, String> {
+    let store = STORE
+        .get_or_init(|| {
+            android_native_keyring_store::Store::new()
+                .ok()
+                .map(|store| store as std::sync::Arc<keyring::CredentialStore>)
+        })
+        .as_ref()
+        .ok_or(STORE_ERROR)?;
+    keyring::Entry::new_in_store(store, SERVICE, account).map_err(|_| STORE_ERROR.into())
+}
+/// Opens the store for the background check, which runs without the app's
+/// activity and so without the NDK context. The same store then serves the
+/// app if it opens in this process. A failure is not remembered, so the app
+/// still opens the store its own way.
+#[cfg(target_os = "android")]
+pub(crate) fn open_android_store(
+    env: &mut jni::JNIEnv,
+    context: &jni::objects::JObject,
+) -> Result<(), String> {
+    use android_native_keyring_store::{AndroidContext, Store, by_store::store::StoreConfig};
+    if STORE.get().is_some() {
+        return Ok(());
+    }
+    let context = AndroidContext::new(env, context).map_err(|_| STORE_ERROR)?;
+    let store =
+        Store::new_with_context(context, StoreConfig::default()).map_err(|_| STORE_ERROR)?;
+    let _ = STORE.set(Some(store as std::sync::Arc<keyring::CredentialStore>));
+    Ok(())
+}
+/// Whether the Android store can never read this entry again: its Keystore
+/// key was invalidated or is missing (app data restored onto another phone),
+/// or the stored bytes are damaged.
+#[cfg(any(target_os = "android", test))]
+fn unreadable(err: &keyring_core::Error) -> bool {
+    matches!(
+        err,
+        keyring_core::Error::PlatformFailure(_) | keyring_core::Error::BadDataFormat(..)
+    )
+}
+/// Such an entry is dropped and read as absent, so the user signs in again
+/// instead of seeing a storage error on every launch.
+#[cfg(target_os = "android")]
+fn lost(account: &str, err: &keyring::Error) -> bool {
+    if !unreadable(err) {
+        return false;
+    }
+    if let Ok(entry) = entry(account) {
+        let _ = entry.delete_credential();
+    }
+    true
+}
+#[cfg(not(target_os = "android"))]
+fn lost(_: &str, _: &keyring::Error) -> bool {
+    false
 }
 fn write(account: &str, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_SECRET {
@@ -79,6 +147,7 @@ pub(super) fn load() -> Result<Option<Session>, String> {
             session.central_only().map(Some)
         }
         Err(keyring::Error::NoEntry) => Ok(None),
+        Err(err) if lost(ACCOUNT, &err) => Ok(None),
         Err(_) => Err(STORE_ERROR.into()),
     }
 }
@@ -112,6 +181,7 @@ pub(super) fn load_snapshot_key() -> Result<Option<Zeroizing<[u8; 32]>>, String>
             Ok(Some(Zeroizing::new(array)))
         }
         Err(keyring::Error::NoEntry) => Ok(None),
+        Err(err) if lost(SNAPSHOT_KEY_ACCOUNT, &err) => Ok(None),
         Err(_) => Err(STORE_ERROR.into()),
     }
 }
@@ -127,6 +197,7 @@ pub(super) fn get_or_create_snapshot_key() -> Result<Zeroizing<[u8; 32]>, String
             }
         }
         Err(keyring::Error::NoEntry) => {}
+        Err(err) if lost(SNAPSHOT_KEY_ACCOUNT, &err) => {}
         Err(_) => return Err(STORE_ERROR.into()),
     }
     let mut key = Zeroizing::new([0u8; 32]);
@@ -143,6 +214,7 @@ pub(super) fn clear_snapshot_key() {
     }
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 fn restored_cookie(origin: &str, raw: &str) -> Result<tauri::webview::Cookie<'static>, String> {
     let url = tauri::Url::parse(origin).map_err(|_| "Invalid stored session")?;
     let host = url
@@ -163,6 +235,8 @@ fn restored_cookie(origin: &str, raw: &str) -> Result<tauri::webview::Cookie<'st
     }
     Ok(cookie)
 }
+// Android's WebView keeps cookies in its own shared store.
+#[cfg(not(target_os = "android"))]
 pub(super) fn restore_cookies(
     window: &tauri::WebviewWindow,
     session: &Session,
@@ -187,6 +261,16 @@ mod tests {
                 format!("session={value}; Path=/; Secure; HttpOnly"),
             )],
         }
+    }
+    #[test]
+    fn unreadable_android_entries_read_as_signed_out() {
+        use keyring_core::Error;
+        let damaged = || Box::new(std::io::Error::other("damaged")) as _;
+        assert!(unreadable(&Error::PlatformFailure(damaged())));
+        assert!(unreadable(&Error::BadDataFormat(vec![1], damaged())));
+        // A locked or missing store is not a lost session.
+        assert!(!unreadable(&Error::NoStorageAccess(damaged())));
+        assert!(!unreadable(&Error::NoEntry));
     }
     #[test]
     fn preparation_rejects_oversized_or_invalid_sessions() {

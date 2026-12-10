@@ -186,3 +186,39 @@ function addWeeks(date: string, weeks: number) {
   value.setUTCDate(value.getUTCDate() + weeks * 7);
   return value.toISOString().slice(0, 10);
 }
+
+describe("classEvents", () => {
+  const friday = {
+    nama_hari_en: "Friday",
+    nama_hari: "Jumat",
+    tanggal: "2026-12-04",
+    jam_mulai: "10:00",
+    jam_selesai: "12:00",
+    kode_ruang: "IF-102",
+  };
+
+  it("gives this week's classes by default", () => {
+    expect(classEvents([course()], today).map((event) => event.date)).toEqual([
+      "2026-11-30",
+    ]);
+  });
+
+  it("repeats weekly classes over the requested weeks, dated ones once", () => {
+    const events = classEvents([course({ jadwal_khusus: [friday] })], today, 2);
+    expect(events.map((event) => `${event.date} ${event.time}`)).toEqual([
+      "2026-12-04 10:00",
+      "2026-11-30 07:00",
+      "2026-12-07 07:00",
+    ]);
+    expect(new Set(events.map((event) => event.id)).size).toBe(3);
+  });
+
+  it("lets a dated change replace only its own week's weekly class", () => {
+    const moved = { ...friday, tanggal: "2026-12-07", jam_mulai: "07:00" };
+    const events = classEvents([course({ jadwal_khusus: [moved] })], today, 2);
+    expect(events.map((event) => `${event.date} ${event.time}`)).toEqual([
+      "2026-12-07 07:00",
+      "2026-11-30 07:00",
+    ]);
+  });
+});

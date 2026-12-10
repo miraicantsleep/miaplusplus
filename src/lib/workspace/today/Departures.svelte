@@ -82,6 +82,24 @@
   }
 </script>
 
+<!-- Rendered in the status column, or, in a narrow board, on the line under
+     the title; CSS shows exactly one, so it is read once. -->
+{#snippet status(event: AgendaEvent, state: Standing, deadline: boolean)}
+  {#if state === "now"}<span class="live pulse" aria-hidden="true"
+    ></span>{:else if state === "done" && !deadline}<Icon
+      name="check"
+      size={12}
+    />{/if}
+  <span class="status-text">
+    {#if state === "now"}<span class="sr-only"
+        >{t("In progress.")}
+      </span>{:else if state === "next"}<span class="next-label"
+        >{t("Next")}</span
+      >
+    {/if}{statusText(event, state)}
+  </span>
+{/snippet}
+
 <ol class="board" class:dense class:flush aria-label={label}>
   {#if !dense}
     <li class="columns" aria-hidden="true">
@@ -100,18 +118,20 @@
         class:finished={isFinished(event)}
         onclick={() => onselect(event)}
       >
+        <!-- A deadline's flag sits where a class shows its end, so every
+             start time lines up down the column. -->
         <span class="time num">
-          <span class="start">
-            {#if deadline}<Icon name="flag" size={12} weight="fill" />{/if}
-            {event.time}
-          </span>
-          {#if event.endTime}<span class="end">{event.endTime}</span>{/if}
+          <span class="start">{event.time}</span>
+          {#if deadline}<span class="end flag"
+              ><Icon name="flag" size={12} weight="fill" /></span
+            >{:else if event.endTime}<span class="end">{event.endTime}</span
+            >{/if}
         </span>
         <span class="course">
           <CourseTag name={courseOf(event)} />
           <span class="names">
             <span class="title">{event.title}</span>
-            <span class="sub"
+            <span class="sub" class:roomed={!deadline && event.location}
               ><span class="sub-text"
                 >{deadline
                   ? event.course
@@ -120,7 +140,9 @@
                     : duration(event.time, event.endTime) || t("Class")}</span
               >{#if event.location}<span class="sub-room"
                   ><span class="plate small">{event.location}</span></span
-                >{/if}</span
+                >{/if}<span class="sub-status"
+                >{@render status(event, state, deadline)}</span
+              ></span
             >
           </span>
         </span>
@@ -129,21 +151,7 @@
             {#if event.location}<span class="plate">{event.location}</span>{/if}
           </span>
         {/if}
-        <span class="status">
-          {#if state === "now"}<span class="live pulse" aria-hidden="true"
-            ></span>{:else if state === "done" && !deadline}<Icon
-              name="check"
-              size={12}
-            />{/if}
-          <span class="status-text">
-            {#if state === "now"}<span class="sr-only"
-                >{t("In progress.")}
-              </span>{:else if state === "next"}<span class="next-label"
-                >{t("Next")}</span
-              >
-            {/if}{statusText(event, state)}
-          </span>
-        </span>
+        <span class="status">{@render status(event, state, deadline)}</span>
         {#if state === "now" && !deadline}
           <span
             class="elapsed"
@@ -175,6 +183,23 @@
   }
   .flush .row {
     border-radius: var(--radius-md);
+  }
+  /* A flush row's hairline keeps to the text's edges: drawn as the row's
+     border it would bend round the row's rounded corners. */
+  .flush li + li .row {
+    border-top: 0;
+  }
+  .flush li + li .row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: var(--row-inset);
+    border-top: 1px solid var(--line);
+  }
+  .flush li + li .next::before,
+  .flush li + li .now::before,
+  .flush li:has(.next, .now) + li .row::before {
+    border-top-color: transparent;
   }
   /* Keep overlapping live classes cleanly joined with a rounded outer frame. */
   .flush li:has(.now) + li .now {
@@ -219,9 +244,15 @@
     text-align: start;
     transition: background-color var(--dur-1) var(--ease-out);
   }
+  /* A dense row keeps its text a --space-2 from its hairlines, by the ink
+     (see --ink-air). A room plate's frame sits on the bottom edge of its
+     line with no air under it, so the row pads it by the full step. */
   .dense .row {
     min-height: 2.75rem;
-    padding-block: var(--space-1-5);
+    padding-block: calc(var(--space-2) - var(--ink-air));
+  }
+  .dense .row:has(.sub-room) {
+    padding-bottom: var(--space-2);
   }
   .row:hover {
     background: var(--hover);
@@ -247,8 +278,10 @@
   .dense .start {
     font-size: var(--text-sm);
   }
-  .start :global(.icon) {
-    color: var(--fg-muted);
+  .flag {
+    display: flex;
+    align-items: center;
+    min-height: calc(var(--text-xs) * 1.5);
   }
   .end {
     color: var(--fg-muted);
@@ -309,6 +342,10 @@
   }
   .sub-room {
     flex: none;
+  }
+  /* The status's second home, used only by a narrow board. */
+  .sub-status {
+    display: none;
   }
   .board:not(.dense) .sub-room {
     display: none;
@@ -391,37 +428,83 @@
     .room {
       display: none;
     }
-    .board:not(.dense) .sub-room {
-      display: inline;
+    /* The room comes last on its line, after when: a row's bottom edge
+       then always meets the plate, whose frame the padding below allows
+       for, even when a long room wraps onto a line of its own. */
+    .board:not(.dense) .sub-room,
+    .dense .sub-room {
+      display: inline-flex;
+      align-items: center;
+      order: 1;
     }
-    .row {
-      --title-line: calc(var(--text-base) * 1.5);
-      grid-template-rows: auto auto;
-      row-gap: var(--space-1);
-      align-items: start;
+    /* Every narrow row, dense or not, keeps the list rhythm: its text sits
+       --list-row-space from the hairline above and below it. */
+    .board .row {
+      padding-block: calc(var(--list-row-space) - var(--ink-air));
     }
-    .dense .row {
-      --title-line: calc(var(--text-sm) * 1.5);
+    .board .row:has(.sub-room) {
+      padding-bottom: var(--list-row-space);
     }
-    /* Stacked rows read along their first line: the start time and the
-       course tag centre on the title's line instead of floating between
-       the title and the line under it. */
-    .start {
-      min-height: var(--title-line);
+    /* Two lines a row: the title, then where (or which course) and when.
+       The tag already names the course, so a class with a room drops its
+       second name. */
+    .status,
+    .sub.roomed .sub-text {
+      display: none;
     }
-    .course {
-      align-items: flex-start;
+    /* The line under the title is a run of facts: it wraps rather than
+       run off the screen, and a fact that starts a line drops its dot. */
+    .sub {
+      --fact-sep: 0.875rem;
+      flex-wrap: wrap;
+      gap: 0.125rem var(--fact-sep);
+      margin-top: 0.125rem;
+      overflow-x: clip;
     }
-    .course > :global(.tag) {
-      margin-top: calc((var(--title-line) - 1.125rem) / 2);
+    .sub > * {
+      margin-inline-start: calc(var(--fact-sep) * -1);
+      padding-inline-start: var(--fact-sep);
     }
-    .status {
-      grid-row: 2;
-      grid-column: 2;
-      justify-content: flex-start;
-      /* Line up with the title, past the course tag. */
-      padding-inline-start: calc(2.25rem + var(--space-2-5, 0.625rem));
-      font-size: var(--text-xs);
+    /* A course name gives way to the status before the status wraps. */
+    .sub-text {
+      flex: 1 1 0;
+      min-width: 4.5rem;
+      max-width: max-content;
+    }
+    .sub-status {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: var(--space-1);
+      white-space: nowrap;
+    }
+    .sub-status::before,
+    .sub-room::before {
+      content: "·";
+      content: "·" / "";
+      display: inline-block;
+      width: var(--fact-sep);
+      margin-inline-start: calc(var(--fact-sep) * -1);
+      color: var(--fg-faint);
+      text-align: center;
+    }
+    .sub-status::before {
+      margin-inline-end: calc(var(--space-1) * -1);
+    }
+    /* The tint already marks the next row; its label stays for screen
+       readers. */
+    .sub-status .next-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .next .sub-status,
+    .now .sub-status {
+      color: var(--accent-ink);
+      font-weight: 500;
     }
   }
   @media (forced-colors: active) {

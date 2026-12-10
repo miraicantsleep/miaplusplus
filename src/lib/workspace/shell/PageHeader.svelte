@@ -10,19 +10,45 @@
     context,
     actions,
     toolbar,
+    stickyToolbar = false,
   }: {
     title: string;
     context?: Snippet;
     actions?: Snippet;
     /** A second row for view controls, still inside the sticky header. */
     toolbar?: Snippet;
+    /** On a phone, keep the toolbar in reach under the top bar while the
+     *  title scrolls away. */
+    stickyToolbar?: boolean;
   } = $props();
+
+  /** The title row's height: how far the header rides up before it sticks. */
+  let titleHeight = $state(0);
+  /** Whether the title has gone under the top bar, so the toolbar floats. */
+  let stuck = $state(false);
+  let titleRow = $state<HTMLElement>();
+
+  $effect(() => {
+    if (!stickyToolbar || !titleRow) return;
+    const topBar = document.querySelector<HTMLElement>(".topbar");
+    const observer = new IntersectionObserver(
+      ([entry]) => (stuck = !entry.isIntersecting),
+      { rootMargin: `-${topBar?.offsetHeight ?? 0}px 0px 0px 0px` },
+    );
+    observer.observe(titleRow);
+    return () => observer.disconnect();
+  });
 </script>
 
 <svelte:head><title>{title} · MIA++</title></svelte:head>
 
-<header class="page-header">
-  <div class="row">
+<header
+  class="page-header"
+  class:sticky-toolbar={stickyToolbar && !!toolbar}
+  class:stuck
+  style:--title-height={stickyToolbar ? `${titleHeight}px` : undefined}
+>
+  <div class="row" bind:this={titleRow} bind:offsetHeight={titleHeight}>
     <div class="heading">
       <h1 id="page-title" tabindex="-1">{title}</h1>
       {#if context}<p class="context">{@render context()}</p>{/if}
@@ -39,9 +65,13 @@
     z-index: 20;
     padding-inline: var(--page-gutter);
     border-bottom: 1px solid var(--line);
-    background: color-mix(in oklch, var(--bg) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(
+      in oklch,
+      var(--bg) var(--bar-fill, 92%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bar-blur);
+    backdrop-filter: var(--bar-blur);
   }
   .row {
     display: flex;
@@ -135,6 +165,27 @@
     /* Controls sit clear of the title block, not against it. */
     .toolbar {
       padding-top: var(--space-3);
+    }
+    /* The header rides up until only its toolbar shows, a --space-2 under
+       the top bar, and stays there; a hairline parts it from the page
+       once the page runs under it. */
+    .sticky-toolbar {
+      position: sticky;
+      top: calc(
+        3rem + env(safe-area-inset-top) - var(--title-height) - var(--space-1)
+      );
+      background: color-mix(
+        in oklch,
+        var(--bg) var(--bar-fill, 92%),
+        transparent
+      );
+      -webkit-backdrop-filter: var(--bar-blur);
+      backdrop-filter: var(--bar-blur);
+      border-bottom: 1px solid transparent;
+      transition: border-color var(--dur-1) var(--ease-out);
+    }
+    .sticky-toolbar.stuck {
+      border-bottom-color: var(--line);
     }
   }
 </style>

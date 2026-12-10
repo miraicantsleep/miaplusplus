@@ -122,5 +122,10 @@
     .sheet-footer {
       padding: var(--space-3) var(--space-4);
     }
+    /* Actions share each row to the sheet's edges, so a ghost action that
+       wraps lines up with the rest instead of sitting inset by its padding. */
+    .sheet-footer > :global(.btn) {
+      flex: 1 1 auto;
+    }
   }
 </style>

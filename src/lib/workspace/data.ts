@@ -155,8 +155,21 @@ export type StudyTerm = {
   ips: number | null;
 };
 
+// Building an Intl.DateTimeFormat is slow next to using one, and list views
+// format thousands of dates, so each locale and option set is built once.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let made = formatters.get(key);
+  if (!made) {
+    made = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, made);
+  }
+  return made;
+}
+
 export function jakartaToday(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en", {
+  const parts = formatter("en", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
     month: "2-digit",
@@ -183,7 +196,7 @@ export function formatDay(
   options: Intl.DateTimeFormatOptions,
   locale = "en-GB",
 ) {
-  return new Intl.DateTimeFormat(locale, {
+  return formatter(locale, {
     ...options,
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
@@ -194,7 +207,7 @@ export function eventTimestamp(event: AgendaEvent): number {
 }
 
 export function formatJakartaTime(date: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
+  return formatter("en-GB", {
     timeZone: "Asia/Jakarta",
     hour: "2-digit",
     minute: "2-digit",
@@ -373,9 +386,14 @@ export function miaTime(value: string | null) {
   if (match) return `${match[1].padStart(2, "0")}:${match[2]}`;
 }
 
+/**
+ * Classes from the week of `today`, and weekly ones repeated over `weeks`
+ * weeks from that Monday. A dated class replaces the weekly one it falls on.
+ */
 export function classEvents(
   courses: MiaCourse[],
   today: string,
+  weeks = 1,
 ): AgendaEvent[] {
   const monday = mondayOf(today);
   const events: AgendaEvent[] = [];
@@ -395,33 +413,39 @@ export function classEvents(
             names.includes(slot.nama_hari_en?.trim().toLowerCase() ?? "") ||
             names.includes(slot.nama_hari?.trim().toLowerCase() ?? ""),
         );
-        const date =
+        const dates =
           kind === "dated"
-            ? miaDate(slot.tanggal)
+            ? [miaDate(slot.tanggal)]
             : weekday >= 0
-              ? addDays(monday, weekday)
-              : undefined;
+              ? Array.from({ length: weeks }, (_, week) =>
+                  addDays(monday, weekday + 7 * week),
+                )
+              : [];
         const time = miaTime(slot.jam_mulai);
         const endTime = miaTime(slot.jam_selesai);
-        if (
-          !date ||
-          !time ||
-          (kind === "recurring" && specialStarts.has(`${date}T${time}`))
-        )
-          return;
-        events.push({
-          id: `mia-${course.kode_mk}-${course.kelas}-${kind}-${index}`,
-          kind: "class",
-          title: course.nama_mk,
-          course: course.kode_mk,
-          date,
-          time,
-          endTime,
-          location: slot.kode_ruang || undefined,
-          lecturers: (course.pengajar ?? []).map(lecturerName).filter(Boolean),
-          courseCode: course.kode_mk,
-          classLetter: course.kelas,
-          url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
+        dates.forEach((date, week) => {
+          if (
+            !date ||
+            !time ||
+            (kind === "recurring" && specialStarts.has(`${date}T${time}`))
+          )
+            return;
+          events.push({
+            id: `mia-${course.kode_mk}-${course.kelas}-${kind}-${index}${week ? `-${week}` : ""}`,
+            kind: "class",
+            title: course.nama_mk,
+            course: course.kode_mk,
+            date,
+            time,
+            endTime,
+            location: slot.kode_ruang || undefined,
+            lecturers: (course.pengajar ?? [])
+              .map(lecturerName)
+              .filter(Boolean),
+            courseCode: course.kode_mk,
+            classLetter: course.kelas,
+            url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
+          });
         });
       });
     }
@@ -737,7 +761,7 @@ export function sampleAttendanceStats(id: string): AttendanceStats {
 /* SKEM (Kemahasiswaan). */
 export const skemStatuses = {
   not_started: "Not started",
-  not_submitted: "Not submitted",
+  not_submitted: "Not yet submitted",
   unavailable: "Unavailable",
   in_review: "In review",
   approved: "Approved",

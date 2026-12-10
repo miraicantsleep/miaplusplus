@@ -112,3 +112,37 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check:rust
       - run: bun run tauri build --debug --no-bundle
+
+  # Android builds the same crate for the NDK plus the Kotlin plugins, so it
+  # gets clippy for the phone target and a debug APK for one ABI. Tests run
+  # on the desktop jobs; they cannot run on the runner for this target.
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.3.14"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-linux-android
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri -> target
+          shared-key: checks-android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+      - name: Clippy for Android
+        run: |
+          ndk="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$ndk/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$ndk/llvm-ar"
+          cargo clippy --locked --manifest-path src-tauri/Cargo.toml \
+            --target aarch64-linux-android --all-targets -- -D warnings
+      - name: Debug APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          bun run tauri android build --debug --apk --target aarch64

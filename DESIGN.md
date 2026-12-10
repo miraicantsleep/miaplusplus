@@ -246,6 +246,7 @@ Rules:
 - The Plate Rule. Geist Mono appears only on room plates, course codes and keycaps.
 - The Serif Title Rule. Geist Serif, at 400 only, names the page and the one item a view is about; figures, labels and controls stay in Geist.
 - The Grounded Page Rule. Panels, boards and grids never cast a shadow at rest.
+- The List Rhythm Rule. Lists space by the ink, on three steps from `tokens.css`: text sits `--list-row-space` (12px) from each hairline or tint edge, a group such as a day opens `--list-break` (24px) above its heading, and a section opens `--section-break` (48px) with its heading `--list-break` above its content. Headings are trimmed to their capitals and baseline (`text-box`); rows pad by the step less `--ink-air`, and by the full step under a room plate.
 Elevation:
 - Seat: --shadow-xs
 - Popover: --shadow-popover

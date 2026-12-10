@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { invoke } from "@tauri-apps/api/core";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { android } from "$lib/platform";
   import { toast } from "svelte-sonner";
   import { errorMessage } from "$lib/errors";
   import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
@@ -112,10 +113,23 @@
         );
         toast.success(t("Saved {file}", { file: saved.filename }), {
           description: t("Saved to Downloads."),
-          action: {
-            label: t("Show in folder"),
-            onClick: () => void revealItemInDir(saved.path).catch(() => {}),
-          },
+          // On Android the path is a Downloads entry, opened in another app.
+          action: android
+            ? {
+                label: t("Open"),
+                onClick: () =>
+                  void invoke("android_open_download", {
+                    uri: saved.path,
+                  }).catch((err) =>
+                    toast.error(
+                      errorMessage(err, "This file cannot be opened."),
+                    ),
+                  ),
+              }
+            : {
+                label: t("Show in folder"),
+                onClick: () => void revealItemInDir(saved.path).catch(() => {}),
+              },
         });
       } catch (err) {
         toast.error(
@@ -673,6 +687,7 @@
                 placeholder={t("Filter by name or course")}
                 shortcut="/"
               />
+              <span class="search-rule" aria-hidden="true"></span>
             </div>
 
             {#if searching && !wide.current}
@@ -896,6 +911,10 @@
     gap: var(--space-3);
     padding: var(--space-3);
   }
+  /* The filter's stuck hairline, drawn only on a phone. */
+  .search-rule {
+    display: none;
+  }
   .lead-icon {
     display: inline-grid;
     place-items: center;
@@ -923,9 +942,13 @@
     gap: var(--space-3);
     min-height: var(--header-height);
     padding: 0 var(--page-gutter);
-    background: color-mix(in oklch, var(--bg) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(
+      in oklch,
+      var(--bg) var(--bar-fill, 92%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bar-blur);
+    backdrop-filter: var(--bar-blur);
     border-bottom: 1px solid var(--line);
   }
   .back {
@@ -957,9 +980,41 @@
     gap: var(--space-2);
   }
   @media (max-width: 47.99rem) {
+    /* Under the phone's top bar, which is as tall as the status bar too. */
     .sub-topbar {
-      top: 3rem;
+      top: calc(3rem + env(safe-area-inset-top));
       min-height: 2.75rem;
+    }
+    /* The filter stays in reach under the top bar as the courses scroll,
+       on a strip of the bar's own glass; a hairline parts it from the list
+       once the list runs under it. */
+    .master:not(.has-detail) .search {
+      position: sticky;
+      top: calc(3rem + env(safe-area-inset-top));
+      z-index: 10;
+      container-type: scroll-state;
+      margin: calc(var(--space-2) * -1) calc(var(--page-gutter) * -1);
+      padding: var(--space-2) var(--page-gutter);
+      background: color-mix(
+        in oklch,
+        var(--bg) var(--bar-fill, 92%),
+        transparent
+      );
+      -webkit-backdrop-filter: var(--bar-blur);
+      backdrop-filter: var(--bar-blur);
+    }
+    .search-rule {
+      display: block;
+      position: absolute;
+      inset: auto 0 0;
+      border-bottom: 1px solid var(--line);
+      opacity: 0;
+      transition: opacity var(--dur-1) var(--ease-out);
+    }
+    @container scroll-state(stuck: top) {
+      .search-rule {
+        opacity: 1;
+      }
     }
     .pane-head {
       padding: var(--space-4);
@@ -969,6 +1024,19 @@
     }
     .pane .item {
       padding-inline: var(--space-4);
+    }
+    /* The sort gets its own row under the course name: drawn across it,
+       not left floating at the far end. */
+    .pane-actions {
+      flex: 1 1 100%;
+      margin-inline-start: 0;
+    }
+    .pane-actions :global(.segmented) {
+      display: flex;
+      flex: 1;
+    }
+    .pane-actions :global(.segmented button) {
+      flex: 1 1 0;
     }
   }
   @media (pointer: coarse) {
@@ -1194,6 +1262,13 @@
       align-items: center;
       min-height: var(--target-touch);
       padding-inline: var(--space-3);
+    }
+  }
+  /* A phone row is too narrow for the label and every choice on one line:
+     the label goes above, so the choices stay together on the next. */
+  @media (max-width: 47.99rem) {
+    .variant-label {
+      flex-basis: 100%;
     }
   }
 </style>

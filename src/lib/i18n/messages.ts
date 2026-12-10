@@ -40,6 +40,10 @@ export const indonesian = {
     "Akses lokasi belum diizinkan. Izinkan di System Settings › Privacy & Security › Location Services.",
   "Your location could not be found. Check that Location Services is on in System Settings › Privacy & Security.":
     "Lokasi tidak ditemukan. Pastikan Location Services aktif di System Settings › Privacy & Security.",
+  "MIA++ is not allowed to use your location. Allow it in Settings › Apps › MIA++ › Permissions, and turn on Location.":
+    "Akses lokasi belum diizinkan. Izinkan di Pengaturan › Aplikasi › MIA++ › Izin, lalu nyalakan Lokasi.",
+  "Your location could not be found. Check that Location is on in quick settings.":
+    "Lokasi tidak ditemukan. Pastikan Lokasi aktif di setelan cepat.",
   "Your location could not be found. Turn on Wi-Fi: your Mac finds its location from nearby Wi-Fi networks.":
     "Lokasi tidak ditemukan. Nyalakan Wi-Fi: Mac mencari lokasi dari jaringan Wi-Fi di sekitar.",
   "Your location could not be found from nearby Wi-Fi.":
@@ -171,8 +175,6 @@ export const indonesian = {
   All: "Semua",
   "All types": "Semua tipe",
   "Also due for this course": "Deadline lain di matkul ini",
-  "An independent student project, not affiliated with ITS. You sign in through the official myITS window.":
-    "Proyek mahasiswa independen, bukan aplikasi resmi ITS. Login tetap lewat myITS resmi.",
   "About MIA++": "Tentang MIA++",
   About: "Tentang",
   "Version {version} is ready": "Versi {version} siap dipasang",
@@ -291,7 +293,7 @@ export const indonesian = {
     "Deadline, pengumuman, dan presensi",
   "Design system": "Design system",
   "Design system · MIA++": "Design system · MIA++",
-  "Desktop notifications": "Notifikasi desktop",
+  "Show notifications": "Tampilkan notifikasi",
   Details: "Detail",
   Disabled: "Nonaktif",
   Divider: "Pemisah",
@@ -321,8 +323,7 @@ export const indonesian = {
   "Finding your location took too long. Try again.":
     "Pencarian lokasi terlalu lama. Coba lagi.",
   "Finding your location…": "Mencari lokasi…",
-  "Finish signing in through the myITS window.":
-    "Lanjutkan login di jendela myITS.",
+  "Finish signing in on the myITS page.": "Lanjutkan login di halaman myITS.",
   Finished: "Selesai",
   "finished Classroom work": "tugas selesai di Classroom",
   "Finishing sign-in…": "Menyelesaikan login…",
@@ -584,8 +585,6 @@ export const indonesian = {
   "Signing in to MIA and Classroom.": "Masuk ke MIA dan Classroom…",
   "Signing in to MIA, Classroom and Kemahasiswaan.":
     "Masuk ke MIA, Classroom, dan Kemahasiswaan…",
-  "Signing in works in the desktop app. In a browser you can look around with sample data.":
-    "Login hanya di aplikasi desktop. Di browser bisa lihat-lihat pakai data contoh.",
   "SKEM credits": "Kredit SKEM",
   "SKEM credits and applications": "Kredit & pengajuan SKEM",
   "SKEM is unavailable": "SKEM tidak tersedia",
@@ -636,8 +635,8 @@ export const indonesian = {
   "the teaching week": "minggu kuliah",
   "the timetable": "jadwal",
   "The transcript is unavailable": "Transkrip tidak tersedia",
-  "This browser preview shows sample data. Sign in from the desktop app to see your own.":
-    "Preview browser ini pakai data contoh. Masuk lewat aplikasi desktop buat lihat datamu.",
+  "This browser preview shows sample data. Sign in from the MIA++ app to see your own.":
+    "Preview browser ini pakai data contoh. Masuk lewat aplikasi MIA++ buat lihat datamu.",
   "This device cannot share its location.":
     "Perangkat ini tidak mendukung lokasi.",
   "This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan.":
@@ -669,6 +668,17 @@ export const indonesian = {
   Upcoming: "Mendatang",
   "Update ready": "Update siap",
   "Restart now": "Restart sekarang",
+  "Update now": "Update sekarang",
+  "Notifications are blocked. Allow them for MIA++ in your device settings, then turn them on again.":
+    "Notifikasi diblokir. Izinkan untuk MIA++ di pengaturan perangkat, lalu nyalakan lagi.",
+  "Notifications are blocked. Allow them in Settings › Apps › MIA++ › Notifications, then turn them on again.":
+    "Notifikasi diblokir. Izinkan di Pengaturan › Aplikasi › MIA++ › Notifikasi, lalu nyalakan lagi.",
+  "MIA++ {version} installs when you leave the app.":
+    "MIA++ {version} bakal terpasang saat kamu keluar dari aplikasi.",
+  "MIA++ {version} is ready to install.": "MIA++ {version} siap dipasang.",
+  "Installs when you leave MIA++.": "Terpasang saat kamu keluar dari MIA++.",
+  "Installs when you tap Update now.":
+    "Terpasang saat kamu ketuk Update sekarang.",
   "Restart to update": "Restart untuk update",
   "Downloading the update…": "Mengunduh update…",
   "Couldn't install the update. Try again.":
@@ -794,6 +804,7 @@ export const indonesian = {
   "Show {count} met requirements": "Tampilkan {count} syarat terpenuhi",
   "{met} of {total} met": "{met} dari {total} terpenuhi",
   "Keep running in tray": "Tetap jalan di system tray",
+  "Check in background": "Cek di latar belakang",
   "Could not read page": "Gagal membaca halaman",
   "This page has no readable text. Open it in Classroom to view it.":
     "Halaman ini tidak punya teks untuk dibaca. Buka langsung di Classroom.",
@@ -831,7 +842,7 @@ export const indonesian = {
   "{value1} WIB · End of opening week": "{value1} WIB · Akhir minggu dibuka",
   "{count} item · {date}": "{count} materi · {date}",
   "{count} items · {date}": "{count} materi · {date}",
-  "Newest first": "Terbaru",
+  "Newest first": "Urut dari yang paling baru",
   "Nothing posted this semester.": "Belum ada materi semester ini.",
   "Open in MIA": "Buka di MIA",
   "{minimum}% minimum · Excused & sick count":
@@ -853,8 +864,8 @@ export const indonesian = {
     "Sesi myITS akan keluar dan login tersimpan di perangkat ini akan dihapus.",
   "Search classes, tasks, materials…": "Cari kelas, tugas, materi…",
   "No results for “{query}”.": "Tidak ada hasil untuk “{query}”.",
-  "Browser preview uses sample data. Use the desktop app to sign in.":
-    "Preview browser pakai data contoh. Masuk lewat aplikasi desktop.",
+  "Browser preview uses sample data. Use the MIA++ app to sign in.":
+    "Preview browser pakai data contoh. Masuk lewat aplikasi MIA++.",
   "Independent student project, not affiliated with ITS.":
     "Proyek mahasiswa independen, bukan aplikasi resmi ITS.",
   "Updated {date}": "Update {date}",
@@ -883,6 +894,15 @@ export const indonesian = {
   "Sort materials": "Urutkan materi",
   Oldest: "Terlama",
   Newest: "Terbaru",
+  "Not yet submitted": "Belum diajukan",
+  Unavailable: "Tidak tersedia",
+  "In review": "Sedang ditinjau",
+  "Requirements not met": "Syarat belum terpenuhi",
+  "Check in StudentConnect": "Cek di StudentConnect",
+  "No plan yet": "Belum ada rencana",
+  "Plan submitted": "Rencana diajukan",
+  "Plan approved": "Rencana disetujui",
+  "Plan status unclear": "Status rencana belum jelas",
 } as const;
 
 export type Message = keyof typeof indonesian;

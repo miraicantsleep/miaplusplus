@@ -1,0 +1,498 @@
+{
+  "now": 1796864400000,
+  "courses": [
+    {
+      "nama_mk": "Rekayasa Perangkat Lunak",
+      "nama_mk_en": "Software Engineering",
+      "kode_mk": "IF4101",
+      "kelas": "A",
+      "jadwal_berulang": [
+        {
+          "nama_hari_en": "Thursday",
+          "nama_hari": "Kamis",
+          "tanggal": null,
+          "jam_mulai": "13:00",
+          "jam_selesai": "15:30",
+          "kode_ruang": "IF-101"
+        },
+        {
+          "nama_hari_en": null,
+          "nama_hari": "Senin",
+          "tanggal": null,
+          "jam_mulai": "7.30",
+          "jam_selesai": "10.00",
+          "kode_ruang": ""
+        },
+        {
+          "nama_hari_en": null,
+          "nama_hari": "Hari Raya",
+          "tanggal": null,
+          "jam_mulai": "08:00",
+          "jam_selesai": null,
+          "kode_ruang": null
+        }
+      ],
+      "jadwal_khusus": [
+        {
+          "nama_hari_en": "Friday",
+          "nama_hari": "Jumat",
+          "tanggal": "2026-12-11",
+          "jam_mulai": "09:00:00",
+          "jam_selesai": "11:00",
+          "kode_ruang": "IF-105"
+        }
+      ],
+      "pengajar": [],
+      "sks": 3
+    },
+    {
+      "nama_mk": "Kalkulus (B)",
+      "kode_mk": "KM1101",
+      "kelas": "B",
+      "jadwal_berulang": [
+        {
+          "nama_hari_en": "Monday",
+          "nama_hari": "Senin",
+          "tanggal": null,
+          "jam_mulai": "10:00",
+          "jam_selesai": "11:40",
+          "kode_ruang": "TW-201"
+        }
+      ],
+      "jadwal_khusus": [
+        {
+          "nama_hari_en": null,
+          "nama_hari": null,
+          "tanggal": "Senin, 14 Desember 2026",
+          "jam_mulai": "10:00",
+          "jam_selesai": "11:40",
+          "kode_ruang": "TW-301"
+        },
+        {
+          "nama_hari_en": null,
+          "nama_hari": null,
+          "tanggal": "2026-12-30",
+          "jam_mulai": "10:00",
+          "jam_selesai": null,
+          "kode_ruang": "TW-301"
+        },
+        {
+          "nama_hari_en": null,
+          "nama_hari": null,
+          "tanggal": "kapan-kapan",
+          "jam_mulai": "10:00",
+          "jam_selesai": null,
+          "kode_ruang": null
+        }
+      ],
+      "pengajar": [],
+      "sks": 3
+    }
+  ],
+  "classroomCourses": [
+    {
+      "id": 11,
+      "name": "Rekayasa Perangkat Lunak (A)",
+      "shortName": "IF4101-A",
+      "idNumber": null,
+      "url": "https://classroom.its.ac.id/course/view.php?id=11"
+    },
+    {
+      "id": 12,
+      "name": "Kalkulus (B)",
+      "shortName": "KM1101-B",
+      "idNumber": null,
+      "url": "https://classroom.its.ac.id/course/view.php?id=12"
+    },
+    {
+      "id": 13,
+      "name": "Seminar Umum",
+      "shortName": null,
+      "idNumber": null,
+      "url": "https://classroom.its.ac.id/course/view.php?id=13"
+    }
+  ],
+  "timeline": {
+    "deadlines": [
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=102",
+        "undated": false,
+        "id": 102,
+        "title": "Kuis 2",
+        "course": "Kalkulus (B)",
+        "dueAt": 1796875200,
+        "kind": "quiz",
+        "submission": "unknown"
+      },
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=101",
+        "undated": false,
+        "id": 101,
+        "title": "Tugas 1",
+        "course": "Rekayasa Perangkat Lunak (A)",
+        "dueAt": 1796972400,
+        "kind": "assign",
+        "submission": "not_submitted"
+      },
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=103",
+        "undated": false,
+        "id": 103,
+        "title": "Laporan",
+        "course": "Rekayasa Perangkat Lunak (A)",
+        "dueAt": 1797037200,
+        "kind": "assign",
+        "submission": "not_submitted"
+      },
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=105",
+        "undated": true,
+        "id": 105,
+        "title": "Esai",
+        "course": "Seminar Umum",
+        "dueAt": 1797044400,
+        "kind": "assign",
+        "submission": "not_submitted"
+      },
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=107",
+        "undated": false,
+        "id": 107,
+        "title": "Diskusi",
+        "course": "Seminar Umum",
+        "dueAt": 1797125400,
+        "kind": "forum",
+        "submission": "not_applicable"
+      },
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=104",
+        "undated": false,
+        "id": 104,
+        "title": "Proyek",
+        "course": "Rekayasa Perangkat Lunak (A)",
+        "dueAt": 1797642000,
+        "kind": "assign",
+        "submission": "draft"
+      },
+      {
+        "url": "https://classroom.its.ac.id/mod/assign/view.php?id=106",
+        "undated": false,
+        "id": 106,
+        "title": "Refleksi",
+        "course": "Seminar Umum",
+        "dueAt": 1796860800,
+        "kind": "assign",
+        "submission": "not_submitted"
+      }
+    ],
+    "from": 1789088400,
+    "through": 1804640400,
+    "refreshedAt": 1796864400
+  },
+  "submissions": {
+    "statuses": [
+      {
+        "id": 103,
+        "submission": "submitted"
+      },
+      {
+        "id": 101,
+        "submission": "draft"
+      }
+    ],
+    "undated": [],
+    "complete": true
+  },
+  "materials": {
+    "courses": [
+      {
+        "id": 11,
+        "name": "Rekayasa Perangkat Lunak (A)",
+        "url": "https://classroom.its.ac.id/course/view.php?id=11",
+        "dated": true,
+        "sections": [
+          {
+            "title": "Minggu 1",
+            "url": null,
+            "materials": [
+              {
+                "id": 1,
+                "name": "Slides 1",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=1",
+                "fileType": "pdf",
+                "updatedAt": null
+              },
+              {
+                "id": 2,
+                "name": "Slides 2",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=2",
+                "fileType": "pdf",
+                "updatedAt": null
+              },
+              {
+                "id": 3,
+                "name": "Contoh kode",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=3",
+                "fileType": "pdf",
+                "updatedAt": null
+              }
+            ]
+          },
+          {
+            "title": "Minggu 2",
+            "url": null,
+            "materials": [
+              {
+                "id": 4,
+                "name": "Studi kasus",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=4",
+                "fileType": "pdf",
+                "updatedAt": null
+              },
+              {
+                "id": 2,
+                "name": "Slides 2",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=2",
+                "fileType": "pdf",
+                "updatedAt": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 12,
+        "name": "Kalkulus (B)",
+        "url": "https://classroom.its.ac.id/course/view.php?id=12",
+        "dated": true,
+        "sections": [
+          {
+            "title": "Umum",
+            "url": null,
+            "materials": [
+              {
+                "id": 5,
+                "name": "Catatan",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=5",
+                "fileType": "pdf",
+                "updatedAt": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 13,
+        "name": "Seminar Umum",
+        "url": "https://classroom.its.ac.id/course/view.php?id=13",
+        "dated": true,
+        "sections": [
+          {
+            "title": "Umum",
+            "url": null,
+            "materials": [
+              {
+                "id": 7,
+                "name": "Jadwal",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=7",
+                "fileType": "pdf",
+                "updatedAt": null
+              },
+              {
+                "id": 6,
+                "name": "Panduan",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=6",
+                "fileType": "pdf",
+                "updatedAt": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 14,
+        "name": "Bahasa Inggris",
+        "url": "https://classroom.its.ac.id/course/view.php?id=14",
+        "dated": true,
+        "sections": [
+          {
+            "title": "Umum",
+            "url": null,
+            "materials": [
+              {
+                "id": 8,
+                "name": "Syllabus",
+                "kind": "file",
+                "url": "https://classroom.its.ac.id/mod/resource/view.php?id=8",
+                "fileType": "pdf",
+                "updatedAt": null
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "complete": true
+  },
+  "seen": [
+    1,
+    5
+  ],
+  "language": "en",
+  "config": {
+    "user": "5025211000",
+    "language": "en",
+    "prefs": {
+      "enabled": true,
+      "classes": true,
+      "deadlines": true,
+      "materials": true
+    },
+    "text": {
+      "classTitle": "{title} starts at {time}",
+      "classRoom": "Room {room}, {course}.",
+      "deadlineTitle": "{activity} due {when}",
+      "deadlineBody": "{title}, {course}. Due at {time} WIB.",
+      "materialOne": "New material in {course}",
+      "materialMany": "{count} new materials in {course}",
+      "two": "{first} and {second}",
+      "more": "{first} and {rest} more",
+      "activities": {
+        "assign": "Assignment",
+        "quiz": "Quiz",
+        "forum": "Forum",
+        "lesson": "Lesson",
+        "workshop": "Workshop",
+        "other": "Activity"
+      },
+      "leads": {
+        "3600000": "in 1 h",
+        "86400000": "in 1 day"
+      }
+    },
+    "courseNames": {
+      "Rekayasa Perangkat Lunak (A)": "Software Engineering (A)"
+    },
+    "seen": [
+      1,
+      5
+    ]
+  },
+  "expected": {
+    "reminders": [
+      {
+        "key": "classroom-102@1796875200000#3600000",
+        "at": 1796875200000,
+        "title": "Quiz due in 1 h",
+        "body": "Kuis 2, Kalkulus (B). Due at 11:00 WIB.",
+        "fireAt": 1796871600000,
+        "id": 1208882831
+      },
+      {
+        "key": "mia-IF4101-A-recurring-0@1796882400000#1800000",
+        "at": 1796882400000,
+        "title": "Software Engineering (A) starts at 13:00",
+        "body": "Room IF-101, IF4101.",
+        "fireAt": 1796880600000,
+        "id": 1733758776
+      },
+      {
+        "key": "classroom-101@1796972400000#86400000",
+        "at": 1796972400000,
+        "title": "Assignment due in 1 day",
+        "body": "Tugas 1, Software Engineering (A). Due at 14:00 WIB.",
+        "fireAt": 1796886000000,
+        "id": 108591568
+      },
+      {
+        "key": "mia-IF4101-A-dated-0@1796954400000#1800000",
+        "at": 1796954400000,
+        "title": "Software Engineering (A) starts at 09:00",
+        "body": "Room IF-105, IF4101.",
+        "fireAt": 1796952600000,
+        "id": 940914545
+      },
+      {
+        "key": "classroom-101@1796972400000#3600000",
+        "at": 1796972400000,
+        "title": "Assignment due in 1 h",
+        "body": "Tugas 1, Software Engineering (A). Due at 14:00 WIB.",
+        "fireAt": 1796968800000,
+        "id": 872055375
+      },
+      {
+        "key": "classroom-107@1797125400000#86400000",
+        "at": 1797125400000,
+        "title": "Forum due in 1 day",
+        "body": "Diskusi, Seminar Umum. Due at 08:30 WIB.",
+        "fireAt": 1797039000000,
+        "id": 1368538410
+      },
+      {
+        "key": "classroom-107@1797125400000#3600000",
+        "at": 1797125400000,
+        "title": "Forum due in 1 h",
+        "body": "Diskusi, Seminar Umum. Due at 08:30 WIB.",
+        "fireAt": 1797121800000,
+        "id": 1059057842
+      },
+      {
+        "key": "mia-IF4101-A-recurring-1-1@1797208200000#1800000",
+        "at": 1797208200000,
+        "title": "Software Engineering (A) starts at 07:30",
+        "body": "IF4101.",
+        "fireAt": 1797206400000,
+        "id": 1227142173
+      },
+      {
+        "key": "mia-KM1101-B-dated-0@1797217200000#1800000",
+        "at": 1797217200000,
+        "title": "Kalkulus (B) starts at 10:00",
+        "body": "Room TW-301, KM1101.",
+        "fireAt": 1797215400000,
+        "id": 829742833
+      }
+    ],
+    "notices": [
+      {
+        "id": 674842877,
+        "key": "material-11-2,3,4",
+        "at": 1796864400000,
+        "title": "3 new materials in Software Engineering (A)",
+        "body": "Slides 2 and 2 more"
+      },
+      {
+        "id": 128315118,
+        "key": "material-13-6,7",
+        "at": 1796864400000,
+        "title": "2 new materials in Seminar Umum",
+        "body": "Jadwal and Panduan"
+      },
+      {
+        "id": 469673431,
+        "key": "material-14-8",
+        "at": 1796864400000,
+        "title": "New material in Bahasa Inggris",
+        "body": "Syllabus"
+      }
+    ],
+    "seen": [
+      1,
+      5,
+      2,
+      3,
+      4,
+      7,
+      6,
+      8
+    ]
+  }
+}

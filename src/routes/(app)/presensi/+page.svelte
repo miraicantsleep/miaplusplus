@@ -487,9 +487,13 @@
     gap: var(--space-3);
     min-height: var(--header-height);
     padding: 0 var(--page-gutter);
-    background: color-mix(in oklch, var(--bg) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(
+      in oklch,
+      var(--bg) var(--bar-fill, 92%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bar-blur);
+    backdrop-filter: var(--bar-blur);
     border-bottom: 1px solid var(--line);
   }
   .back {
@@ -557,7 +561,7 @@
   }
   @media (max-width: 47.99rem) {
     .sub-topbar {
-      top: 3rem;
+      top: calc(3rem + env(safe-area-inset-top));
       min-height: 2.75rem;
     }
     .pane-head,

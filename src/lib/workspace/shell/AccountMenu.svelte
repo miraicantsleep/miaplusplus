@@ -14,9 +14,10 @@
   import { getWorkspace } from "../workspace.svelte";
   import { notifications } from "../notify/notifications.svelte";
   import { tray } from "../tray.svelte";
+  import { android } from "$lib/platform";
 
   const notifyOptions = $derived([
-    { name: "enabled", label: t("Desktop notifications"), icon: "bell" },
+    { name: "enabled", label: t("Show notifications"), icon: "bell" },
     {
       name: "classes",
       label: t("Classes starting soon"),
@@ -32,6 +33,17 @@
       label: t("New materials"),
       icon: "books",
     },
+    // Android only: a few times a day while closed, it reads new deadlines
+    // and materials, so reminders stay current without opening the app.
+    ...(android
+      ? ([
+          {
+            name: "background",
+            label: t("Check in background"),
+            icon: "arrows-clockwise",
+          },
+        ] as const)
+      : []),
   ] as const);
 
   let {
@@ -176,18 +188,20 @@
                 ></span>
               </button>
             {/each}
-            <button
-              type="button"
-              role="switch"
-              class="toggle-row"
-              aria-checked={tray.enabled}
-              onclick={() => tray.set(!tray.enabled)}
-            >
-              <Icon name="desktop" size={16} />
-              <span class="toggle-label">{t("Keep running in tray")}</span>
-              <span class="switch" class:on={tray.enabled} aria-hidden="true"
-              ></span>
-            </button>
+            {#if !android}
+              <button
+                type="button"
+                role="switch"
+                class="toggle-row"
+                aria-checked={tray.enabled}
+                onclick={() => tray.set(!tray.enabled)}
+              >
+                <Icon name="desktop" size={16} />
+                <span class="toggle-label">{t("Keep running in tray")}</span>
+                <span class="switch" class:on={tray.enabled} aria-hidden="true"
+                ></span>
+              </button>
+            {/if}
           </div>
         </section>
       {/if}
@@ -362,23 +376,25 @@
                 {/snippet}
               </DropdownMenu.CheckboxItem>
             {/each}
-            <DropdownMenu.CheckboxItem
-              class="ui-menu-item"
-              closeOnSelect={false}
-              checked={tray.enabled}
-              onCheckedChange={(value) => tray.set(value)}
-            >
-              {#snippet children({ checked })}
-                <Icon name="desktop" size={16} />
-                {t("Keep running in tray")}
-                {#if checked}<Icon
-                    name="check"
-                    size={14}
-                    weight="bold"
-                    class="trail"
-                  />{/if}
-              {/snippet}
-            </DropdownMenu.CheckboxItem>
+            {#if !android}
+              <DropdownMenu.CheckboxItem
+                class="ui-menu-item"
+                closeOnSelect={false}
+                checked={tray.enabled}
+                onCheckedChange={(value) => tray.set(value)}
+              >
+                {#snippet children({ checked })}
+                  <Icon name="desktop" size={16} />
+                  {t("Keep running in tray")}
+                  {#if checked}<Icon
+                      name="check"
+                      size={14}
+                      weight="bold"
+                      class="trail"
+                    />{/if}
+                {/snippet}
+              </DropdownMenu.CheckboxItem>
+            {/if}
           </DropdownMenu.Group>
         {/if}
 
@@ -390,7 +406,7 @@
           {/if}
         </DropdownMenu.Item>
         <DropdownMenu.Item
-          class="ui-menu-item"
+          class="ui-menu-item keyboard-only"
           onSelect={() => (ws.shortcutsOpen = true)}
         >
           <Icon name="keyboard" size={16} />{t("Keyboard shortcuts")}

@@ -14,7 +14,9 @@ import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
 import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
+import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
+import { backgroundConfig, backgroundCourseNames } from "./notify/background";
 import { tray } from "./tray.svelte";
 import { updates } from "$lib/updates/updates.svelte";
 import {
@@ -23,6 +25,7 @@ import {
   materialIds,
   materialPollInterval,
   newMaterialNotices,
+  plannedNotices,
 } from "./notify/notify";
 import {
   alreadyCheckedInError,
@@ -131,6 +134,9 @@ type AttendanceDetail = {
   error: string;
   stats: AttendanceStats | null;
 };
+
+/** How old classes and deadlines may be when the app comes back into view. */
+const staleAfter = 30 * 60_000;
 
 export class Workspace {
   auth = new AuthSession();
@@ -375,6 +381,20 @@ export class Workspace {
   });
   /** Everything with a real date. Dateless work is kept apart. */
   events = $derived(this.#allEvents.filter((event) => !event.dateless));
+  /**
+   * What Android schedules reminders from. Its week ahead runs into next
+   * week, so weekly classes come from this week and the next.
+   */
+  #reminderEvents = $derived.by(() =>
+    this.demo || !this.courses
+      ? this.events
+      : [
+          ...this.events.filter((event) => event.kind !== "class"),
+          ...classEvents(this.courses, this.today, 2).map((event) =>
+            this.eventName(event),
+          ),
+        ],
+  );
   /**
    * Open assignments Classroom gives no date for at all: no due date and no
    * opening date. Listed apart, never placed on a day.
@@ -674,11 +694,23 @@ export class Workspace {
         } catch {
           // Keep the default layout.
         }
-        const timer = setInterval(() => (this.now = Date.now()), 30_000);
+        // Everything on screen counts in minutes, so the clock ticks on the
+        // minute (one wake-up a minute) and catches up when the app returns.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const tick = () => {
+          clearTimeout(timer);
+          this.now = Date.now();
+          timer = setTimeout(tick, 60_000 - (this.now % 60_000) + 50);
+        };
+        tick();
+        const onVisible = () =>
+          document.visibilityState === "visible" && tick();
+        document.addEventListener("visibilitychange", onVisible);
         return () => {
           this.#clearSources();
           stop();
-          clearInterval(timer);
+          clearTimeout(timer);
+          document.removeEventListener("visibilitychange", onVisible);
         };
       }),
     );
@@ -772,7 +804,7 @@ export class Workspace {
         notifyLoaded = true;
         untrack(() => {
           notifications.load();
-          tray.load();
+          if (!android) tray.load();
         });
       }
       const { enabled, classes, deadlines, materials } = notifications.prefs;
@@ -816,35 +848,45 @@ export class Workspace {
         updatedAt === null
       )
         return;
-      untrack(() => {
-        notifications.load();
-        const ids = materialIds(data);
-        const seen = notifications.seenMaterials(user);
-        const { enabled, classes, deadlines, materials } = notifications.prefs;
-        if (!seen) {
+      untrack(() => notifications.load());
+      // What background checks announced is taken in first, so the app
+      // does not announce it again.
+      let current = true;
+      void notifications.ready.then(() =>
+        untrack(() => {
+          if (!current) return;
+          const ids = materialIds(data);
+          const seen = notifications.seenMaterials(user);
+          const { enabled, classes, deadlines, materials } =
+            notifications.prefs;
+          if (!seen) {
+            notifications.rememberMaterials(user, ids);
+            return;
+          }
+          if (enabled && materials) {
+            const notices = newMaterialNotices(
+              data,
+              seen,
+              Date.now(),
+              notifications.sent,
+              { classes, deadlines, materials },
+              {
+                language: locale.language,
+                courseName: (course) => this.classroomName(course.name),
+              },
+            );
+            notifications.rememberMaterials(user, ids);
+            void notifications.deliver(notices);
+            return;
+          }
+          // Keep the baseline current while alerts are muted so re-enabling
+          // them later does not announce materials the user already viewed.
           notifications.rememberMaterials(user, ids);
-          return;
-        }
-        if (enabled && materials) {
-          const notices = newMaterialNotices(
-            data,
-            seen,
-            Date.now(),
-            notifications.sent,
-            { classes, deadlines, materials },
-            {
-              language: locale.language,
-              courseName: (course) => this.classroomName(course.name),
-            },
-          );
-          notifications.rememberMaterials(user, ids);
-          void notifications.deliver(notices);
-          return;
-        }
-        // Keep the baseline current while alerts are muted so re-enabling
-        // them later does not announce materials the user already viewed.
-        notifications.rememberMaterials(user, ids);
-      });
+        }),
+      );
+      return () => {
+        current = false;
+      };
     });
 
     // Poll Classroom materials every 30 minutes while material alerts are on.
@@ -875,6 +917,12 @@ export class Workspace {
       };
       const poll = () => {
         if (!active) return;
+        // A phone does not poll in the background; coming back checks again.
+        if (android && document.visibilityState === "hidden") {
+          if (timer) clearTimeout(timer);
+          timer = null;
+          return;
+        }
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
           schedule(true);
           return;
@@ -913,14 +961,77 @@ export class Workspace {
       )
         return;
       const refresh = () => void this.liveClass.load();
+      const age = () => Date.now() - (this.liveClass.updatedAt ?? 0);
       untrack(refresh);
-      const timer = setInterval(refresh, 60_000);
-      const onFocus = () => document.visibilityState === "visible" && refresh();
+      // In the background a phone asks every 5 minutes instead of every
+      // minute, sparing the radio; returning to the app asks at once.
+      const timer = setInterval(() => {
+        if (android && document.visibilityState === "hidden" && age() < 300_000)
+          return;
+        refresh();
+      }, 60_000);
+      const onFocus = () =>
+        document.visibilityState === "visible" && age() > 20_000 && refresh();
       document.addEventListener("visibilitychange", onFocus);
       return () => {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onFocus);
       };
+    });
+
+    // Back in the app after a while, classes and deadlines may have moved,
+    // and the reminders are planned from them: data older than half an hour
+    // loads again. A glance within that time costs nothing.
+    $effect(() => {
+      if (this.demo || !this.signedIn) return;
+      const old = (at: number | null) =>
+        at !== null && Date.now() - at > staleAfter;
+      const onReturn = () => {
+        if (document.visibilityState !== "visible" || !this.canRefresh) return;
+        if (old(this.classroom.updatedAt)) void this.loadClassroom(true);
+        if (this.miaState === "connected" && old(this.timetable.updatedAt))
+          void this.timetable.load();
+      };
+      document.addEventListener("visibilitychange", onReturn);
+      return () => document.removeEventListener("visibilitychange", onReturn);
+    });
+
+    // Android also schedules the week's reminders with the OS, so they
+    // arrive while the app is closed. Settle data changes before replanning.
+    $effect(() => {
+      if (!android || !this.auth.native || this.demo) return;
+      if (this.auth.status.state === "signed_out") {
+        untrack(() => {
+          void notifications.schedule([]);
+          void notifications.configureBackground(null);
+        });
+        return;
+      }
+      if (!this.signedIn) return;
+      const { enabled, classes, deadlines } = notifications.prefs;
+      void notifications.prefs.background;
+      const events = this.#reminderEvents;
+      const language = locale.language;
+      const timer = setTimeout(() => {
+        const planned = enabled
+          ? plannedNotices(events, Date.now(), { classes, deadlines }, language)
+          : [];
+        void notifications.schedule(planned);
+        untrack(() => void this.#saveBackground());
+      }, 2_000);
+      return () => clearTimeout(timer);
+    });
+
+    // Leaving the app is when the background check takes over, so it gets
+    // the latest names and seen materials then.
+    $effect(() => {
+      if (!android || !this.auth.native || this.demo || !this.signedIn) return;
+      const onHide = () => {
+        if (document.visibilityState === "hidden")
+          untrack(() => void this.#saveBackground());
+      };
+      document.addEventListener("visibilitychange", onHide);
+      return () => document.removeEventListener("visibilitychange", onHide);
     });
 
     $effect.pre(() => {
@@ -936,6 +1047,33 @@ export class Workspace {
 
   get signedIn() {
     return this.auth.status.state === "signed_in";
+  }
+
+  /** Hands Android's background check what it needs to plan as the app does. */
+  async #saveBackground() {
+    notifications.load();
+    await notifications.ready;
+    const user = this.auth.status.username;
+    if (!user || !this.signedIn) return;
+    const { enabled, classes, deadlines, materials } = notifications.prefs;
+    await notifications.configureBackground(
+      backgroundConfig({
+        user,
+        language: locale.language,
+        prefs: { enabled, classes, deadlines, materials },
+        courseNames: backgroundCourseNames(
+          [
+            ...(this.classroomCourses.data ?? []).map((course) => course.name),
+            ...(this.timeline?.deadlines ?? []).map((item) => item.course),
+            ...(this.materials.data?.courses ?? []).map(
+              (course) => course.name,
+            ),
+          ],
+          (name) => this.classroomName(name),
+        ),
+        seen: notifications.seenMaterials(user),
+      }),
+    );
   }
 
   #snapshotMap() {

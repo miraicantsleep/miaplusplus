@@ -8,7 +8,10 @@ import {
   materialIds,
   materialPollInterval,
   newMaterialNotices,
+  noticeId,
   noticeKey,
+  plannedNotices,
+  remindersToArm,
 } from "./notify";
 
 const minute = 60_000;
@@ -191,6 +194,45 @@ describe("checkInNotices", () => {
   });
 });
 
+describe("plannedNotices", () => {
+  it("schedules every future reminder within the horizon", () => {
+    const planned = plannedNotices(
+      [lesson(60), deadline(30 * 60), deadline(30, { id: "cls-8" })],
+      now,
+      prefs,
+    );
+    // The class at 30 min out, the deadline at 6 h and 29 h out; the
+    // 30-minute deadline's reminders are already due, not planned.
+    expect(planned.map((item) => (item.fireAt - now) / minute)).toEqual([
+      30,
+      6 * 60,
+      29 * 60,
+    ]);
+    expect(planned[1].title).toBe("Assignment due in 1 day");
+    expect(planned[2].title).toBe("Assignment due in 1 h");
+  });
+
+  it("stops at the horizon and respects preferences", () => {
+    expect(plannedNotices([lesson(8 * 24 * 60)], now, prefs)).toEqual([]);
+    expect(
+      plannedNotices([lesson(60)], now, { classes: false, deadlines: true }),
+    ).toEqual([]);
+    expect(
+      plannedNotices([deadline(120, { submission: "submitted" })], now, prefs),
+    ).toEqual([]);
+  });
+});
+
+describe("noticeId", () => {
+  it("is a stable positive 31-bit integer", () => {
+    const key = noticeKey(lesson(10), classLead);
+    expect(noticeId(key)).toBe(noticeId(key));
+    expect(noticeId(key)).toBeGreaterThan(0);
+    expect(noticeId(key)).toBeLessThan(2 ** 31);
+    expect(noticeId(key)).not.toBe(noticeId(`${key}x`));
+  });
+});
+
 describe("newMaterialNotices", () => {
   const sample: ClassroomMaterials = {
     complete: true,
@@ -333,5 +375,29 @@ describe("newMaterialNotices", () => {
     expect(newMaterialNotices(null, new Set(), now, new Set(), prefs)).toEqual(
       [],
     );
+  });
+});
+
+describe("remindersToArm", () => {
+  const plan = [1, 2, 3].map((id) => ({
+    id,
+    key: `k${id}`,
+    at: now,
+    fireAt: now,
+    title: "",
+    body: "",
+  }));
+
+  it("arms every reminder on a session's first plan, even ones listed as held", () => {
+    // After a force stop the plugin still lists 1 and 2, but holds no alarm.
+    expect(remindersToArm(plan, [1, 2], false).map((item) => item.id)).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("then arms only the reminders Android does not hold yet", () => {
+    expect(remindersToArm(plan, [1, 2], true).map((item) => item.id)).toEqual([
+      3,
+    ]);
   });
 });

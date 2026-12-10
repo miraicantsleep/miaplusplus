@@ -8,6 +8,7 @@
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme } from "$lib/styles/theme.svelte";
   import { updates } from "$lib/updates/updates.svelte";
+  import { android } from "$lib/platform";
   import { eventTimestamp, sampleAttendance, type AgendaEvent } from "../data";
   import { courseOf, dayLabel } from "$lib/workspace/display-format.svelte";
   import {
@@ -93,7 +94,9 @@
       id: "updates",
       label:
         updates.phase.kind === "ready"
-          ? t("Restart to update")
+          ? android
+            ? t("Update now")
+            : t("Restart to update")
           : t("Check for updates"),
       icon: "download-simple",
       hidden: updates.phase.kind === "unsupported",
@@ -582,6 +585,24 @@
     }
     .foot:not(.demo-only) {
       display: none;
+    }
+    /* With the keyboard up the app is only the height above it, so the
+       results take what the window has left down to its margin rather
+       than a share of the screen. */
+    :global(.command [data-command-root]) {
+      display: flex;
+      flex: 0 1 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+    :global(.command .results) {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 26rem;
+    }
+    .input,
+    .foot {
+      flex: none;
     }
   }
 </style>

@@ -1,6 +1,13 @@
+#[cfg(target_os = "android")]
+mod android_background;
+#[cfg(target_os = "android")]
+mod android_downloads;
+#[cfg(any(target_os = "android", test))]
+mod android_update;
 mod auth;
 mod location;
 mod opener;
+mod release_feed;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -38,7 +45,16 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init());
-    // Check-in reads the device's position. WebView2 asks Windows itself;
+    #[cfg(target_os = "android")]
+    let app = app
+        .plugin(android_update::init())
+        .plugin(auth::android_plugin())
+        .plugin(location::android::init())
+        .plugin(android_downloads::init())
+        .plugin(android_background::init())
+        .manage(android_update::UpdateState::default());
+    // Check-in reads the device's position. WebView2 asks Windows itself, and
+    // on Android wry asks for the location permission declared in the manifest;
     // WebKitGTK passes the request to the app and denies it when nothing
     // answers, so on Linux the main window allows geolocation on the local app
     // origin only, and nothing else.
@@ -93,6 +109,22 @@ pub fn run() {
             updates::desktop_update_check,
             #[cfg(desktop)]
             updates::desktop_update_restart,
+            #[cfg(target_os = "android")]
+            android_update::android_update_supported,
+            #[cfg(target_os = "android")]
+            android_update::android_update_check,
+            #[cfg(target_os = "android")]
+            android_update::android_update_silent,
+            #[cfg(target_os = "android")]
+            android_update::android_update_install,
+            #[cfg(target_os = "android")]
+            location::android::location_allowed,
+            #[cfg(target_os = "android")]
+            android_downloads::android_open_download,
+            #[cfg(target_os = "android")]
+            android_background::android_background_configure,
+            #[cfg(target_os = "android")]
+            android_background::android_background_take,
         ])
         .build(context)
         .expect("error while building tauri application");

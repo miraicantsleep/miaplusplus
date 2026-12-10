@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">"MIA++"</string>
+    <string name="main_activity_title">"MIA++"</string>
+    <string name="updates_channel">Updates</string>
+    <string name="updated_title">MIA++ is updated</string>
+    <string name="updated_body">Version %1$s is ready. Tap to open.</string>
+</resources>

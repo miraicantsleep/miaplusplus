@@ -27,9 +27,14 @@
   const photos = $derived([
     {
       theme: "light",
-      src: "/images/campus-research-center.jpg",
-      width: 3126,
-      height: 2064,
+      src: "/images/campus-research-center-2000.webp",
+      srcset:
+        "/images/campus-research-center-1000.webp 1000w, /images/campus-research-center-2000.webp 2000w",
+      width: 2000,
+      height: 1321,
+      // Cropped to fill a full-height column, so as wide as its height
+      // times the photo's shape when that beats the column's width.
+      sizes: "(max-width: 63.99rem) 100vw, max(calc(100vw - 34rem), 152vh)",
       alt: t("The ITS Research Center Building under a blue sky"),
       title: "ITS Research Center Building",
       source:
@@ -41,8 +46,11 @@
     {
       theme: "dark",
       src: "/images/campus-library-night.webp",
+      srcset:
+        "/images/campus-library-night-900.webp 900w, /images/campus-library-night.webp 1800w",
       width: 1800,
       height: 1048,
+      sizes: "(max-width: 63.99rem) 100vw, max(calc(100vw - 34rem), 172vh)",
       alt: t("The ITS library in Sukolilo, Surabaya, lit up at night"),
       title: "ITS Library",
       source: "https://commons.wikimedia.org/wiki/File:ITS_Library.jpg",
@@ -71,7 +79,7 @@
       (auth.status.state === "checking"
         ? t("Checking for a saved sign-in…")
         : auth.status.state === "signing_in"
-          ? t("Finish signing in through the myITS window.")
+          ? t("Finish signing in on the myITS page.")
           : ""),
   );
   const failed = $derived(auth.status.state === "error" || !!navigationError);
@@ -133,7 +141,7 @@
           >
           <p class="hint">
             {t(
-              "Browser preview uses sample data. Use the desktop app to sign in.",
+              "Browser preview uses sample data. Use the MIA++ app to sign in.",
             )}
           </p>
         {:else}
@@ -209,6 +217,8 @@
       <img
         class={photo.theme}
         src={photo.src}
+        srcset={photo.srcset}
+        sizes={photo.sizes}
         alt={photo.alt}
         width={photo.width}
         height={photo.height}
@@ -256,7 +266,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding: var(--space-5) var(--space-10) var(--space-6);
+    /* Phones draw under the status bar; the insets are 0 elsewhere. */
+    padding: calc(var(--space-5) + env(safe-area-inset-top)) var(--space-10)
+      var(--space-6);
   }
   .bar {
     display: flex;
@@ -394,7 +406,8 @@
   figcaption {
     position: absolute;
     z-index: 1;
-    inset: auto var(--space-6) var(--space-5);
+    inset: auto var(--space-6)
+      calc(var(--space-5) + env(safe-area-inset-bottom));
     display: grid;
     gap: var(--space-0-5);
     color: var(--fg);
@@ -425,7 +438,8 @@
     }
     .access {
       min-height: auto;
-      padding: var(--space-4) var(--space-5) var(--space-6);
+      padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-5)
+        var(--space-6);
       gap: var(--space-6);
     }
     .copy {
