@@ -134,6 +134,9 @@ type AttendanceDetail = {
   stats: AttendanceStats | null;
 };
 
+/** How old classes and deadlines may be when the app comes back into view. */
+const staleAfter = 30 * 60_000;
+
 export class Workspace {
   auth = new AuthSession();
   classroom = new DashboardSource<ClassroomTimeline>(
@@ -963,6 +966,23 @@ export class Workspace {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onFocus);
       };
+    });
+
+    // Back in the app after a while, classes and deadlines may have moved,
+    // and the reminders are planned from them: data older than half an hour
+    // loads again. A glance within that time costs nothing.
+    $effect(() => {
+      if (this.demo || !this.signedIn) return;
+      const old = (at: number | null) =>
+        at !== null && Date.now() - at > staleAfter;
+      const onReturn = () => {
+        if (document.visibilityState !== "visible" || !this.canRefresh) return;
+        if (old(this.classroom.updatedAt)) void this.loadClassroom(true);
+        if (this.miaState === "connected" && old(this.timetable.updatedAt))
+          void this.timetable.load();
+      };
+      document.addEventListener("visibilitychange", onReturn);
+      return () => document.removeEventListener("visibilitychange", onReturn);
     });
 
     // Android also schedules the week's reminders with the OS, so they
