@@ -161,13 +161,12 @@
       background: none;
       overflow: visible;
     }
+    /* One rhythm down the list: a day's hairline, its heading and its
+       first and last rows keep the same space as the rows between. */
     .day {
       grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-1);
-      padding: var(--space-4) 0;
-    }
-    .day:first-child {
-      padding-top: 0;
+      gap: 0;
+      padding: 0;
     }
     /* The day sits on its rows' grid: the date over the times, the
        weekday over the course tags. */
@@ -175,6 +174,12 @@
       display: grid;
       grid-template-columns: 3.5rem minmax(0, 1fr);
       column-gap: var(--space-3);
+      /* The row under the heading brings its own padding. */
+      margin-bottom: calc(var(--space-1) * -1);
+      padding: var(--space-2) 0 0;
+    }
+    .day:first-child h2 {
+      padding-top: 0;
     }
     .label {
       display: inline-flex;
