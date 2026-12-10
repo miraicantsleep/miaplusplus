@@ -561,7 +561,7 @@
   }
   @media (max-width: 47.99rem) {
     .sub-topbar {
-      top: 3rem;
+      top: calc(3rem + env(safe-area-inset-top));
       min-height: 2.75rem;
     }
     .pane-head,

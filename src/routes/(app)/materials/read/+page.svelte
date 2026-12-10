@@ -842,7 +842,7 @@
   }
   @media (max-width: 47.99rem) {
     .topbar {
-      top: 3rem;
+      top: calc(3rem + env(safe-area-inset-top));
       min-height: 2.75rem;
     }
     .measure {

@@ -209,7 +209,7 @@
 
 <svelte:window {onkeydown} />
 
-<PageHeader title={t("Assignments")}>
+<PageHeader title={t("Assignments")} stickyToolbar>
   {#snippet context()}
     {#if !ws.demo && ws.firstDate && ws.lastDate}
       <span
