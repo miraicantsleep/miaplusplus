@@ -244,15 +244,15 @@
     text-align: start;
     transition: background-color var(--dur-1) var(--ease-out);
   }
+  /* A dense row keeps its text a --space-2 from its hairlines, by the ink
+     (see --ink-air). A room plate's frame sits on the bottom edge of its
+     line with no air under it, so the row pads it by the full step. */
   .dense .row {
     min-height: 2.75rem;
-    padding-block: var(--space-1-5);
+    padding-block: calc(var(--space-2) - var(--ink-air));
   }
-  /* A room plate's frame sits on the bottom edge of its line, where text
-     would leave air under its letters. The row gives that air back, so the
-     hairline under a plate sits as far from it as from the title over it. */
   .dense .row:has(.sub-room) {
-    padding-bottom: calc(var(--space-1-5) + var(--space-1));
+    padding-bottom: var(--space-2);
   }
   .row:hover {
     background: var(--hover);
@@ -437,13 +437,13 @@
       align-items: center;
       order: 1;
     }
-    /* The times and the course tag centre on the row, as in the wide
-       board, rather than hanging from the title's line. */
-    .row {
-      padding-block: var(--space-2-5, 0.625rem);
+    /* Every narrow row, dense or not, keeps the list rhythm: its text sits
+       --list-row-space from the hairline above and below it. */
+    .board .row {
+      padding-block: calc(var(--list-row-space) - var(--ink-air));
     }
-    .board:not(.dense) .row:has(.sub-room) {
-      padding-bottom: calc(var(--space-2-5, 0.625rem) + var(--space-1));
+    .board .row:has(.sub-room) {
+      padding-bottom: var(--list-row-space);
     }
     /* Two lines a row: the title, then where (or which course) and when.
        The tag already names the course, so a class with a room drops its

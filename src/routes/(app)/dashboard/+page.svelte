@@ -871,24 +871,42 @@
       margin-block: -0.375rem;
     }
   }
-  /* A phone reads Today as one long column: sections part with real space
-     and a stronger heading, so each reads as its own stop. */
+  /* A phone reads Today as one long column on the list rhythm (see
+     --section-break): a section opens a --section-break below the text
+     before it, its heading sits a --list-break above its content, and
+     where a hairline parts two sections it halves the break. A section's
+     last row and first row already pad their text by --list-row-space. */
   @container (max-width: 39.99rem) {
-    .primary,
+    .today {
+      row-gap: calc(var(--list-break) - var(--list-row-space));
+    }
+    .primary {
+      gap: calc(var(--section-break) - var(--list-row-space));
+    }
     .rail {
-      gap: var(--space-8);
+      gap: calc(var(--list-break) - var(--list-row-space));
     }
-    .today .rail {
-      padding-top: var(--space-8);
-    }
+    .today .rail,
     .rail > :global(.block + .block) {
-      padding-top: var(--space-8);
+      padding-top: var(--list-break);
     }
     .today :global(.block) {
-      gap: var(--space-3);
+      gap: calc(var(--list-break) - var(--list-row-space));
+    }
+    /* The heading row is trimmed to its letters, and its link's taller
+       target overhangs it rather than pushing the content down. */
+    .today :global(.block-head) {
+      line-height: 1;
+    }
+    .today :global(.block-head h2),
+    .today :global(.block-head > .count) {
+      text-box: trim-both cap alphabetic;
     }
     .today :global(.block-head h2) {
       font-size: var(--text-base);
+    }
+    .today :global(.block-head .more) {
+      margin-block: -0.75rem;
     }
     /* The one card on the page gets a little more air around its parts. */
     .day-panel {

@@ -113,6 +113,20 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
+  /* List rhythm, measured from the ink rather than the box. A row's text
+     sits --list-row-space from the hairline (or tint edge) either side of
+     it; a group, such as a day, opens --list-break below the line that
+     closes the one before, and its heading sits --list-row-space above its
+     first row. A section (Tomorrow, Exams, Due this week) opens a
+     --section-break below the text before it, and its heading sits a
+     --list-break above its content. A line of text brings --ink-air of its
+     own above its capitals and under its letters, so a box is padded by
+     the difference; a room plate's frame brings none. */
+  --list-row-space: var(--space-3);
+  --list-break: var(--space-6);
+  --section-break: var(--space-12);
+  --ink-air: var(--space-0-5);
+
   /* Radii: marks, tags, controls, panels, overlays, pills. */
   --radius-2xs: 0.125rem; /* bars, marks and hairline segments */
   --radius-xs: 0.25rem;

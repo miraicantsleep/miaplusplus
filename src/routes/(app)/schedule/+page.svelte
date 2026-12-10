@@ -375,6 +375,16 @@
   .exam-section {
     margin-top: var(--space-2);
   }
+  /* On a phone the exams open a new section under the agenda, a
+     --section-break below the last row's text, less what that row and the
+     page's own gap already give. */
+  @media (max-width: 40rem) {
+    .exam-section {
+      margin-top: calc(
+        var(--section-break) - var(--list-row-space) - var(--space-4)
+      );
+    }
+  }
   /* Moving between periods slides the calendar the way you went. */
   .view {
     display: grid;

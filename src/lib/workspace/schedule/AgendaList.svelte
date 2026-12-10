@@ -161,47 +161,59 @@
       background: none;
       overflow: visible;
     }
-    /* A day's last row keeps the same space under it as every row, so it
-       sits centred between its lines; the room for the day break goes
-       above the next heading instead. */
+    /* The list rhythm (see --list-row-space): a day's last row sits as
+       far above the day's line as any row from its hairline, the day
+       break opens above the next heading, and the heading sits as far
+       above its first row's text as a row's text from its hairline. */
     .day {
       grid-template-columns: minmax(0, 1fr);
       gap: 0;
       padding: 0;
     }
     /* The day sits on its rows' grid: the date over the times, the
-       weekday over the course tags. */
+       weekday over the course tags. Its text is trimmed to the capitals
+       and the baseline, so the break above it and the step under it are
+       measured from its letters. */
     h2 {
       display: grid;
       grid-template-columns: 3.5rem minmax(0, 1fr);
+      align-items: baseline;
       column-gap: var(--space-3);
-      /* No negative margin under the heading: a highlighted first row's
-         tint would run into it. */
-      padding: var(--space-5) 0 0;
+      /* The first row pads its text for the air a line brings; the heading
+         has none left under its baseline, so it takes that back. */
+      margin-bottom: calc(var(--ink-air) * -1);
+      padding: var(--list-break) 0 0;
+      line-height: 1;
+    }
+    .date,
+    .label {
+      text-box: trim-both cap alphabetic;
     }
     .day:first-child h2 {
       padding-top: 0;
     }
-    /* A tinted first row (now or next) keeps clear of the heading. */
+    /* A tinted first row (now or next) has an edge of its own: the heading
+       keeps a --space-2 clear of it. */
     h2:has(+ :global(.board > li:first-child :is(.next, .now))) {
-      padding-bottom: var(--space-1-5);
+      padding-bottom: calc(var(--space-2) + var(--ink-air));
     }
     .label {
-      display: inline-flex;
-      align-items: baseline;
-      gap: var(--space-1-5);
+      display: block;
     }
     .rel {
-      display: inline-flex;
-      gap: var(--space-1-5);
+      margin-inline-start: var(--space-1-5);
     }
     .rel-dot {
       display: inline;
+      margin-inline-end: var(--space-1-5);
       color: var(--fg-faint);
     }
-    /* An empty day's note sits under its weekday. */
+    /* An empty day's note sits under its weekday, on a row's rhythm. */
     .nothing {
-      padding: 0 0 0 calc(3.5rem + var(--space-3));
+      padding: calc(var(--list-row-space) - var(--ink-air)) 0
+        calc(var(--list-row-space) - var(--ink-air))
+        calc(3.5rem + var(--space-3));
+      line-height: 1.25;
     }
   }
 </style>

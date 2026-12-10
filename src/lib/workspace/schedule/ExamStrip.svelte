@@ -249,20 +249,32 @@
   @media (max-width: 38rem) {
     /* On a phone the exams sit on the page like the lists around them,
        not in a frame of their own. */
+    /* They keep the list rhythm (see --list-row-space). The heading and
+       each row's date are trimmed to their capitals and baseline, so the
+       space round them is measured from their letters. */
     h2 {
       font-size: var(--text-base);
+      line-height: 1;
+      text-box: trim-both cap alphabetic;
     }
     .exams {
-      gap: var(--space-3);
+      gap: var(--list-break);
     }
     .rows {
       border: 0;
       border-radius: 0;
       background: none;
     }
+    /* The date leads its row like a heading: closer to the exam it names
+       than to the hairline above it. */
     .row {
       grid-template-columns: minmax(0, 1fr) auto;
-      padding-inline: 0;
+      row-gap: var(--space-2);
+      padding: var(--list-row-space) 0
+        calc(var(--list-row-space) - var(--ink-air));
+    }
+    .row:has(.plate) {
+      padding-bottom: var(--list-row-space);
     }
     .rows li:first-child .row {
       padding-top: 0;
@@ -271,6 +283,10 @@
       grid-column: 1 / -1;
       flex-direction: row;
       gap: var(--space-2);
+      line-height: 1;
+    }
+    .date-col > span {
+      text-box: trim-both cap alphabetic;
     }
   }
 </style>
