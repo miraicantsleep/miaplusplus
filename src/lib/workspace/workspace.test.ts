@@ -7,6 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { emit } from "@tauri-apps/api/event";
 import { courseHues } from "../components/course/palette";
 import type { ClassroomDeadline, MiaCourse, Submission } from "./data";
 import { noticeId } from "./notify/notify";
@@ -684,6 +685,27 @@ describe("a service whose session ended", () => {
     expect(app.calls("auth_connect_apps")).toHaveLength(1);
   });
 
+  it("is tried again out of sight, also when it never connected", async () => {
+    const app = await openApp({ services: { mia: "checking" } });
+    await app.report({ mia: "failed" });
+    await app.wait(11 * minute);
+    expect(app.calls("auth_connect_apps")).toHaveLength(1);
+    await app.report({ mia: "failed" });
+    await app.wait(10 * minute);
+    expect(app.calls("auth_connect_apps")).toHaveLength(2);
+    // With the window in front that is up to the student.
+    await app.report({ mia: "failed" });
+    document.hasFocus = () => true;
+    await app.wait(hour);
+    expect(app.calls("auth_connect_apps")).toHaveLength(2);
+  });
+
+  it("is tried again out of sight when it had failed before the page opened", async () => {
+    const app = await openApp({ services: { mia: "failed" } });
+    await app.wait(11 * minute);
+    expect(app.calls("auth_connect_apps")).toHaveLength(1);
+  });
+
   it("counts the student's own try", async () => {
     const app = await openApp();
     await app.report({ mia: "failed" });
@@ -716,6 +738,7 @@ describe("a service whose session ended", () => {
       "signed_in",
     );
     await app.away(day);
+    await app.wait(hour);
     expect(app.calls("auth_connect_apps")).toEqual([]);
   });
 
@@ -727,6 +750,221 @@ describe("a service whose session ended", () => {
     app.device.onLine = true;
     await app.away(minute);
     expect(app.calls("auth_connect_apps")).toHaveLength(1);
+  });
+});
+
+describe("a saved sign-in that ITS could not be asked about", () => {
+  const minutes = (count: number) => count * minute;
+  const start = (status: object, saved = {}) =>
+    launch(
+      script,
+      ({ AuthSession }) => {
+        const auth = new AuthSession();
+        auth.mount();
+        return auth;
+      },
+      {
+        answers: {
+          auth_get_status: { revision: 0, apps: [], ...status },
+          auth_check_again: { state: "checking", revision: 1, apps: [] },
+        },
+        saved,
+      },
+    );
+
+  it("is checked again once the device is online", async () => {
+    const app = await start({ state: "error", unchecked: true });
+    window.dispatchEvent(new Event("online"));
+    await app.wait();
+    expect(app.calls("auth_check_again")).toHaveLength(1);
+    // That check is still running.
+    window.dispatchEvent(new Event("online"));
+    await app.wait(minutes(20));
+    expect(app.calls("auth_check_again")).toHaveLength(1);
+  });
+
+  it("is checked again now and then while nobody looks", async () => {
+    const app = await start({ state: "error", unchecked: true });
+    app.replies.auth_check_again = down("Check your connection and retry.");
+    await app.wait(minutes(21));
+    expect(app.calls("auth_check_again")).toHaveLength(2);
+    document.hasFocus = () => true;
+    await app.wait(minutes(21));
+    expect(app.calls("auth_check_again")).toHaveLength(2);
+  });
+
+  it("is checked again when the student looks, once a minute at most", async () => {
+    const app = await start({ state: "error", unchecked: true });
+    app.replies.auth_check_again = down("Check your connection and retry.");
+    await app.focus();
+    await app.focus();
+    expect(app.calls("auth_check_again")).toHaveLength(1);
+    await app.wait(minutes(2));
+    await app.focus();
+    expect(app.calls("auth_check_again")).toHaveLength(2);
+  });
+
+  it("leaves the page alone for a minute after a check, however long it took", async () => {
+    const app = await start({ state: "error", unchecked: true });
+    await app.focus();
+    await app.wait(62_000);
+    const ended = { state: "error", unchecked: true, revision: 2, apps: [] };
+    await emit("auth:changed", ended);
+    await app.wait(5_000);
+    await app.focus();
+    expect(app.calls("auth_check_again")).toHaveLength(1);
+    await app.wait(minute);
+    await app.focus();
+    expect(app.calls("auth_check_again")).toHaveLength(2);
+  });
+
+  it("is the only one that is", async () => {
+    for (const state of ["error", "signed_out"]) {
+      const app = await start({ state });
+      window.dispatchEvent(new Event("online"));
+      await app.focus();
+      await app.wait(minutes(21));
+      expect(app.calls("auth_check_again")).toEqual([]);
+    }
+  });
+
+  it("is told about when it has ended and nobody looks", async () => {
+    const ended = async (saved = {}, looking = false) => {
+      const app = await start({ state: "checking" }, saved);
+      if (looking) document.hasFocus = () => true;
+      await app.report({}, "signed_out", true);
+      return app.notified;
+    };
+    expect(await ended()).toEqual(["Sign in to MIA++ again"]);
+    expect(await ended({ "mia-notifications": off })).toEqual([]);
+    expect(await ended({}, true)).toEqual([]);
+  });
+});
+
+describe("starting with the computer", () => {
+  const open = async (
+    startup: boolean | null,
+    saved: Record<string, string> = {},
+    answers: Record<string, unknown> = {},
+  ) => {
+    const { opened, ...app } = await launch(
+      script,
+      ({ Workspace, tray }) => {
+        const ws = new Workspace();
+        ws.start();
+        tray.load();
+        return { ws, tray };
+      },
+      {
+        answers: {
+          desktop_autostart_get: startup,
+          desktop_autostart_set: null,
+          desktop_set_minimize_to_tray: null,
+          ...answers,
+        },
+        saved,
+      },
+    );
+    return { ...app, ...opened };
+  };
+
+  it("is asked once", async () => {
+    const app = await open(false);
+    expect(app.ws.startupOpen).toBe(true);
+    app.ws.startupOpen = false;
+    await app.wait(hour);
+    expect(app.ws.startupOpen).toBe(false);
+    const saved = {
+      "mia-startup-asked": localStorage.getItem("mia-startup-asked")!,
+    };
+    expect((await open(false, saved)).ws.startupOpen).toBe(false);
+  });
+
+  it("is asked with the day on screen and nothing in the way, until answered", async () => {
+    let arrive = () => {};
+    const day = new Promise((resolve) => (arrive = () => resolve([])));
+    const app = await open(false, {}, { mia_get_schedule: () => day });
+    expect(app.ws.overlay).toBeNull();
+    app.ws.checkInOpen = true;
+    arrive();
+    await app.wait();
+    expect(app.ws.overlay).toBe("check-in");
+    // Not over a menu or into a search either.
+    const field = { tagName: "INPUT", closest: () => null };
+    Object.assign(document, { activeElement: field });
+    app.ws.checkInOpen = false;
+    await app.wait();
+    expect(app.ws.overlay).toBeNull();
+    Object.assign(document, { activeElement: null });
+    await app.wait(2 * minute);
+    expect(app.ws.overlay).toBe("startup");
+    app.ws.logoutOpen = true;
+    app.ws.logoutOpen = false;
+    await app.wait();
+    expect(app.ws.overlay).toBe("startup");
+    app.ws.startupOpen = false;
+    await app.wait(hour);
+    expect(app.ws.overlay).toBeNull();
+  });
+
+  it("is asked again when something else turned it off", async () => {
+    const saved = async (on: boolean) => {
+      const app = await open(false);
+      app.ws.startupOpen = false;
+      await app.tray.setStartup(true);
+      if (!on) await app.tray.setStartup(false);
+      return {
+        "mia-startup-asked": localStorage.getItem("mia-startup-asked")!,
+      };
+    };
+    expect((await open(false, await saved(true))).ws.startupOpen).toBe(true);
+    expect((await open(false, await saved(false))).ws.startupOpen).toBe(false);
+  });
+
+  it("is not asked when it is on, cannot be, or would remind of nothing", async () => {
+    expect((await open(true)).ws.startupOpen).toBe(false);
+    expect((await open(null)).ws.startupOpen).toBe(false);
+    const quiet = await open(false, { "mia-notifications": off });
+    expect(quiet.ws.startupOpen).toBe(false);
+  });
+
+  it("ends when the tray is turned off, which stays off", async () => {
+    const app = await open(true);
+    app.tray.set(false);
+    await app.wait();
+    expect(app.tray.startup).toBe(false);
+    expect(app.calls("desktop_autostart_set")).toEqual([{ enabled: false }]);
+    const saved = { "mia-tray": localStorage.getItem("mia-tray")! };
+    expect((await open(false, saved)).tray.enabled).toBe(false);
+  });
+
+  it("brings the tray back", async () => {
+    const app = await open(false, { "mia-tray": "false" });
+    await app.tray.setStartup(true);
+    expect(app.tray.enabled).toBe(true);
+    expect(app.calls("desktop_set_minimize_to_tray")).toEqual([
+      { enabled: true },
+    ]);
+  });
+
+  it("stays off when it is turned on and off at once", async () => {
+    const app = await open(false, { "mia-tray": "false" });
+    const on = app.tray.setStartup(true);
+    await app.tray.setStartup(false);
+    await on;
+    expect(app.tray.startup).toBe(false);
+    expect(app.tray.enabled).toBe(false);
+    expect(localStorage.getItem("mia-startup-asked")).toBe("true");
+  });
+
+  it("changes nothing when the system refuses", async () => {
+    const app = await open(false, { "mia-tray": "false" });
+    const refusal = "Could not change whether MIA++ starts with the computer.";
+    app.replies.desktop_autostart_set = down(refusal);
+    await app.tray.setStartup(true);
+    expect(app.tray.startup).toBe(false);
+    expect(app.tray.enabled).toBe(false);
+    expect(app.toasts).toEqual([refusal]);
   });
 });
 

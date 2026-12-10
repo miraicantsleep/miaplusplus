@@ -220,6 +220,20 @@
               <span class="switch" class:on={tray.enabled} aria-hidden="true"
               ></span>
             </button>
+            {#if tray.startup !== null}
+              <button
+                type="button"
+                role="switch"
+                class="row"
+                aria-checked={tray.startup}
+                onclick={() => void tray.setStartup(!tray.startup)}
+              >
+                <span class="row-lead"><Icon name="power" size={24} /></span>
+                <span class="row-main">{t("Start with the computer")}</span>
+                <span class="switch" class:on={tray.startup} aria-hidden="true"
+                ></span>
+              </button>
+            {/if}
           {/if}
         </section>
       {/if}
@@ -406,6 +420,25 @@
                     />{/if}
                 {/snippet}
               </DropdownMenu.CheckboxItem>
+              {#if tray.startup !== null}
+                <DropdownMenu.CheckboxItem
+                  class="ui-menu-item"
+                  closeOnSelect={false}
+                  checked={tray.startup}
+                  onCheckedChange={(value) => void tray.setStartup(value)}
+                >
+                  {#snippet children({ checked })}
+                    <Icon name="power" size={20} />
+                    {t("Start with the computer")}
+                    {#if checked}<Icon
+                        name="check"
+                        size={18}
+                        weight="bold"
+                        class="trail"
+                      />{/if}
+                  {/snippet}
+                </DropdownMenu.CheckboxItem>
+              {/if}
             {/if}
           </DropdownMenu.Group>
         {/if}

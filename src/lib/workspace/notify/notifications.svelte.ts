@@ -183,7 +183,9 @@ class Notifications {
    * the week's reminders already.
    */
   async signInEnded() {
-    if (android || !this.prefs.enabled || document.hasFocus()) return;
+    if (android) return;
+    this.load();
+    if (!this.prefs.enabled || document.hasFocus()) return;
     if (!(await this.#allowed())) return;
     sendNotification({
       title: t("Sign in to MIA++ again"),

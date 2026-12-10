@@ -88,6 +88,8 @@ pub struct Status {
     /// The sign-in ran out; the student did not end it. What the app keeps
     /// for them, such as planned reminders, then stays.
     pub expired: bool,
+    /// A saved sign-in is there, and ITS could not be asked about it.
+    pub unchecked: bool,
     pub apps: Vec<AppStatus>,
 }
 impl Status {
@@ -159,6 +161,14 @@ impl Inner {
             return None;
         }
         Some(self.update(status))
+    }
+    /// How a sign-in, or a check of the saved one, ends without an answer: a
+    /// saved sign-in then still waits for one.
+    fn unanswered(&self, status: Status) -> Status {
+        Status {
+            unchecked: self.session.is_some(),
+            ..status
+        }
     }
     /// The live sign-in, when there is one.
     fn live(&self) -> Option<Ticket<Live>> {
@@ -553,7 +563,8 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
             let app = close_app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 let mut inner = auth(&app);
-                if let Some(status) = inner.finish(id, Status::new(Phase::SignedOut)) {
+                let closed = inner.unanswered(Status::new(Phase::SignedOut));
+                if let Some(status) = inner.finish(id, closed) {
                     inner.cancel.cancel();
                     drop(inner);
                     publish(&app, status);
@@ -675,7 +686,7 @@ fn finish(
             }
         }
         Ok((status, None)) => status,
-        Err(error) => Status::error(error),
+        Err(error) => inner.unanswered(Status::error(error)),
     };
     let signed_in = status.state == Phase::SignedIn;
     if status.state == Phase::SignedOut {
@@ -1179,9 +1190,18 @@ fn launch(app: tauri::AppHandle, id: Ticket<Busy>, mode: Mode) {
             }
         });
     } else {
-        let cancel = auth(&app).cancel.clone();
+        let (cancel, known) = {
+            let inner = auth(&app);
+            (inner.cancel.clone(), inner.session.clone())
+        };
         tauri::async_runtime::spawn(async move {
-            let result = match tauri::async_runtime::spawn_blocking(storage::load).await {
+            // Checking again needs no second look into the system's keyring,
+            // which may ask for a password.
+            let saved = match known {
+                Some(session) => Ok(Ok(Some(Arc::unwrap_or_clone(session)))),
+                None => tauri::async_runtime::spawn_blocking(storage::load).await,
+            };
+            let result = match saved {
                 Ok(Ok(Some(session))) => {
                     // Keep the seed on network failure without treating it as authenticated.
                     if !auth(&app).remember(id, &session) {
@@ -1231,6 +1251,27 @@ pub async fn auth_get_status(
     launch(app, id, Mode::Restore);
     Ok(status)
 }
+/// Checks the saved sign-in again after ITS could not be asked about it, so
+/// that a start before the network is up needs nothing from the student.
+#[tauri::command]
+pub async fn auth_check_again(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Status> {
+    authorize(&window)?;
+    let mut inner = auth(&app);
+    let last = inner.status.clone().unwrap_or_default();
+    if !last.unchecked {
+        return Ok(last);
+    }
+    let Some((id, status)) = inner.begin(Phase::Checking) else {
+        return Ok(last);
+    };
+    drop(inner);
+    publish(&app, status.clone());
+    launch(app, id, Mode::Restore);
+    Ok(status)
+}
 #[tauri::command]
 pub async fn auth_start_login(
     app: tauri::AppHandle,
@@ -1268,16 +1309,16 @@ async fn reset(app: tauri::AppHandle, forget: bool) -> AuthResult<Status> {
         }
         let old_id = inner.generation;
         inner.cancel_work();
-        inner.session = None;
         // Serialize deletion with login commits so reset cannot erase a newer session.
         let cleared = if forget {
+            inner.session = None;
             snapshot::clear(&app);
             storage::clear()
         } else {
             Ok(())
         };
         let next = match &cleared {
-            Ok(()) => Status::new(Phase::SignedOut),
+            Ok(()) => inner.unanswered(Status::new(Phase::SignedOut)),
             Err(error) => Status::error(error.clone()),
         };
         let status = inner.update(next);
@@ -1426,10 +1467,16 @@ mod tests {
             )],
         };
         let mut inner = Inner::default();
+        // Without one read from the keyring there is nothing to check again.
+        let closed = || Status::new(Phase::SignedOut);
+        assert!(!inner.unanswered(closed()).unchecked);
         let (id, _) = inner.begin(Phase::Checking).unwrap();
         assert!(inner.remember(id, &session));
         assert!(inner.live().is_none());
-        inner.finish(id, Status::error("Temporary network error".into()));
+        assert!(inner.unanswered(closed()).unchecked);
+        let status = inner.unanswered(Status::error("Temporary network error".into()));
+        assert!(status.unchecked && status.state == Phase::Error);
+        inner.finish(id, status);
         assert!(inner.session.is_some());
         let (next, _) = inner.begin(Phase::SigningIn).unwrap();
         assert!(inner.session.is_some());

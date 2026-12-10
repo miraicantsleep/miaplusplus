@@ -29,6 +29,7 @@ import {
   mayTry,
 } from "./freshness";
 import { shouldReconnect } from "./reconnect";
+import { isTyping } from "./keys";
 import { packSnapshot, unpackSnapshot, type Snapshot } from "./snapshot";
 import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import {
@@ -42,6 +43,7 @@ import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
 import { backgroundConfig, backgroundCourseNames } from "./notify/background";
 import { updates } from "$lib/updates/updates.svelte";
+import { tray } from "./tray.svelte";
 import {
   checkInNotices,
   dueNotices,
@@ -161,7 +163,13 @@ export type SectionId = (typeof sections)[number]["id"];
 export type ScheduleView = "timeline" | "week" | "day" | "month" | "agenda";
 /** What can open over a page. */
 export type Overlay =
-  "command" | "event" | "account" | "shortcuts" | "logout" | "check-in";
+  | "command"
+  | "event"
+  | "account"
+  | "shortcuts"
+  | "logout"
+  | "check-in"
+  | "startup";
 type AttendanceDetail = {
   loading: boolean;
   error: string;
@@ -284,6 +292,9 @@ export class Workspace {
   #wantMaterials = false;
   /** Services that have connected since signing in. */
   #worked = new Set<string>();
+  /** A sign-out that did not finish has dropped the services. They stay so
+   *  until the student connects them again. */
+  #dropped = false;
   /** When each failed service was last asked to connect again. */
   #reconnectedAt = new Map<string, number>();
   #snapshotUser: string | null = null;
@@ -341,6 +352,14 @@ export class Workspace {
   }
   set checkInOpen(open) {
     this.#show("check-in", open);
+  }
+  get startupOpen() {
+    return this.overlay === "startup";
+  }
+  set startupOpen(open) {
+    // Only an answer counts, not another dialog that takes its place.
+    if (!open && this.startupOpen) tray.asked();
+    this.#show("startup", open);
   }
   #opened = $state.raw<AgendaEvent | null>(null);
   /**
@@ -876,17 +895,15 @@ export class Workspace {
         return;
       // When a sign-in only ran out, what the app has sent and seen for the
       // student still counts once they are back.
-      if (state === "signed_out")
-        untrack(() => {
-          if (expired) void notifications.signInEnded();
-          else notifications.clearAccountData();
-        });
+      if (state === "signed_out" && !expired)
+        untrack(() => notifications.clearAccountData());
       void goto("/login", { replaceState: true });
     });
 
     $effect(() => {
       if (!this.signedIn) {
         untrack(() => {
+          this.#dropped = this.auth.status.state === "signing_out";
           this.#snapshotUser = null;
           this.#clearSources();
           this.selected = null;
@@ -1161,7 +1178,11 @@ export class Workspace {
       if (android || this.demo || !this.signedIn) return;
       const timer = setInterval(() => {
         if (navigator.onLine === false || this.auth.busy) return;
-        this.#reconnectExpired();
+        // Out of sight nobody presses "Try again", also after a start by
+        // itself where a service failed from the first moment.
+        if (this.failedApps.length && !this.#dropped && !document.hasFocus())
+          this.reconnect();
+        else this.#reconnectExpired();
         const due = dueWhileIdle(this, Date.now());
         if (due.classroom) void this.loadClassroom();
         if (due.timetable && this.miaState === "connected")
@@ -1170,12 +1191,26 @@ export class Workspace {
       return () => clearInterval(timer);
     });
 
+    // Reminders on a computer come only while MIA++ runs, so it asks once
+    // whether to start by itself: with the day on screen, nothing open and
+    // nobody typing. The clock looks again every minute.
+    $effect(() => {
+      if (android || !this.auth.native || this.demo || !this.signedIn) return;
+      if (!tray.unasked || !notifications.prefs.enabled) return;
+      void this.now;
+      if (isTyping({ target: document.activeElement })) return;
+      if (this.calendarReady && !this.overlayOpen)
+        untrack(() => (this.startupOpen = true));
+    });
+
     // ITS ends a service's session after a while. Opening it again needs
     // nothing from the student, so classes and alerts carry on by themselves.
     $effect(() => {
       if (!this.signedIn || this.auth.busy) return;
-      for (const { app, state } of this.auth.status.apps)
+      for (const { app, state } of this.auth.status.apps) {
+        if (state !== "failed") this.#dropped = false;
         if (state === "connected") this.#worked.add(app);
+      }
       untrack(() => this.#reconnectExpired());
     });
 

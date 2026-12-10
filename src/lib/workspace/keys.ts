@@ -1,5 +1,5 @@
-/** True when a key press belongs to a text field rather than a shortcut. */
-export function isTyping(event: KeyboardEvent): boolean {
+/** Whether keys go to a text field, a menu or a dialog instead of the page. */
+export function isTyping(event: Pick<KeyboardEvent, "target">): boolean {
   const target = event.target as HTMLElement | null;
   if (!target) return false;
   return (

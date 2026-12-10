@@ -6,6 +6,7 @@ export { AuthSession } from "$lib/auth.svelte";
 export { courseLine } from "$lib/components/course/courses.svelte";
 export { updates } from "$lib/updates/updates.svelte";
 export { DashboardSource } from "../source.svelte";
+export { tray } from "../tray.svelte";
 export { Workspace } from "../workspace.svelte";
 
 /** Runs the effects that `setup` starts, as a page on screen does. */

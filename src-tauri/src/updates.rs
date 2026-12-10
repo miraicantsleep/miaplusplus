@@ -90,7 +90,7 @@ fn installed_at(executable: &std::path::Path) -> bool {
 /// An app bundle at `<name>.app/Contents/MacOS/<bin>` can replace itself
 /// unless it is running out of a mounted disk image or App Translocation.
 #[cfg(target_os = "macos")]
-fn installed_at(executable: &std::path::Path) -> bool {
+pub fn installed_at(executable: &std::path::Path) -> bool {
     let Some(macos_dir) = executable.parent() else {
         return false;
     };
@@ -256,6 +256,7 @@ pub fn desktop_update_restart(
     if !supported(&app) {
         return Err(INSTALL_ERROR.into());
     }
+    crate::autostart::restarting(&app);
     install(&state, true)?;
     // Windows NSIS relaunches the app itself; on Linux AppImage and macOS
     // `install()` only replaces the bundle on disk.

@@ -11,6 +11,8 @@ pub const TRAY_ID: &str = "main-tray";
 pub struct TrayState {
     minimize_to_tray: AtomicBool,
     quitting: AtomicBool,
+    /// The student asked for the window, maybe before there was one.
+    wanted: AtomicBool,
 }
 
 impl Default for TrayState {
@@ -18,6 +20,7 @@ impl Default for TrayState {
         Self {
             minimize_to_tray: AtomicBool::new(true),
             quitting: AtomicBool::new(false),
+            wanted: AtomicBool::new(false),
         }
     }
 }
@@ -42,6 +45,8 @@ fn raise(window: &WebviewWindow) {
     let main = window.clone();
     let _ = window.run_on_main_thread(move || {
         let Ok(main) = main.gtk_window() else { return };
+        // A window that was to go out of the way takes no keyboard at first.
+        main.set_accept_focus(true);
         let x11 = main.window().and_then(|it| it.downcast().ok());
         if let Some(x11) = x11 {
             let now = gdkx11::functions::x11_get_server_time(&x11);
@@ -58,8 +63,53 @@ fn raise(window: &WebviewWindow) {
 }
 
 pub fn show_main(app: &AppHandle) {
+    app.state::<TrayState>()
+        .wanted
+        .store(true, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window("main") {
         raise(&window);
+    }
+}
+
+/// Not every Linux desktop shows tray icons, so there the window stays within
+/// reach in the taskbar, and takes the keyboard when it is opened from it.
+#[cfg(target_os = "linux")]
+fn put_away(window: &WebviewWindow) {
+    use gtk::{gdk::WindowState, glib::Propagation, prelude::*};
+
+    let Ok(main) = window.gtk_window() else {
+        return;
+    };
+    main.connect_window_state_event(|main, event| {
+        if event.new_window_state().contains(WindowState::ICONIFIED) {
+            main.set_accept_focus(true);
+        }
+        Propagation::Proceed
+    });
+    main.iconify();
+}
+
+/// After a start by itself the window stays out of the way, unless the student
+/// asked for it with "Restart now" or while MIA++ was still starting.
+pub fn wait(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // The page is to have the keyboard once its window does. Windows sees to
+    // that itself, and this would take it from the program in use there.
+    #[cfg(not(target_os = "windows"))]
+    {
+        let page: &tauri::Webview = window.as_ref();
+        let _ = page.set_focus();
+    }
+    let asked_for =
+        crate::autostart::restarted(app) || app.state::<TrayState>().wanted.load(Ordering::Relaxed);
+    if asked_for {
+        raise(&window);
+    }
+    #[cfg(target_os = "linux")]
+    if !asked_for {
+        put_away(&window);
     }
 }
 
@@ -198,5 +248,13 @@ pub fn desktop_set_minimize_to_tray(
     app.state::<TrayState>()
         .minimize_to_tray
         .store(enabled, Ordering::Relaxed);
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        tray.set_visible(enabled)
+            .map_err(|error| error.to_string())?;
+    }
+    // Without the icon nothing brings a hidden window back.
+    if !enabled && !window.is_visible().unwrap_or(true) {
+        show_main(&app);
+    }
     Ok(())
 }

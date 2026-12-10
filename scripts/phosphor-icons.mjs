@@ -66,6 +66,7 @@ export const icons = /** @type {const} */ ({
   minus: ["regular"],
   moon: ["regular"],
   "plugs-connected": ["regular"],
+  power: ["regular"],
   "seal-check": ["regular", "fill"],
   "sidebar-simple": ["regular"],
   "sign-out": ["regular"],

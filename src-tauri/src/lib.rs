@@ -7,6 +7,8 @@ mod android_downloads;
 #[cfg(any(target_os = "android", test))]
 mod android_update;
 mod auth;
+#[cfg(desktop)]
+mod autostart;
 mod location;
 mod opener;
 mod release_feed;
@@ -17,19 +19,45 @@ mod updates;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let context = tauri::generate_context!();
-    let builder = tauri::Builder::default();
+    #[cfg_attr(mobile, expect(unused_mut))]
+    let mut context = tauri::generate_context!();
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        tray::show_main(app);
+    let by_itself = autostart::by_itself(std::env::args_os());
+    // First of all, because a copy that is running already ends this start: the
+    // one opened last is the one to start next time.
+    #[cfg(desktop)]
+    autostart::refresh();
+    // Such a start must not get in the way of what the student is doing. On
+    // Linux the window still shows for a moment, without taking the keyboard:
+    // only one that was there can wait in the taskbar.
+    #[cfg(desktop)]
+    if by_itself {
+        for window in &mut context.config_mut().app.windows {
+            window.focus = false;
+            window.visible = cfg!(target_os = "linux");
+        }
+    }
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!by_itself);
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if !autostart::by_itself(args) {
+            tray::show_main(app);
+        }
     }));
     #[cfg(desktop)]
     let builder = {
         let builder = builder
             .manage(tray::TrayState::default())
             .manage(updates::UpdateState::default())
-            .setup(|app| {
+            .setup(move |app| {
                 tray::setup(app)?;
+                if by_itself {
+                    tray::wait(app.handle());
+                }
+                #[cfg(target_os = "macos")]
+                autostart::only_the_entry_opens_it();
                 Ok(())
             })
             .on_window_event(tray::handle_window_event);
@@ -79,6 +107,7 @@ pub fn run() {
             location::location_from_system,
             auth::auth_set_browser_agent,
             auth::auth_connect_apps,
+            auth::auth_check_again,
             auth::auth_start_login,
             auth::auth_cancel_login,
             auth::auth_logout,
@@ -104,6 +133,10 @@ pub fn run() {
             opener::desktop_open_url,
             #[cfg(desktop)]
             tray::desktop_set_language,
+            #[cfg(desktop)]
+            autostart::desktop_autostart_get,
+            #[cfg(desktop)]
+            autostart::desktop_autostart_set,
             #[cfg(desktop)]
             tray::desktop_set_minimize_to_tray,
             #[cfg(desktop)]

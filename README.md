@@ -16,7 +16,7 @@ One app for an ITS student's day. MIA++ puts your class timetable, Classroom dea
 - **Presensi** checks you in with the class code and tells you how many absences you have left in each course.
 - **Record** holds your IPK, IPS by semester, transcript and SKEM progress.
 
-It can also remind you before a class or a deadline. On Android it looks for new deadlines and materials in the background a few times a day.
+It can also remind you before a class or a deadline. On a computer it waits in the tray for that, and can start by itself. On Android it looks for new deadlines and materials in the background a few times a day.
 
 ## Install
 

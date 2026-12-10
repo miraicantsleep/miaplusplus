@@ -81,6 +81,9 @@ gtk = "0.18"
 gdkx11 = "0.18"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+# Behind Tauri's own autostart plugin, which cannot be kept to this student's
+# registry and leaves no say in where the app is (src/autostart.rs).
+auto-launch = "0.6.1"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 

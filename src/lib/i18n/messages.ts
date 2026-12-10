@@ -718,6 +718,14 @@ export const indonesian = {
   Book: "Buku",
   "{met} of {total} met": "{met} dari {total} terpenuhi",
   "Keep running in tray": "Tetap jalan di system tray",
+  "Start with the computer": "Buka saat komputer nyala",
+  "Start MIA++ with the computer?": "Buka MIA++ saat komputer nyala?",
+  "It waits in the background and reminds you of classes and deadlines. You can change this in the account menu.":
+    "MIA++ menunggu di latar belakang dan mengingatkan kamu soal kelas dan deadline. Bisa diubah di menu akun.",
+  "Not now": "Nanti saja",
+  "Turn on": "Aktifkan",
+  "Could not change whether MIA++ starts with the computer.":
+    "Gagal mengubah pengaturan buka saat komputer nyala.",
   "Could not read page": "Gagal membaca halaman",
   "This page has no readable text. Open it in Classroom to view it.":
     "Halaman ini tidak punya teks untuk dibaca. Buka langsung di Classroom.",
