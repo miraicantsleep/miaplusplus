@@ -428,8 +428,14 @@
     .room {
       display: none;
     }
-    .board:not(.dense) .sub-room {
-      display: inline;
+    /* The room comes last on its line, after when: a row's bottom edge
+       then always meets the plate, whose frame the padding below allows
+       for, even when a long room wraps onto a line of its own. */
+    .board:not(.dense) .sub-room,
+    .dense .sub-room {
+      display: inline-flex;
+      align-items: center;
+      order: 1;
     }
     /* The times and the course tag centre on the row, as in the wide
        board, rather than hanging from the title's line. */
@@ -472,14 +478,18 @@
       gap: var(--space-1);
       white-space: nowrap;
     }
-    .sub-status::before {
+    .sub-status::before,
+    .sub-room::before {
       content: "·";
       content: "·" / "";
       display: inline-block;
       width: var(--fact-sep);
-      margin-inline: calc(var(--fact-sep) * -1) calc(var(--space-1) * -1);
+      margin-inline-start: calc(var(--fact-sep) * -1);
       color: var(--fg-faint);
       text-align: center;
+    }
+    .sub-status::before {
+      margin-inline-end: calc(var(--space-1) * -1);
     }
     /* The tint already marks the next row; its label stays for screen
        readers. */

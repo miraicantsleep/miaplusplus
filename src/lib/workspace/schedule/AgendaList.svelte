@@ -174,12 +174,16 @@
       display: grid;
       grid-template-columns: 3.5rem minmax(0, 1fr);
       column-gap: var(--space-3);
-      /* The row under the heading brings its own padding. */
-      margin-bottom: calc(var(--space-1) * -1);
-      padding: var(--space-2) 0 0;
+      /* No negative margin under the heading: a highlighted first row's
+         tint would run into it. */
+      padding: var(--space-2-5, 0.625rem) 0 0;
     }
     .day:first-child h2 {
       padding-top: 0;
+    }
+    /* A tinted first row (now or next) keeps clear of the heading. */
+    h2:has(+ :global(.board > li:first-child :is(.next, .now))) {
+      padding-bottom: var(--space-1-5);
     }
     .label {
       display: inline-flex;
