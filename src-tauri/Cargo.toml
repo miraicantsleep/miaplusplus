@@ -79,10 +79,16 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 [dev-dependencies]
 # The Android store's error type, for storage tests run on the host.
 keyring-core = "1"
+# The background check's date parsing, tested on the host.
+regex = "1"
 
 [target.'cfg(target_os = "android")'.dependencies]
 keyring-core = "1"
 android-native-keyring-store = "2"
+# The background check (src/android_background.rs): its JNI entry, on the
+# same jni the keyring store uses, and MIA's date formats.
+jni = "0.21"
+regex = "1"
 
 # Scheduled Android reminders are lost on reboot in 2.8.1 (the saved copy is
 # empty). Fixed upstream in tauri-apps/plugins-workspace#3728; drop this once

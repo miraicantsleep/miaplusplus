@@ -1,8 +1,12 @@
 //! ITS sign-in and connection state.
 mod apps;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod background;
 mod logout;
 mod snapshot;
 mod storage;
+#[cfg(target_os = "android")]
+pub(crate) use storage::open_android_store;
 
 use self::apps::{App, AppStatus, Connection, ConnectionState};
 use self::apps::{classroom, material_io, mia, student_connect};

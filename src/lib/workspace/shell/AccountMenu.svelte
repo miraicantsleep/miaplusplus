@@ -33,6 +33,17 @@
       label: t("New materials"),
       icon: "books",
     },
+    // Android only: a few times a day while closed, it reads new deadlines
+    // and materials, so reminders stay current without opening the app.
+    ...(android
+      ? ([
+          {
+            name: "background",
+            label: t("Check in background"),
+            icon: "arrows-clockwise",
+          },
+        ] as const)
+      : []),
   ] as const);
 
   let {

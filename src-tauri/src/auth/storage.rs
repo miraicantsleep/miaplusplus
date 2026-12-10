@@ -26,12 +26,14 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
     }
     keyring::Entry::new(SERVICE, account).map_err(|_| STORE_ERROR.into())
 }
+#[cfg(target_os = "android")]
+static STORE: std::sync::OnceLock<Option<std::sync::Arc<keyring::CredentialStore>>> =
+    std::sync::OnceLock::new();
 /// SharedPreferences encrypted with an Android Keystore key. Tauri has
-/// already initialised the NDK context the store needs.
+/// already initialised the NDK context the store needs, or the background
+/// check opened the store with its own context ([`open_android_store`]).
 #[cfg(target_os = "android")]
 fn entry(account: &str) -> Result<keyring::Entry, String> {
-    static STORE: std::sync::OnceLock<Option<std::sync::Arc<keyring::CredentialStore>>> =
-        std::sync::OnceLock::new();
     let store = STORE
         .get_or_init(|| {
             android_native_keyring_store::Store::new()
@@ -41,6 +43,25 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
         .as_ref()
         .ok_or(STORE_ERROR)?;
     keyring::Entry::new_in_store(store, SERVICE, account).map_err(|_| STORE_ERROR.into())
+}
+/// Opens the store for the background check, which runs without the app's
+/// activity and so without the NDK context. The same store then serves the
+/// app if it opens in this process. A failure is not remembered, so the app
+/// still opens the store its own way.
+#[cfg(target_os = "android")]
+pub(crate) fn open_android_store(
+    env: &mut jni::JNIEnv,
+    context: &jni::objects::JObject,
+) -> Result<(), String> {
+    use android_native_keyring_store::{AndroidContext, Store, by_store::store::StoreConfig};
+    if STORE.get().is_some() {
+        return Ok(());
+    }
+    let context = AndroidContext::new(env, context).map_err(|_| STORE_ERROR)?;
+    let store =
+        Store::new_with_context(context, StoreConfig::default()).map_err(|_| STORE_ERROR)?;
+    let _ = STORE.set(Some(store as std::sync::Arc<keyring::CredentialStore>));
+    Ok(())
 }
 /// Whether the Android store can never read this entry again: its Keystore
 /// key was invalidated or is missing (app data restored onto another phone),

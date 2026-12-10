@@ -16,6 +16,7 @@ import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
 import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
+import { backgroundConfig, backgroundCourseNames } from "./notify/background";
 import { tray } from "./tray.svelte";
 import { updates } from "$lib/updates/updates.svelte";
 import {
@@ -847,35 +848,45 @@ export class Workspace {
         updatedAt === null
       )
         return;
-      untrack(() => {
-        notifications.load();
-        const ids = materialIds(data);
-        const seen = notifications.seenMaterials(user);
-        const { enabled, classes, deadlines, materials } = notifications.prefs;
-        if (!seen) {
+      untrack(() => notifications.load());
+      // What background checks announced is taken in first, so the app
+      // does not announce it again.
+      let current = true;
+      void notifications.ready.then(() =>
+        untrack(() => {
+          if (!current) return;
+          const ids = materialIds(data);
+          const seen = notifications.seenMaterials(user);
+          const { enabled, classes, deadlines, materials } =
+            notifications.prefs;
+          if (!seen) {
+            notifications.rememberMaterials(user, ids);
+            return;
+          }
+          if (enabled && materials) {
+            const notices = newMaterialNotices(
+              data,
+              seen,
+              Date.now(),
+              notifications.sent,
+              { classes, deadlines, materials },
+              {
+                language: locale.language,
+                courseName: (course) => this.classroomName(course.name),
+              },
+            );
+            notifications.rememberMaterials(user, ids);
+            void notifications.deliver(notices);
+            return;
+          }
+          // Keep the baseline current while alerts are muted so re-enabling
+          // them later does not announce materials the user already viewed.
           notifications.rememberMaterials(user, ids);
-          return;
-        }
-        if (enabled && materials) {
-          const notices = newMaterialNotices(
-            data,
-            seen,
-            Date.now(),
-            notifications.sent,
-            { classes, deadlines, materials },
-            {
-              language: locale.language,
-              courseName: (course) => this.classroomName(course.name),
-            },
-          );
-          notifications.rememberMaterials(user, ids);
-          void notifications.deliver(notices);
-          return;
-        }
-        // Keep the baseline current while alerts are muted so re-enabling
-        // them later does not announce materials the user already viewed.
-        notifications.rememberMaterials(user, ids);
-      });
+        }),
+      );
+      return () => {
+        current = false;
+      };
     });
 
     // Poll Classroom materials every 30 minutes while material alerts are on.
@@ -990,11 +1001,15 @@ export class Workspace {
     $effect(() => {
       if (!android || !this.auth.native || this.demo) return;
       if (this.auth.status.state === "signed_out") {
-        untrack(() => void notifications.schedule([]));
+        untrack(() => {
+          void notifications.schedule([]);
+          void notifications.configureBackground(null);
+        });
         return;
       }
       if (!this.signedIn) return;
       const { enabled, classes, deadlines } = notifications.prefs;
+      void notifications.prefs.background;
       const events = this.#reminderEvents;
       const language = locale.language;
       const timer = setTimeout(() => {
@@ -1002,8 +1017,21 @@ export class Workspace {
           ? plannedNotices(events, Date.now(), { classes, deadlines }, language)
           : [];
         void notifications.schedule(planned);
+        untrack(() => void this.#saveBackground());
       }, 2_000);
       return () => clearTimeout(timer);
+    });
+
+    // Leaving the app is when the background check takes over, so it gets
+    // the latest names and seen materials then.
+    $effect(() => {
+      if (!android || !this.auth.native || this.demo || !this.signedIn) return;
+      const onHide = () => {
+        if (document.visibilityState === "hidden")
+          untrack(() => void this.#saveBackground());
+      };
+      document.addEventListener("visibilitychange", onHide);
+      return () => document.removeEventListener("visibilitychange", onHide);
     });
 
     $effect.pre(() => {
@@ -1019,6 +1047,33 @@ export class Workspace {
 
   get signedIn() {
     return this.auth.status.state === "signed_in";
+  }
+
+  /** Hands Android's background check what it needs to plan as the app does. */
+  async #saveBackground() {
+    notifications.load();
+    await notifications.ready;
+    const user = this.auth.status.username;
+    if (!user || !this.signedIn) return;
+    const { enabled, classes, deadlines, materials } = notifications.prefs;
+    await notifications.configureBackground(
+      backgroundConfig({
+        user,
+        language: locale.language,
+        prefs: { enabled, classes, deadlines, materials },
+        courseNames: backgroundCourseNames(
+          [
+            ...(this.classroomCourses.data ?? []).map((course) => course.name),
+            ...(this.timeline?.deadlines ?? []).map((item) => item.course),
+            ...(this.materials.data?.courses ?? []).map(
+              (course) => course.name,
+            ),
+          ],
+          (name) => this.classroomName(name),
+        ),
+        seen: notifications.seenMaterials(user),
+      }),
+    );
   }
 
   #snapshotMap() {

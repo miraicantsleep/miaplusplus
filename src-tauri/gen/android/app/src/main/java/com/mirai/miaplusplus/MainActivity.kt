@@ -9,6 +9,23 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 
 class MainActivity : TauriActivity() {
+  companion object {
+    /** Whether the app is on screen; the background check waits until it is not. */
+    @Volatile
+    var visible = false
+      private set
+  }
+
+  override fun onResume() {
+    super.onResume()
+    visible = true
+  }
+
+  override fun onPause() {
+    visible = false
+    super.onPause()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)

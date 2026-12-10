@@ -16,6 +16,7 @@ import {
   type NotifyPrefs,
   type PlannedNotice,
 } from "./notify";
+import type { BackgroundConfig } from "./background";
 
 import { t } from "$lib/i18n/locale.svelte";
 import { android } from "$lib/platform";
@@ -30,7 +31,8 @@ const keepFor = 2 * 24 * 60 * 60_000;
 /** Upper bound on remembered material ids per account. */
 const maxSeenMaterials = 2000;
 
-type Prefs = NotifyPrefs & { enabled: boolean };
+/** `background`: Android checks for changes every few hours while closed. */
+type Prefs = NotifyPrefs & { enabled: boolean; background: boolean };
 
 function readPrefs(): Prefs {
   const prefs: Prefs = {
@@ -38,6 +40,7 @@ function readPrefs(): Prefs {
     classes: true,
     deadlines: true,
     materials: true,
+    background: true,
   };
   try {
     const saved = JSON.parse(localStorage.getItem(prefsKey) ?? "null");
@@ -47,6 +50,7 @@ function readPrefs(): Prefs {
         "classes",
         "deadlines",
         "materials",
+        "background",
       ] as const)
         if (typeof saved[name] === "boolean") prefs[name] = saved[name];
   } catch {
@@ -97,6 +101,7 @@ class Notifications {
     classes: true,
     deadlines: true,
     materials: true,
+    background: true,
   });
   #loaded = false;
   #sent = new Map<string, number>();
@@ -106,6 +111,7 @@ class Notifications {
   #scheduleRun = 0;
   /** Whether this session has armed its reminders with Android yet. */
   #armed = false;
+  #merging: Promise<void> = Promise.resolve();
 
   /** Read saved state. Safe to call more than once; loads once per session. */
   load(now = Date.now()) {
@@ -115,10 +121,66 @@ class Notifications {
     this.#sent = readSent(now);
     this.#seenMaterials = readSeenMaterials();
     this.#saveSent();
+    if (android) {
+      // Take in what background checks did while the app was away, now
+      // and on every return, so nothing they sent is sent again.
+      this.#merging = this.#mergeBackground();
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible")
+          this.#merging = this.#mergeBackground();
+      });
+    }
     // Android 13+ starts with notifications off for every app. Ask once on
     // arrival, so the switch never reads "on" while Android blocks them; a
     // refusal turns it off and says where to allow them.
     if (android && this.prefs.enabled) void this.#allowed();
+  }
+
+  /** Settles once what background checks did has been taken in. */
+  get ready(): Promise<void> {
+    return this.#merging;
+  }
+
+  async #mergeBackground() {
+    let results: unknown;
+    try {
+      results = await invoke("android_background_take");
+    } catch {
+      return;
+    }
+    if (!results || typeof results !== "object") return;
+    const { sent, seen } = results as { sent?: unknown; seen?: unknown };
+    if (sent && typeof sent === "object") {
+      for (const [key, at] of Object.entries(sent))
+        if (typeof at === "number" && at + keepFor > Date.now())
+          this.#sent.set(key, at);
+      this.#saveSent();
+    }
+    if (seen && typeof seen === "object")
+      for (const [user, ids] of Object.entries(seen))
+        if (Array.isArray(ids))
+          this.rememberMaterials(
+            user,
+            ids.filter(
+              (id): id is number =>
+                typeof id === "number" && Number.isFinite(id),
+            ),
+          );
+  }
+
+  /**
+   * Hand Android's background check what it needs, or `null` to turn it
+   * off and forget it (signed out).
+   */
+  async configureBackground(config: BackgroundConfig | null) {
+    if (!android) return;
+    const enabled =
+      config !== null && this.prefs.enabled && this.prefs.background;
+    try {
+      await invoke("android_background_configure", { config, enabled });
+    } catch {
+      // The check stays as it was; the next save tries again.
+    }
   }
 
   get sent(): ReadonlySet<string> {

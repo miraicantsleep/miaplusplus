@@ -804,6 +804,7 @@ export const indonesian = {
   "Show {count} met requirements": "Tampilkan {count} syarat terpenuhi",
   "{met} of {total} met": "{met} dari {total} terpenuhi",
   "Keep running in tray": "Tetap jalan di system tray",
+  "Check in background": "Cek di latar belakang",
   "Could not read page": "Gagal membaca halaman",
   "This page has no readable text. Open it in Classroom to view it.":
     "Halaman ini tidak punya teks untuk dibaca. Buka langsung di Classroom.",

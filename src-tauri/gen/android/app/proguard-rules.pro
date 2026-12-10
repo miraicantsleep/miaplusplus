@@ -32,3 +32,19 @@
 # its classes by reflection (PendingNotification, DateMatch, ...). Without
 # this, listing scheduled reminders fails in a release build.
 -keep class app.tauri.notification.** { *; }
+
+# The background check: Rust exports BackgroundSync.run by its JNI name, and
+# WorkManager creates the worker from its class name.
+-keep class com.mirai.miaplusplus.BackgroundSync {
+  native <methods>;
+}
+-keep class com.mirai.miaplusplus.BackgroundWorker {
+  public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# WorkManager keeps its queue in a Room database, which Room creates by
+# reflection. Room 2.6's own rule keeps the class but, under R8's full mode
+# (the AGP 9 default), not its constructor, and the app crashes at launch.
+-keep class * extends androidx.room.RoomDatabase {
+  <init>();
+}

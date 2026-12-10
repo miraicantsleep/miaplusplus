@@ -96,6 +96,11 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // The background check (BackgroundSync.kt). It arms reminders as the
+    // notification plugin does, which reads them with Jackson; this is the
+    // version that plugin already brings.
+    implementation("androidx.work:work-runtime:2.10.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.15.3")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
