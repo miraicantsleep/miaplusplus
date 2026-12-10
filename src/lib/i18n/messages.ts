@@ -804,6 +804,40 @@ export const indonesian = {
   "Show {count} met requirements": "Tampilkan {count} syarat terpenuhi",
   "{met} of {total} met": "{met} dari {total} terpenuhi",
   "Keep running in tray": "Tetap jalan di system tray",
+  "Run in background": "Jalankan di latar belakang",
+  "Start automatically": "Mulai otomatis saat login",
+  "Run MIA++ in the background?": "Jalankan MIA++ di latar belakang?",
+  "Keep MIA++ in the system tray to refresh classes, deadlines, and materials automatically. You can change this anytime from your profile menu.":
+    "Biarkan MIA++ tetap berjalan di system tray agar jadwal kelas, deadline, dan materi selalu terbaru. Kamu bisa mengubahnya kapan saja dari menu profil.",
+  "Minimize to system tray when closed and refresh data periodically.":
+    "Sembunyikan ke system tray saat ditutup dan perbarui data secara berkala.",
+  "Launch quietly in the background when you sign in to this computer.":
+    "Buka diam-diam di latar belakang saat kamu login ke komputer ini.",
+  "Not now": "Nanti saja",
+  "Save preferences": "Simpan pengaturan",
+  "Could not update the background setting. Please try again.":
+    "Gagal memperbarui pengaturan latar belakang. Coba lagi.",
+  "Could not update the automatic startup setting.":
+    "Gagal memperbarui pengaturan mulai otomatis.",
+  "Could not show the system tray icon.": "Gagal menampilkan ikon system tray.",
+  "Could not hide the system tray icon.":
+    "Gagal menyembunyikan ikon system tray.",
+  "Could not locate the MIA++ executable.": "Gagal menemukan aplikasi MIA++.",
+  "Could not create the startup folder.": "Gagal membuat folder startup.",
+  "Could not save the startup entry.": "Gagal menyimpan pengaturan startup.",
+  "Could not remove the startup entry.": "Gagal menghapus pengaturan startup.",
+  "Could not read the Windows startup setting.":
+    "Gagal membaca pengaturan startup Windows.",
+  "Could not enable automatic startup in Windows.":
+    "Gagal mengaktifkan mulai otomatis di Windows.",
+  "Could not disable automatic startup in Windows.":
+    "Gagal menonaktifkan mulai otomatis di Windows.",
+  "Could not create the LaunchAgents folder.":
+    "Gagal membuat folder LaunchAgents.",
+  "Could not save the macOS startup entry.":
+    "Gagal menyimpan pengaturan startup macOS.",
+  "Could not remove the macOS startup entry.":
+    "Gagal menghapus pengaturan startup macOS.",
   "Check in background": "Cek di latar belakang",
   "Could not read page": "Gagal membaca halaman",
   "This page has no readable text. Open it in Classroom to view it.":

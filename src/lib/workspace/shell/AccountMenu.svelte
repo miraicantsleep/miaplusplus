@@ -13,7 +13,7 @@
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import { notifications } from "../notify/notifications.svelte";
-  import { tray } from "../tray.svelte";
+  import { background } from "../background.svelte";
   import { android } from "$lib/platform";
 
   const notifyOptions = $derived([
@@ -193,12 +193,35 @@
                 type="button"
                 role="switch"
                 class="toggle-row"
-                aria-checked={tray.enabled}
-                onclick={() => tray.set(!tray.enabled)}
+                aria-checked={background.runInBackground}
+                onclick={() =>
+                  void background.setRunInBackground(
+                    !background.runInBackground,
+                  )}
               >
                 <Icon name="desktop" size={16} />
-                <span class="toggle-label">{t("Keep running in tray")}</span>
-                <span class="switch" class:on={tray.enabled} aria-hidden="true"
+                <span class="toggle-label">{t("Run in background")}</span>
+                <span
+                  class="switch"
+                  class:on={background.runInBackground}
+                  aria-hidden="true"
+                ></span>
+              </button>
+              <button
+                type="button"
+                role="switch"
+                class="toggle-row"
+                aria-checked={background.autostart}
+                disabled={background.autostartBusy}
+                onclick={() =>
+                  void background.setAutostart(!background.autostart)}
+              >
+                <Icon name="arrows-clockwise" size={16} />
+                <span class="toggle-label">{t("Start automatically")}</span>
+                <span
+                  class="switch"
+                  class:on={background.autostart}
+                  aria-hidden="true"
                 ></span>
               </button>
             {/if}
@@ -380,12 +403,31 @@
               <DropdownMenu.CheckboxItem
                 class="ui-menu-item"
                 closeOnSelect={false}
-                checked={tray.enabled}
-                onCheckedChange={(value) => tray.set(value)}
+                checked={background.runInBackground}
+                onCheckedChange={(value) =>
+                  void background.setRunInBackground(value)}
               >
                 {#snippet children({ checked })}
                   <Icon name="desktop" size={16} />
-                  {t("Keep running in tray")}
+                  {t("Run in background")}
+                  {#if checked}<Icon
+                      name="check"
+                      size={14}
+                      weight="bold"
+                      class="trail"
+                    />{/if}
+                {/snippet}
+              </DropdownMenu.CheckboxItem>
+              <DropdownMenu.CheckboxItem
+                class="ui-menu-item"
+                closeOnSelect={false}
+                disabled={background.autostartBusy}
+                checked={background.autostart}
+                onCheckedChange={(value) => void background.setAutostart(value)}
+              >
+                {#snippet children({ checked })}
+                  <Icon name="arrows-clockwise" size={16} />
+                  {t("Start automatically")}
                   {#if checked}<Icon
                       name="check"
                       size={14}

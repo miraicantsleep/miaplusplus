@@ -5,6 +5,8 @@ mod android_downloads;
 #[cfg(any(target_os = "android", test))]
 mod android_update;
 mod auth;
+#[cfg(desktop)]
+mod autostart;
 mod location;
 mod opener;
 mod release_feed;
@@ -18,8 +20,10 @@ pub fn run() {
     let context = tauri::generate_context!();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        tray::show_main(app);
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if !autostart::has_background_arg(&args) {
+            tray::show_main(app);
+        }
     }));
     #[cfg(desktop)]
     let builder = {
@@ -99,6 +103,10 @@ pub fn run() {
             auth::snapshot_load,
             auth::snapshot_save,
             opener::desktop_open_url,
+            #[cfg(desktop)]
+            autostart::desktop_autostart_get,
+            #[cfg(desktop)]
+            autostart::desktop_autostart_set,
             #[cfg(desktop)]
             tray::desktop_set_minimize_to_tray,
             #[cfg(desktop)]

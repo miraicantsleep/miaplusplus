@@ -17,7 +17,11 @@ import { courseOf, endTimestamp } from "./format";
 import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
 import { backgroundConfig, backgroundCourseNames } from "./notify/background";
-import { tray } from "./tray.svelte";
+import {
+  DESKTOP_BACKGROUND_SYNC_INTERVAL_MS,
+  shouldRunDesktopBackgroundSync,
+} from "./background";
+import { background } from "./background.svelte";
 import { updates } from "$lib/updates/updates.svelte";
 import {
   checkInNotices,
@@ -740,6 +744,7 @@ export class Workspace {
           this.sheetOpen = false;
           this.selected = null;
           updates.open = false;
+          background.setupOpen = false;
           if (this.auth.native) this.commandOpen = false;
         });
       }
@@ -804,7 +809,7 @@ export class Workspace {
         notifyLoaded = true;
         untrack(() => {
           notifications.load();
-          if (!android) tray.load();
+          if (!android) void background.load();
         });
       }
       const { enabled, classes, deadlines, materials } = notifications.prefs;
@@ -917,8 +922,11 @@ export class Workspace {
       };
       const poll = () => {
         if (!active) return;
-        // A phone does not poll in the background; coming back checks again.
-        if (android && document.visibilityState === "hidden") {
+        // Phones and desktop with background mode off pause polling while hidden.
+        if (
+          document.visibilityState === "hidden" &&
+          (android || !background.runInBackground)
+        ) {
           if (timer) clearTimeout(timer);
           timer = null;
           return;
@@ -994,6 +1002,75 @@ export class Workspace {
       };
       document.addEventListener("visibilitychange", onReturn);
       return () => document.removeEventListener("visibilitychange", onReturn);
+    });
+
+    // Offer the first-run desktop background & autostart prompt once after sign-in.
+    $effect(() => {
+      if (android || !this.auth.native || this.demo || !this.signedIn) return;
+      if (!background.loaded) return;
+      untrack(() =>
+        background.maybePromptSetup({
+          native: this.auth.native,
+          demo: this.demo,
+          signedIn: this.signedIn,
+        }),
+      );
+    });
+
+    // Keep classes, deadlines, and materials fresh while MIA++ stays in the
+    // desktop system tray so reminders and data stay current without opening it.
+    $effect(() => {
+      if (
+        android ||
+        !this.auth.native ||
+        this.demo ||
+        !this.signedIn ||
+        !background.runInBackground
+      )
+        return;
+      const sync = async () => {
+        try {
+          const online =
+            typeof navigator === "undefined" || navigator.onLine !== false;
+          const now = Date.now();
+          const tasks: Promise<unknown>[] = [];
+          if (
+            this.classroomState === "connected" &&
+            shouldRunDesktopBackgroundSync({
+              online,
+              canRefresh: this.canRefresh,
+              lastUpdatedAt: this.classroom.updatedAt,
+              now,
+              intervalMs: DESKTOP_BACKGROUND_SYNC_INTERVAL_MS,
+            })
+          ) {
+            const run = this.loadClassroom(true);
+            if (run) tasks.push(run);
+          }
+          if (
+            this.miaState === "connected" &&
+            shouldRunDesktopBackgroundSync({
+              online,
+              canRefresh: this.canRefresh,
+              lastUpdatedAt: this.timetable.updatedAt,
+              now,
+              intervalMs: DESKTOP_BACKGROUND_SYNC_INTERVAL_MS,
+            })
+          ) {
+            tasks.push(this.timetable.load());
+          }
+          if (tasks.length) {
+            await Promise.all(tasks);
+          }
+        } catch {
+          // Sources track their own errors; retry on the next background cycle.
+        }
+      };
+      const timer = setInterval(
+        () => void sync(),
+        DESKTOP_BACKGROUND_SYNC_INTERVAL_MS,
+      );
+      return () => clearInterval(timer);
     });
 
     // Android also schedules the week's reminders with the OS, so they

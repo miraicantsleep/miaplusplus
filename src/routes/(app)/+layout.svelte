@@ -9,6 +9,8 @@
   import { android } from "$lib/platform";
   import { isTyping } from "$lib/workspace/keys";
   import { updates } from "$lib/updates/updates.svelte";
+  import { background } from "$lib/workspace/background.svelte";
+  import BackgroundSetupDialog from "$lib/workspace/shell/BackgroundSetupDialog.svelte";
   import CommandMenu from "$lib/workspace/shell/CommandMenu.svelte";
   import EventSheet from "$lib/workspace/shell/EventSheet.svelte";
   import CheckInDialog from "$lib/workspace/presensi/CheckInDialog.svelte";
@@ -37,6 +39,7 @@
       ws.sheetOpen ||
       ws.shortcutsOpen ||
       updates.open ||
+      background.setupOpen ||
       ws.logoutOpen ||
       ws.checkInOpen,
   );
@@ -77,6 +80,7 @@
         !ws.logoutOpen &&
         !ws.shortcutsOpen &&
         !updates.open &&
+        !background.setupOpen &&
         !ws.checkInOpen
       )
         ws.commandOpen = !ws.commandOpen;
@@ -149,6 +153,7 @@
 <ShortcutsDialog />
 <EventSheet />
 <CheckInDialog />
+<BackgroundSetupDialog />
 <LogoutDialog />
 
 <style>

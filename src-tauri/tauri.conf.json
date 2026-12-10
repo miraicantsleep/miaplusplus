@@ -62,6 +62,11 @@
       "entitlements": "./Entitlements.plist",
       "minimumSystemVersion": "13.3"
     },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    },
     "createUpdaterArtifacts": true
   },
   "plugins": {
