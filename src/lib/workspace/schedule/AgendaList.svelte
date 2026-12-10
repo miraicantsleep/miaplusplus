@@ -14,8 +14,11 @@
     byDay,
     today,
     now,
+    jump = 0,
     onselect,
   }: {
+    /** Bumped by the Today button: bring today back into view. */
+    jump?: number;
     days: string[];
     byDay: Map<string, AgendaEvent[]>;
     today: string;
@@ -39,6 +42,52 @@
    *  with the headings above them. */
   const phone = new MediaQuery("(max-width: 40rem)");
 
+  let list = $state<HTMLElement>();
+  let opened = false;
+  /**
+   * Like a calendar, the list opens on today and the Today button brings it
+   * back there. Today's heading lands a day break under whatever sticks to
+   * the top of the page, its line tucked under that bar; on the week's
+   * first day that is simply the top of the page.
+   */
+  /** How much of the top of the window stays covered once scrolled. */
+  function stuckHeight() {
+    let covered = 0;
+    for (const bar of document.querySelectorAll<HTMLElement>(
+      ".topbar, .page-header",
+    )) {
+      const style = getComputedStyle(bar);
+      if (style.display === "none" || style.position !== "sticky") continue;
+      covered = Math.max(covered, parseFloat(style.top) + bar.offsetHeight);
+    }
+    return covered;
+  }
+  function showToday() {
+    const day = list?.querySelector<HTMLElement>(`[data-day="${today}"]`);
+    if (!day) return;
+    const smooth =
+      opened && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    opened = true;
+    let top = 0;
+    if (day !== list?.firstElementChild) {
+      // From the layout, not the boxes on screen, which the page's and the
+      // days' entrances still move.
+      let at = 0;
+      for (let node: HTMLElement | null = day; node;) {
+        at += node.offsetTop;
+        node = node.offsetParent as HTMLElement | null;
+      }
+      top = at + 1 - stuckHeight();
+    }
+    window.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
+  }
+  // After the frame, so it lands after the router's own scroll to the top.
+  $effect(() => {
+    void jump;
+    const frame = requestAnimationFrame(showToday);
+    return () => cancelAnimationFrame(frame);
+  });
+
   /** "Today", "Tomorrow" or "Yesterday"; nothing for any other day. */
   function relative(day: string) {
     if (day === today) return t("Today");
@@ -48,10 +97,11 @@
   }
 </script>
 
-<div class="agenda">
+<div class="agenda" bind:this={list}>
   {#each days as day, index (day)}
     {@const items = byDay.get(day) ?? []}
     <section
+      data-day={day}
       class="day enter"
       style:--i={index}
       class:empty={!items.length}
