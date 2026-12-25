@@ -112,7 +112,7 @@
   .page-header {
     display: grid;
     gap: var(--space-1);
-    padding: var(--space-5) var(--page-edge);
+    padding: var(--space-5) var(--page-end) var(--space-5) var(--page-edge);
     border-bottom: 1px solid var(--line);
   }
   .back {
@@ -194,7 +194,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-3) var(--page-edge) var(--space-4);
+    padding: var(--space-3) var(--page-end) var(--space-4) var(--page-edge);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }

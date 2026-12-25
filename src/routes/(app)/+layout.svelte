@@ -151,11 +151,12 @@
   main:focus {
     outline: none;
   }
-  /* A page is a column of --page-width in the middle; its header, toolbar
-     and body all pad by --page-edge, so their backgrounds still reach the
-     window's edges. */
+  /* A page starts beside the sidebar and is at most --page-width wide. Its
+     header, toolbar and body all pad by --page-edge and --page-end, so their
+     backgrounds still reach the window's edges. */
   .page {
-    --page-edge: max(var(--page-gutter), calc((100% - var(--page-width)) / 2));
+    --page-edge: var(--page-gutter);
+    --page-end: max(var(--page-gutter), calc(100% - var(--page-width)));
     min-height: 100%;
     padding-bottom: var(--space-16);
   }

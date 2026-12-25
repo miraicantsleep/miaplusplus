@@ -372,7 +372,7 @@ Graphite carries the structure; colour is spent only on the accent, status and c
 - **Mark** (500, 13px): small badges, counts and chart labels.
 - **Plate** (Geist Mono 500, 14px, and 13px small): room plates. **Code** (Geist Mono 600, 14px, and 12px small) is a course's code. **Keycap** (Geist Mono 500, 12px) is a key.
 
-Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced wrapping. The scale is fixed rem (12/13/14/15/16/18/24/30/40) and never fluid. The labels of the phone's tab bar are 11px, the one size under the scale, so that six words fit on the narrowest phones.
+Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced wrapping. The scale is fixed rem (12/13/14/15/16/18/24/30/40) and never fluid. With a mouse in a window of 48rem or more it is one step smaller (11/12/13/14/15/17/22/28/36), and controls, insets, section gaps and the sidebar shrink with it (tokens.css); the sizes named here are the touch ones. The labels of the phone's tab bar are 11px, the one size under the scale, so that six words fit on the narrowest phones.
 
 ### Named Rules
 **The Tabular Clock Rule.** Every time, date, count and figure uses tabular numerals (`<time>` or `.num`), so columns of times line up like a board.
@@ -383,12 +383,12 @@ Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced w
 
 ## Layout
 
-- **Page:** one column, at most `--page-width` (70rem), centred in what the sidebar leaves. The header, the toolbar and `.page-body` all pad by `--page-edge`, which is the gutter (`--page-gutter`, 32px, 16px on phones) or what centring leaves, so they share one left edge. Only Schedule uses the whole window, and a Classroom page is read in a 48rem column.
+- **Page:** starts beside the sidebar and is at most `--page-width` (128rem) wide, Today 96rem. The header, the toolbar and `.page-body` all pad by `--page-edge` (the gutter, `--page-gutter`: 32px, 16px on phones) and `--page-end` (the gutter, or what the width leaves), so they share both edges. Only Schedule always uses the whole window, and a Classroom page is read in a centred 48rem column.
 - **One thing per page:** a list never stands beside a panel with the details of its rows. A course has a page of its own in Materials and in Presensi, with a dropdown in its heading to switch course ([CourseSwitcher.svelte](src/lib/components/course/CourseSwitcher.svelte)), and one item is a peek in a sheet.
 - **Two columns** (`.split`): what the page is about, and what stands beside it, 19–21rem wide, where the split itself is at least 64rem wide; Today's stands beside from 58rem, so the window the app opens with shows both. Otherwise one follows the other.
 - **Groups:** `.page-body` and `.split` part their groups by `--section-gap` (32px, 40px on phones). Inside a `.section` the heading stands 12px above what it holds.
 - **Frames:** what a frame holds stands `--inset` (24px, 16px on phones) from its edge, and names start `--keyline` (64px, 56px on phones) after that. A time, a tag or an icon stands in between; a list led by icons alone (`.icons`) has a closer keyline of 40px. Bands, strips, dialogs, sheets and the command menu keep the same inset.
-- **Rows:** a row pads 16px above and below, and its first two lines are 44px tall, so its tag, its end and its arrow are centred on those. More lines make it taller from there.
+- **Rows:** a row pads 16px above and below (`--row-pad`, 10px with a mouse), and its first two lines are 44px tall, so its tag, its end and its arrow are centred on those. More lines make it taller from there.
 - **Fold:** a list folds at 42rem of its own width (`@container rows`), because it may stand in a narrow column of a wide window. Words marked `.wide-only` are then only read out: the tag says which course, and the tint says what is on or next. A folded row carries at most one status badge; a time left may stand beside it.
 - **Shell:** a sticky 16.5rem sidebar that collapses with `[` to a 4.5rem icon rail; between 48rem and 64rem it is always the rail. The page's name scrolls away, and its toolbar, where it has one, stays at the top ([PageHeader.svelte](src/lib/workspace/shell/PageHeader.svelte)).
 - **Phones** (below 48rem): a 3.5rem top bar (brand, search, account) and a fixed bottom bar with the six places take over ([MobileNav.svelte](src/lib/workspace/shell/MobileNav.svelte)). Frames stay rounded inside the 16px margin; only the calendar drawn on hours runs from edge to edge. A page has one line of controls at its top: Schedule folds its views and filters into one menu, and Assignments opens its filters from a button.

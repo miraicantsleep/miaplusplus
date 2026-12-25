@@ -380,6 +380,7 @@
   /* A column for reading, narrower than a page of rows. */
   .reader {
     --page-edge: max(var(--page-gutter), calc((100% - 48rem) / 2));
+    --page-end: var(--page-edge);
   }
   /* The icon ends on the page's edge, not the button around it. */
   .reader :global(.classroom) {
