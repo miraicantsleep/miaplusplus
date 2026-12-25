@@ -86,6 +86,9 @@
     checking: t("Connecting"),
     failed: ws.auth.offline ? t("Offline") : t("Needs attention"),
   } as const);
+  const reconnectLabel = $derived(
+    ws.auth.offline ? t("Try again") : t("Reconnect services"),
+  );
   const themeSegments = $derived(
     themeOptions.map((option) => ({
       value: option.value,
@@ -156,7 +159,7 @@
                 onclick={() => {
                   ws.accountOpen = false;
                   ws.reconnect();
-                }}>{t("Reconnect services")}</Button
+                }}>{reconnectLabel}</Button
               >
             </div>
           {/if}
@@ -339,9 +342,7 @@
                 disabled={ws.auth.busy || ws.connecting}
                 onSelect={() => ws.reconnect()}
               >
-                <Icon name="arrows-clockwise" size={20} />{t(
-                  "Reconnect services",
-                )}
+                <Icon name="arrows-clockwise" size={20} />{reconnectLabel}
               </DropdownMenu.Item>
             {/if}
           </DropdownMenu.Group>

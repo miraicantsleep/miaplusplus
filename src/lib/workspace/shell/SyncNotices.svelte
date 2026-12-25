@@ -9,8 +9,8 @@
   /**
    * What went wrong with the data this page shows: one notice for each
    * service, whatever part of it failed, with the one action that recovers
-   * it. Without ITS it is one for all of them. Data that loaded earlier stays
-   * visible.
+   * it. Services that failed for the same reason share one, as they do without
+   * a connection. Data that loaded earlier stays visible.
    */
   type Service =
     | "classroom"
@@ -137,16 +137,15 @@
   });
   const parts = { classroom, mia, kemahasiswaan: () => [part(ws.skem)] };
 
-  function dated(error: string, since: number | null) {
-    return since === null
-      ? error
-      : t("{error} Showing data from {time}.", {
-          error,
-          time: readAt(since, ws.today),
-        });
-  }
-
-  const notices = $derived.by(() => {
+  type Problem = {
+    error: string;
+    /** When what is still on screen was read. */
+    updatedAt: number | null;
+    action: string;
+    busy: boolean;
+    retry: () => void;
+  };
+  const problems = $derived.by((): Problem[] => {
     if (ws.demo) return [];
     if (ws.auth.offline) {
       const { message } = ws.auth.status;
@@ -154,11 +153,8 @@
       if (!message) return [];
       return [
         {
-          app: "its",
-          message: dated(
-            serviceMessage(message),
-            oldest(services.flatMap((service) => sources[service])),
-          ),
+          error: serviceMessage(message),
+          updatedAt: oldest(services.flatMap((service) => sources[service])),
           action: t("Try again"),
           busy: ws.auth.busy,
           retry: () => ws.reconnect(),
@@ -170,11 +166,11 @@
       const service = appNames[app];
       if (states[app] === "failed")
         return {
-          app,
-          message: t(
+          error: t(
             "{service} needs to reconnect before this page can update.",
             { service },
           ),
+          updatedAt: null,
           action: t("Reconnect"),
           busy: ws.auth.busy || ws.connecting,
           retry: () => ws.reconnect(),
@@ -187,21 +183,48 @@
           ? [...reasons][0]
           : t("Some data from {service} could not be loaded.", { service });
       return {
-        app,
-        message: dated(error, oldest(failed)),
+        error,
+        updatedAt: oldest(failed),
         action: t("Try again"),
         busy: failed.some((part) => part.busy),
         retry: () => failed.forEach((part) => part.retry()),
       };
     });
   });
+
+  const notices = $derived.by(() => {
+    const byReason = new Map<string, Problem>();
+    for (const problem of problems) {
+      const same = byReason.get(problem.error);
+      byReason.set(
+        problem.error,
+        same
+          ? {
+              ...problem,
+              updatedAt: oldest([same, problem]),
+              busy: same.busy || problem.busy,
+              retry: () => {
+                same.retry();
+                problem.retry();
+              },
+            }
+          : problem,
+      );
+    }
+    return [...byReason.values()];
+  });
 </script>
 
 {#if notices.length}
   <div class="notices">
-    {#each notices as notice (notice.app)}
+    {#each notices as notice (notice.error)}
       <Notice tone="warning">
-        {notice.message}
+        {notice.updatedAt === null
+          ? notice.error
+          : t("{error} Showing data from {time}.", {
+              error: notice.error,
+              time: readAt(notice.updatedAt, ws.today),
+            })}
         {#snippet action()}
           <Button
             size="sm"

@@ -43,6 +43,8 @@
     title={t("Materials are unavailable")}
     action={ws.classroomState === "connected" ? retry : undefined}
   >
-    {error || t("Classroom did not return your courses.")}
+    {ws.classroomState === "failed"
+      ? t("Reconnect Classroom to load your materials.")
+      : error || t("Classroom did not return your courses.")}
   </EmptyState>
 {/if}

@@ -502,6 +502,8 @@ export const indonesian = {
   "Progress at a glance": "Ringkasan progres",
   Raised: "Kartu",
   Reconnect: "Hubungkan ulang",
+  "Reconnect Classroom to load your materials.":
+    "Hubungkan ulang Classroom buat muat materi.",
   "Reconnect Kemahasiswaan to load your SKEM credits.":
     "Hubungkan ulang Kemahasiswaan buat muat SKEM.",
   "Reconnect MIA to load your courses.":

@@ -40,7 +40,8 @@
               }),
         detail: t("Reconnect to load the missing data."),
       } as const;
-    if (ws.connecting || ws.auth.offline)
+    // "checking" is also how a page starts, before it knows of any sign-in.
+    if (ws.connecting || ws.auth.offline || ws.auth.status.state === "checking")
       return {
         tone: "busy",
         text: t("Connecting to ITS…"),
