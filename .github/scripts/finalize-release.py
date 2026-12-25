@@ -72,7 +72,7 @@ WINDOWS = """\
 
 PORTABLE = """\
 ### Portable (no install)
-Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. The portable copy does not update itself: download the new zip when a release appears. Your session and settings are still kept in your Windows profile, not next to the exe."""
+Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. The portable copy does not update itself: download the new zip when a release appears, and quit the old copy (right-click the MIA++ icon in the tray) before you run the new one. Your session and settings are still kept in your Windows profile, not next to the exe."""
 
 LINUX = """\
 ### Install (Linux)

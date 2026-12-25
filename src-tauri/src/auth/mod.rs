@@ -690,9 +690,6 @@ fn finish(
     publish(app, status);
     if let Some(live) = live {
         launch_apps(app.clone(), live);
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.set_focus();
-        }
     }
 }
 
