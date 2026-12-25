@@ -37,7 +37,7 @@ After that the app updates itself, except for the `.deb` and the portable `.zip`
 
 - You sign in on the official myITS page. MIA++ does not read or keep your password.
 - The myITS session is kept in your system's credential store: Windows Credential Manager, the macOS keychain, the Secret Service on Linux, or storage encrypted with a key from the Android Keystore.
-- What was loaded last is kept on your device in an encrypted file, for up to 7 days, so the app opens at once.
+- What was loaded last is kept on your device in an encrypted file, for up to 7 days. The app opens with it at once, and shows it when ITS cannot be reached.
 - The app talks to ITS (myITS, MIA, Classroom, Kemahasiswaan), to the Microsoft sign-in that myITS uses, and to GitHub for updates. It has no server of its own, no analytics and no ads.
 - Checking in sends your location to MIA, which checks that you are in range of the class. On Linux the app finds that location by sending the addresses of nearby Wi-Fi access points to [beaconDB](https://beacondb.net).
 - Logging out removes the session and the saved data.

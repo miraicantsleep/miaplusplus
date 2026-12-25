@@ -31,9 +31,13 @@
 <Dialog
   bind:open={ws.logoutOpen}
   title={t("Log out of MIA++?")}
-  description={t(
-    "Ends your myITS session and removes your sign-in and saved data from this device.",
-  )}
+  description={ws.auth.offline
+    ? t(
+        "MIA++ cannot reach ITS now to end your myITS session. You can still remove your sign-in and saved data from this device.",
+      )
+    : t(
+        "Ends your myITS session and removes your sign-in and saved data from this device.",
+      )}
   width="30rem"
   onclosed={() => (asked = leaving)}
   children={error ? problem : undefined}
@@ -52,8 +56,15 @@
       disabled={ws.auth.busy}
       onclick={() => {
         asked = true;
-        void ws.auth.action("auth_logout");
-      }}>{leaving ? t("Logging out…") : t("Log out")}</Button
+        void ws.auth.action(
+          ws.auth.offline ? "auth_forget_session" : "auth_logout",
+        );
+      }}
+      >{leaving
+        ? t("Logging out…")
+        : ws.auth.offline
+          ? t("Clear saved sign-in")
+          : t("Log out")}</Button
     >
   {/snippet}
 </Dialog>

@@ -430,6 +430,8 @@ export const indonesian = {
     "Akses lokasi belum diizinkan. Aktifkan izin lokasi di pengaturan perangkat.",
   "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location.":
     "Akses lokasi belum diizinkan. Nyalakan di Windows Settings › Privacy & security › Location.",
+  "MIA++ cannot reach ITS now to end your myITS session. You can still remove your sign-in and saved data from this device.":
+    "ITS lagi tidak bisa diakses, jadi sesi myITS-mu belum bisa diakhiri. Login dan data yang tersimpan di perangkat ini tetap bisa dihapus.",
   "MIA++ {version} installs when you quit the app.":
     "MIA++ {version} bakal terpasang saat aplikasinya ditutup total.",
   "MIA++, go to Today": "MIA++, buka Hari ini",
@@ -468,6 +470,8 @@ export const indonesian = {
   Notifications: "Notifikasi",
   now: "sekarang",
   of: "dari",
+  Offline: "Offline",
+  "Offline. Try again": "Offline. Coba lagi",
   "On now": "Berlangsung",
   Online: "Online",
   Open: "Buka",

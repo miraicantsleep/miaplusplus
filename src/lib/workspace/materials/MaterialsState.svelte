@@ -29,7 +29,7 @@
 {/snippet}
 
 {#if ws.classroomState === "failed" && !ws.demo}
-  <SyncNotices services={["classroom"]} />
+  <SyncNotices services={["materials"]} />
 {:else if error && ws.courseMaterials}
   <Notice action={retry}>{error}</Notice>
 {/if}

@@ -10,6 +10,7 @@ pub(crate) use storage::open_android_store;
 
 use self::apps::{App, AppStatus, Connection, ConnectionState};
 use self::apps::{classroom, material_io, mia, student_connect};
+use self::snapshot::Account;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -24,6 +25,10 @@ use zeroize::Zeroize;
 const PORTAL_AUTH: &str = "https://portal.its.ac.id/api/auth";
 const NO_WINDOW: &str = "Could not open the sign-in window. Please try again.";
 const UNVERIFIED: &str = "Could not verify your myITS session. Please try again.";
+const UNREACHABLE: &str = "Could not reach ITS. Check your connection and retry.";
+/// How long a check of the saved sign-in may take before the app opens on
+/// the data it saved last. ITS usually answers well before that.
+const PATIENCE: Duration = Duration::from_secs(3);
 // Each poll reads only local window state, never the network.
 const POLL: Duration = Duration::from_millis(250);
 pub(super) type AuthResult<T> = Result<T, String>;
@@ -81,6 +86,8 @@ pub struct Status {
     pub state: Phase,
     pub revision: u64,
     pub name: Option<String>,
+    /// While checking and after an error: whose saved data the app can show,
+    /// as ITS has not answered. Nothing is asked of ITS for them until then.
     pub username: Option<String>,
     /// "S1", "S2", "S3", "D3" or "D4", from MIA; absent when MIA did not say.
     pub degree: Option<String>,
@@ -104,6 +111,12 @@ impl Status {
             message: Some(message),
             ..Self::new(Phase::Error)
         }
+    }
+    /// Whose data the app may show: the signed-in student's, or the account
+    /// the saved data belongs to while ITS cannot be asked.
+    fn shown(&self) -> Option<&str> {
+        matches!(self.state, Phase::SignedIn | Phase::Checking | Phase::Error)
+            .then_some(self.username.as_deref())?
     }
     /// ITS no longer takes the saved sign-in.
     fn expired() -> Self {
@@ -162,6 +175,19 @@ impl Inner {
         }
         Some(self.update(status))
     }
+    /// Names whose saved data the app can show until ITS has answered.
+    fn offline(&mut self, ticket: Ticket<Busy>, account: Account) -> Option<Status> {
+        if !self.current(ticket) {
+            return None;
+        }
+        Some(self.update(Status {
+            name: account.name,
+            username: Some(account.username),
+            degree: account.degree,
+            apps: apps::all(ConnectionState::Checking),
+            ..Status::new(Phase::Checking)
+        }))
+    }
     /// How a sign-in, or a check of the saved one, ends without an answer: a
     /// saved sign-in then still waits for one.
     fn unanswered(&self, status: Status) -> Status {
@@ -169,6 +195,35 @@ impl Inner {
             unchecked: self.session.is_some(),
             ..status
         }
+    }
+    /// The same for one that failed. Saved data that is shown stays.
+    fn failed(&self, error: String) -> Status {
+        let status = self.unanswered(Status::error(error));
+        match self.status.clone() {
+            Some(last) if status.unchecked && last.shown().is_some() => Status {
+                name: last.name,
+                username: last.username,
+                degree: last.degree,
+                apps: apps::all(ConnectionState::Failed),
+                ..status
+            },
+            _ => status,
+        }
+    }
+    /// Starts another check of the saved sign-in. Saved data that is shown
+    /// stays, with what went wrong last, until ITS has answered.
+    fn check_again(&mut self) -> Option<(Ticket<Busy>, Status)> {
+        let last = self.status.clone()?;
+        let (id, status) = self.begin(Phase::Checking)?;
+        if last.shown().is_none() {
+            return Some((id, status));
+        }
+        let status = self.update(Status {
+            state: Phase::Checking,
+            unchecked: false,
+            ..last
+        });
+        Some((id, status))
     }
     /// The live sign-in, when there is one.
     fn live(&self) -> Option<Ticket<Live>> {
@@ -404,7 +459,7 @@ fn decode_reply(body: &serde_json::Value) -> AuthResult<Option<Status>> {
     match http {
         200 => identity(body).map(Some),
         302 | 401 | 403 => Ok(Some(Status::new(Phase::SignedOut))),
-        0 => Err("Could not reach ITS. Check your connection and retry.".into()),
+        0 => Err(UNREACHABLE.into()),
         _ => Err(format!(
             "ITS answered with an error ({http}) while checking your session. Please try again."
         )),
@@ -588,7 +643,7 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
         }
         window
             .navigate(PORTAL_AUTH.parse().unwrap())
-            .map_err(|_| "Could not reach ITS. Check your connection and retry.")?;
+            .map_err(|_| UNREACHABLE)?;
         let deadline = Instant::now() + Duration::from_secs(900);
         let mut failures = 0u32;
         while active(app, id) && Instant::now() < deadline {
@@ -686,18 +741,21 @@ fn finish(
             }
         }
         Ok((status, None)) => status,
-        Err(error) => inner.unanswered(Status::error(error)),
+        Err(error) => inner.failed(error),
     };
     let signed_in = status.state == Phase::SignedIn;
     if status.state == Phase::SignedOut {
         inner.session = None;
     }
     if signed_in {
-        status.apps = apps::checking();
+        status.apps = apps::all(ConnectionState::Checking);
     }
     let status = inner.finish(id, status).unwrap();
     let live = inner.live();
     drop(inner);
+    if status.expired || persist && signed_in {
+        snapshot::lock(app);
+    }
     publish(app, status);
     if let Some(live) = live {
         launch_apps(app.clone(), live);
@@ -774,6 +832,7 @@ fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
                 drop(inner);
                 if let Some(status) = status {
                     publish(&app, status);
+                    tauri::async_runtime::spawn_blocking(move || snapshot::lock(&app));
                 }
                 return;
             }
@@ -1126,7 +1185,12 @@ fn app_connection(
     target: App,
 ) -> AuthResult<(Ticket<Live>, Arc<Connection>, apps::Context)> {
     let inner = auth(app);
-    let live = inner.live().ok_or("Sign in to load your dashboard.")?;
+    let live = inner
+        .live()
+        .ok_or_else(|| match inner.status.as_ref().and_then(Status::shown) {
+            Some(_) => UNREACHABLE,
+            None => "Sign in to load your dashboard.",
+        })?;
     let connection = inner
         .clients
         .get(&target)
@@ -1182,6 +1246,56 @@ pub async fn auth_connect_apps(
     launch_apps(app, live);
     Ok(status)
 }
+/// Asks ITS whose saved sign-in this is. When that fails, or takes longer
+/// than a moment, the app can open on the data it saved last.
+async fn restore(
+    app: &tauri::AppHandle,
+    id: Ticket<Busy>,
+    session: &Session,
+    cancel: CancellationToken,
+) -> AuthResult<Status> {
+    let mut answer = std::pin::pin!(async {
+        apps::portal_identity(session, cancel)
+            .await
+            .and_then(|body| identity(&body))
+    });
+    let result = match tokio::time::timeout(PATIENCE, &mut answer).await {
+        Ok(result) => result,
+        Err(_) => {
+            // On its own: a keyring that asks for a password takes its time,
+            // and ITS may answer meanwhile.
+            tauri::async_runtime::spawn(show_saved(app.clone(), id));
+            answer.await
+        }
+    };
+    if result
+        .as_ref()
+        .is_err_and(|error| error != apps::LOGIN_REQUIRED)
+    {
+        show_saved(app.clone(), id).await;
+    }
+    result
+}
+/// Tells the app whose data it saved last, unless it shows that already.
+async fn show_saved(app: tauri::AppHandle, id: Ticket<Busy>) {
+    let shown = |inner: &Inner| {
+        inner
+            .status
+            .as_ref()
+            .is_some_and(|status| status.shown().is_some())
+    };
+    if shown(&auth(&app)) {
+        return;
+    }
+    let handle = app.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || snapshot::account(&handle)).await;
+    if let Ok(Some(account)) = saved {
+        let status = auth(&app).offline(id, account);
+        if let Some(status) = status {
+            publish(&app, status);
+        }
+    }
+}
 fn launch(app: tauri::AppHandle, id: Ticket<Busy>, mode: Mode) {
     if mode == Mode::Interactive {
         tauri::async_runtime::spawn_blocking(move || {
@@ -1207,9 +1321,8 @@ fn launch(app: tauri::AppHandle, id: Ticket<Busy>, mode: Mode) {
                     if !auth(&app).remember(id, &session) {
                         return;
                     }
-                    apps::portal_identity(&session, cancel)
+                    restore(&app, id, &session, cancel)
                         .await
-                        .and_then(|body| identity(&body))
                         .map(|status| (status, Some(session)))
                 }
                 Ok(Ok(None)) => Ok((Status::new(Phase::SignedOut), None)),
@@ -1264,7 +1377,7 @@ pub async fn auth_check_again(
     if !last.unchecked {
         return Ok(last);
     }
-    let Some((id, status)) = inner.begin(Phase::Checking) else {
+    let Some((id, status)) = inner.check_again() else {
         return Ok(last);
     };
     drop(inner);
@@ -1417,13 +1530,11 @@ pub async fn snapshot_load(
     window: tauri::WebviewWindow,
 ) -> AuthResult<Option<snapshot::SnapshotEnvelope>> {
     authorize(&window)?;
-    let username = {
-        let inner = auth(&app);
-        match inner.status.as_ref() {
-            Some(status) if status.state == Phase::SignedIn => status.username.clone(),
-            _ => None,
-        }
-    };
+    let username = auth(&app)
+        .status
+        .as_ref()
+        .and_then(Status::shown)
+        .map(str::to_owned);
     let Some(username) = username else {
         return Ok(None);
     };
@@ -1439,17 +1550,16 @@ pub async fn snapshot_save(
     data: serde_json::Value,
 ) -> AuthResult<()> {
     authorize(&window)?;
-    let username = {
-        let inner = auth(&app);
-        match inner.status.as_ref() {
-            Some(status) if status.state == Phase::SignedIn => status.username.clone(),
-            _ => None,
-        }
-    };
-    let Some(username) = username else {
+    let status = auth(&app).status.clone().unwrap_or_default();
+    let (Phase::SignedIn, Some(username)) = (status.state, status.username) else {
         return Ok(());
     };
-    tauri::async_runtime::spawn_blocking(move || snapshot::save(&app, &username, data))
+    let account = Account {
+        username,
+        name: status.name,
+        degree: status.degree,
+    };
+    tauri::async_runtime::spawn_blocking(move || snapshot::save(&app, &account, data))
         .await
         .map_err(|_| "Could not save snapshot.".to_string())?
 }
@@ -1484,6 +1594,84 @@ mod tests {
         assert!(inner.current(next));
     }
     #[test]
+    fn saved_data_shows_until_its_answers_and_is_never_a_sign_in() {
+        let session = Session {
+            version: 1,
+            cookies: vec![],
+        };
+        let account = || Account {
+            username: "5025231000".into(),
+            name: Some("Student".into()),
+            degree: Some("S2".into()),
+        };
+        let states = |status: &Status| {
+            status
+                .apps
+                .iter()
+                .map(|item| item.state)
+                .collect::<Vec<_>>()
+        };
+        let mut inner = Inner::default();
+        let (id, _) = inner.begin(Phase::Checking).unwrap();
+        inner.remember(id, &session);
+        let slow = inner.offline(id, account()).unwrap();
+        assert_eq!(slow.state, Phase::Checking);
+        assert_eq!(slow.shown(), Some("5025231000"));
+        assert_eq!(states(&slow), [ConnectionState::Checking; 3]);
+        assert!(inner.live().is_none());
+        let failed = inner.failed("ITS took too long to answer.".into());
+        let failed = inner.finish(id, failed).unwrap();
+        assert!(failed.state == Phase::Error && failed.unchecked);
+        assert_eq!(failed.shown(), Some("5025231000"));
+        assert_eq!(failed.degree.as_deref(), Some("S2"));
+        assert_eq!(states(&failed), [ConnectionState::Failed; 3]);
+        assert!(inner.live().is_none());
+        // An account that is found too late changes nothing.
+        assert!(inner.offline(id, account()).is_none());
+        // Another check leaves what is on screen as it is.
+        let (id, again) = inner.check_again().unwrap();
+        assert_eq!(again.state, Phase::Checking);
+        assert_eq!(again.shown(), failed.shown());
+        assert_eq!(again.message, failed.message);
+        assert_eq!(states(&again), states(&failed));
+        assert!(!again.unchecked && inner.live().is_none());
+        assert!(inner.check_again().is_none());
+        let ended = inner.finish(id, Status::expired()).unwrap();
+        assert!(ended.shown().is_none());
+    }
+    #[test]
+    fn saved_data_goes_with_a_sign_in_that_starts_anew() {
+        let mut inner = Inner::default();
+        let account = Account {
+            username: "5025231000".into(),
+            name: None,
+            degree: None,
+        };
+        let (id, _) = inner.begin(Phase::Checking).unwrap();
+        inner.offline(id, account).unwrap();
+        // Without a saved sign-in there is nobody the data could belong to.
+        assert!(inner.failed("Temporary error".into()).shown().is_none());
+        inner.finish(id, Status::error("Temporary error".into()));
+        let (id, _) = inner.begin(Phase::SigningIn).unwrap();
+        assert!(inner.failed("The window closed.".into()).shown().is_none());
+        assert!(
+            inner
+                .unanswered(Status::new(Phase::SignedOut))
+                .shown()
+                .is_none()
+        );
+        let confirmed = Status {
+            username: Some("5025239999".into()),
+            ..Status::new(Phase::SignedIn)
+        };
+        assert_eq!(
+            inner.finish(id, confirmed).unwrap().shown(),
+            Some("5025239999")
+        );
+        let (_, leaving) = inner.begin(Phase::SigningOut).unwrap();
+        assert!(leaving.shown().is_none());
+    }
+    #[test]
     fn an_expired_sign_in_stops_its_work_and_asks_for_a_new_one() {
         let session = Session {
             version: 1,
@@ -1512,7 +1700,7 @@ mod tests {
     #[test]
     fn retries_preserve_successful_connections() {
         let mut status = Status {
-            apps: apps::checking(),
+            apps: apps::all(ConnectionState::Checking),
             ..Status::new(Phase::SignedIn)
         };
         status.apps[0].state = ConnectionState::Connected;

@@ -19,6 +19,9 @@ type Options = {
   answers?: Record<string, unknown>;
   /** The states of the services at launch, all connected unless given. */
   services?: Services;
+  /** ITS did not answer about the saved sign-in: the app opens on the data it
+   *  saved last. */
+  offline?: boolean;
   /** What local storage holds from the last session. */
   saved?: Record<string, string>;
 };
@@ -34,7 +37,8 @@ const path = (relative: string) =>
 
 /** Modules that need a page to draw on, with what stands in for them. */
 const stubs: Record<string, string> = {
-  "$app/navigation": "export const goto = async () => {};",
+  "$app/navigation":
+    "export const goto = async (url) => { window.visited.push(url); };",
   "svelte-sonner": "export const toast = window.toast;",
 };
 
@@ -124,11 +128,20 @@ const quiet: Record<string, unknown> = {
 export async function launch<T>(
   script: string,
   open: (store: Store) => T,
-  { android = false, answers = {}, services = {}, saved = {} }: Options = {},
+  {
+    android = false,
+    answers = {},
+    offline = false,
+    services = offline
+      ? { mia: "failed", classroom: "failed", kemahasiswaan: "failed" }
+      : {},
+    saved = {},
+  }: Options = {},
 ) {
   const calls: { command: string; args: Args }[] = [];
   const notified: string[] = [];
   const toasts: string[] = [];
+  const visited: string[] = [];
   const toast = (title: string, { description = "" } = {}) =>
     toasts.push(`${title} ${description}`.trim());
   const replies = { ...quiet, ...answers };
@@ -152,6 +165,7 @@ export async function launch<T>(
       setInterval,
       clearInterval,
       toast: { error: toast, info: toast },
+      visited,
       Notification: class {
         static permission = "granted";
         constructor(title: string) {
@@ -172,7 +186,7 @@ export async function launch<T>(
   });
 
   let status = {
-    state: "signed_in",
+    state: offline ? "error" : "signed_in",
     services: { ...services },
     expired: false,
   };
@@ -180,6 +194,8 @@ export async function launch<T>(
   const current = () => ({
     state: status.state,
     expired: status.expired,
+    unchecked: status.state === "error",
+    message: status.state === "error" ? "Check your connection." : null,
     revision: ++revision,
     name: "Student",
     username: "student",
@@ -189,6 +205,11 @@ export async function launch<T>(
     })),
   });
   replies.auth_get_status ??= current;
+  // Rust leaves everything else as it is until ITS has answered.
+  replies.auth_check_again ??= () => {
+    status.state = "checking";
+    return current();
+  };
   // Rust connects every failed service again, unless one is still on its way.
   replies.auth_connect_apps ??= () => {
     const states = Object.entries(status.services);
@@ -229,6 +250,8 @@ export async function launch<T>(
     device,
     notified,
     toasts,
+    /** The pages the app went to by itself. */
+    visited,
     /** Can be changed between steps; the next call gets the new answer. */
     replies,
     /** The arguments of every call to a command since the last `forget`, and

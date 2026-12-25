@@ -22,7 +22,7 @@
       >{/if}</a
   >
   <div class="tools">
-    {#if !ws.demo && ws.signedIn}<SyncButton />{/if}
+    {#if !ws.demo && ws.hasAccount}<SyncButton />{/if}
     <IconButton
       icon="magnifying-glass"
       label={t("Search")}

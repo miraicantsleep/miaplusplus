@@ -84,7 +84,7 @@
   const stateLabel = $derived({
     connected: t("Connected"),
     checking: t("Connecting"),
-    failed: t("Needs attention"),
+    failed: ws.auth.offline ? t("Offline") : t("Needs attention"),
   } as const);
   const themeSegments = $derived(
     themeOptions.map((option) => ({

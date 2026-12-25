@@ -9,10 +9,13 @@
   /**
    * What went wrong with the data this page shows: one notice for each
    * service, whatever part of it failed, with the one action that recovers
-   * it. Data that loaded earlier stays visible.
+   * it. Without ITS it is one for all of them. Data that loaded earlier stays
+   * visible.
    */
   type Service =
     | "classroom"
+    | "materials"
+    | "announcements"
     | "mia"
     | "skem"
     | "attendance"
@@ -107,10 +110,23 @@
     return times.length ? Math.min(...times) : null;
   }
 
+  /** What each of them puts on the page, for how old that is. */
+  const sources: Record<Service, Source[]> = {
+    classroom: [ws.classroom, ws.classroomSubmissions, ws.classroomFinished],
+    materials: [ws.materials],
+    announcements: [ws.announcements],
+    mia: [ws.timetable],
+    attendance: [ws.attendance],
+    progress: [ws.academicProgress],
+    history: [ws.record],
+    week: [ws.week],
+    skem: [ws.skem],
+  };
+  const ofClassroom: Service[] = ["classroom", "materials", "announcements"];
   const shown = $derived({
-    classroom: services.includes("classroom"),
+    classroom: services.some((service) => ofClassroom.includes(service)),
     mia: services.some(
-      (service) => service !== "classroom" && service !== "skem",
+      (service) => !ofClassroom.includes(service) && service !== "skem",
     ),
     kemahasiswaan: services.includes("skem") && ws.skemRequired !== false,
   });
@@ -121,8 +137,34 @@
   });
   const parts = { classroom, mia, kemahasiswaan: () => [part(ws.skem)] };
 
+  function dated(error: string, since: number | null) {
+    return since === null
+      ? error
+      : t("{error} Showing data from {time}.", {
+          error,
+          time: readAt(since, ws.today),
+        });
+  }
+
   const notices = $derived.by(() => {
     if (ws.demo) return [];
+    if (ws.auth.offline) {
+      const { message } = ws.auth.status;
+      // Without a reason ITS has only not answered yet.
+      if (!message) return [];
+      return [
+        {
+          app: "its",
+          message: dated(
+            serviceMessage(message),
+            oldest(services.flatMap((service) => sources[service])),
+          ),
+          action: t("Try again"),
+          busy: ws.auth.busy,
+          retry: () => ws.reconnect(),
+        },
+      ];
+    }
     return (["classroom", "mia", "kemahasiswaan"] as const).flatMap((app) => {
       if (!shown[app]) return [];
       const service = appNames[app];
@@ -144,16 +186,9 @@
         reasons.size === 1
           ? [...reasons][0]
           : t("Some data from {service} could not be loaded.", { service });
-      const since = oldest(failed);
       return {
         app,
-        message:
-          since === null
-            ? error
-            : t("{error} Showing data from {time}.", {
-                error,
-                time: readAt(since, ws.today),
-              }),
+        message: dated(error, oldest(failed)),
         action: t("Try again"),
         busy: failed.some((part) => part.busy),
         retry: () => failed.forEach((part) => part.retry()),

@@ -13,7 +13,9 @@
   const failing = $derived(broken || ws.syncFailing);
   const label = $derived(
     broken
-      ? t("Reconnect services")
+      ? ws.auth.offline
+        ? t("Offline. Try again")
+        : t("Reconnect services")
       : ws.refreshing
         ? t("Refreshing…")
         : ws.syncFailing

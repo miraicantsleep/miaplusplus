@@ -453,6 +453,151 @@ describe("data from the last session", () => {
   });
 });
 
+describe("opening while ITS cannot be reached", () => {
+  const yesterday = now - 15 * hour;
+  const live = {
+    mia: "connected",
+    classroom: "connected",
+    kemahasiswaan: "connected",
+  } as const;
+  const checking = {
+    mia: "checking",
+    classroom: "checking",
+    kemahasiswaan: "checking",
+  } as const;
+  const snapshot_load = {
+    savedAt: yesterday,
+    data: {
+      timetable: [lesson("Algoritma")],
+      classroom: timeline(work(1, now + 50 * minute)),
+    },
+  };
+  const openOffline = (options?: Options) =>
+    openApp({
+      offline: true,
+      ...options,
+      answers: { snapshot_load, ...options?.answers },
+    });
+
+  it("shows what was saved last and asks ITS for nothing", async () => {
+    const app = await openOffline();
+    expect(app.ws.ready).toBe(true);
+    expect(app.ws.classes.map(({ title }) => title)).toEqual(["Algoritma (A)"]);
+    expect(app.ws.upcomingDeadlines.map(({ title }) => title)).toEqual([
+      "Work 1",
+    ]);
+    expect(app.ws.classroom.updatedAt).toBe(yesterday);
+    app.ws.ensureMaterials();
+    app.ws.ensureAttendance();
+    app.ws.ensureAcademicRecord();
+    await app.ws.refresh();
+    await app.away(2 * hour);
+    await app.wait(2 * hour);
+    expect(app.reads()).toEqual([]);
+    expect(app.calls("snapshot_save")).toEqual([]);
+    expect(app.visited).toEqual([]);
+    // What was never loaded is not on its way either.
+    expect(app.ws.materialsLoading).toBe(false);
+  });
+
+  it("opens no page before the saved data is in", async () => {
+    const app = await openOffline({
+      answers: {
+        snapshot_load: () =>
+          new Promise((answer) => setTimeout(() => answer(snapshot_load), 500)),
+      },
+    });
+    expect(app.ws.ready).toBe(false);
+    await app.wait(500);
+    expect(app.ws.ready).toBe(true);
+    expect(app.ws.classes).toHaveLength(1);
+  });
+
+  it("reminds of classes and deadlines from it", async () => {
+    const app = await openOffline();
+    expect(app.notified).toEqual([
+      "Algoritma (A) starts at 08:20",
+      "Assignment due in 50 min",
+    ]);
+  });
+
+  it("goes on with live data once ITS answers", async () => {
+    const app = await openOffline();
+    app.ws.shortcutsOpen = true;
+    await app.report(checking, "signed_in");
+    // Nothing on screen goes away meanwhile.
+    expect(app.ws.ready && app.ws.shortcutsOpen).toBe(true);
+    expect(app.ws.classes).toHaveLength(1);
+    await app.report(live);
+    expect(app.calls("mia_get_schedule")).toHaveLength(1);
+    expect(app.calls("classroom_get_timeline")).toHaveLength(1);
+    expect(app.calls("snapshot_load")).toEqual([]);
+    expect(app.ws.timetable.cached).toBe(false);
+  });
+
+  it("asks about the sign-in again instead of the services", async () => {
+    const app = await openOffline();
+    app.ws.reconnect();
+    await app.wait();
+    expect(app.calls("auth_check_again")).toHaveLength(1);
+    expect(app.calls("auth_connect_apps")).toEqual([]);
+    expect(app.ws.ready && app.ws.classes.length).toBe(1);
+  });
+
+  it("asks again now and then, also while the student looks", async () => {
+    const app = await openOffline();
+    app.replies.auth_check_again = down("Check your connection.");
+    document.hasFocus = () => true;
+    await app.wait(21 * minute);
+    expect(app.calls("auth_check_again")).toHaveLength(2);
+  });
+
+  it("leads to the sign-in page when the sign-in has ended", async () => {
+    const app = await openOffline();
+    await app.report({}, "signed_out", true);
+    expect(app.visited).toEqual(["/login"]);
+    expect(app.ws.ready).toBe(false);
+    expect(app.ws.classes).toEqual([]);
+  });
+
+  it("leads there when nothing was saved to show", async () => {
+    const app = await openOffline({
+      answers: {
+        auth_get_status: {
+          state: "error",
+          unchecked: true,
+          revision: 1,
+          apps: [],
+        },
+      },
+    });
+    expect(app.visited).toEqual(["/login"]);
+    expect(app.calls("snapshot_load")).toEqual([]);
+  });
+
+  it("shows nobody what was saved for somebody else", async () => {
+    const app = await openOffline();
+    app.replies.snapshot_load = null;
+    await emit("auth:changed", {
+      state: "signed_in",
+      revision: 100,
+      username: "another-student",
+      apps: [{ app: "mia", state: "checking" }],
+    });
+    await app.wait();
+    expect(app.calls("snapshot_load")).toHaveLength(1);
+    expect(app.ws.classes).toEqual([]);
+    expect(app.ws.deadlines).toEqual([]);
+  });
+
+  it("leaves the reminders Android has planned", async () => {
+    const app = await openOffline({ android: true });
+    await app.wait(5_000);
+    expect(app.calls("android_background_configure")).toEqual([]);
+    expect(app.calls("plugin:notification|cancel")).toEqual([]);
+  });
+});
+
 describe("reminders planned with Android", () => {
   const due = now + 3 * day;
   /** The ids Android knows a piece of work's two reminders by. */
