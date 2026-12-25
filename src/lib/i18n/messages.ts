@@ -430,8 +430,8 @@ export const indonesian = {
     "Akses lokasi belum diizinkan. Aktifkan izin lokasi di pengaturan perangkat.",
   "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location.":
     "Akses lokasi belum diizinkan. Nyalakan di Windows Settings › Privacy & security › Location.",
-  "MIA++ cannot reach ITS now to end your myITS session. You can still remove your sign-in and saved data from this device.":
-    "ITS lagi tidak bisa diakses, jadi sesi myITS-mu belum bisa diakhiri. Login dan data yang tersimpan di perangkat ini tetap bisa dihapus.",
+  "MIA++ cannot reach ITS now to end your myITS session.":
+    "ITS lagi tidak bisa diakses, jadi sesi myITS-mu belum bisa diakhiri.",
   "MIA++ {version} installs when you quit the app.":
     "MIA++ {version} bakal terpasang saat aplikasinya ditutup total.",
   "MIA++, go to Today": "MIA++, buka Hari ini",
@@ -653,6 +653,8 @@ export const indonesian = {
   Window: "Jendela",
   Workspace: "Workspace",
   Yesterday: "Kemarin",
+  "You can still remove your sign-in and saved data from this device.":
+    "Login dan data yang tersimpan di perangkat ini tetap bisa dihapus.",
   "Your class": "Kelas",
   "Your classes, deadlines and record in one place.":
     "Jadwal, deadline, dan nilai kuliah dalam satu aplikasi.",

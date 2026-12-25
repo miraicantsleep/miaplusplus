@@ -22,19 +22,38 @@
   $effect(() => {
     if (error) confirm?.focus();
   });
+
+  /** The way out when ITS cannot end the session, or does not. */
+  const wayOut = $derived(
+    t("You can still remove your sign-in and saved data from this device."),
+  );
+  function run(command: "auth_logout" | "auth_forget_session") {
+    asked = true;
+    void ws.auth.action(command);
+  }
 </script>
 
 {#snippet problem()}
-  <Notice tone="danger">{serviceMessage(error)}</Notice>
+  {#if ws.auth.offline}
+    <Notice tone="danger">{serviceMessage(error)}</Notice>
+  {:else}
+    <Notice tone="danger">
+      {serviceMessage(error)}
+      {wayOut}
+      {#snippet action()}
+        <Button size="sm" onclick={() => run("auth_forget_session")}
+          >{t("Clear saved sign-in")}</Button
+        >
+      {/snippet}
+    </Notice>
+  {/if}
 {/snippet}
 
 <Dialog
   bind:open={ws.logoutOpen}
   title={t("Log out of MIA++?")}
   description={ws.auth.offline
-    ? t(
-        "MIA++ cannot reach ITS now to end your myITS session. You can still remove your sign-in and saved data from this device.",
-      )
+    ? `${t("MIA++ cannot reach ITS now to end your myITS session.")} ${wayOut}`
     : t(
         "Ends your myITS session and removes your sign-in and saved data from this device.",
       )}
@@ -54,12 +73,8 @@
       icon="sign-out"
       loading={leaving}
       disabled={ws.auth.busy}
-      onclick={() => {
-        asked = true;
-        void ws.auth.action(
-          ws.auth.offline ? "auth_forget_session" : "auth_logout",
-        );
-      }}
+      onclick={() =>
+        run(ws.auth.offline ? "auth_forget_session" : "auth_logout")}
       >{leaving
         ? t("Logging out…")
         : ws.auth.offline
