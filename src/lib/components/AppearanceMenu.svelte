@@ -2,9 +2,8 @@
   import { t } from "$lib/i18n/locale.svelte";
   import { DropdownMenu } from "bits-ui";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import Tooltip from "$lib/components/ui/Tooltip.svelte";
+  import IconButton from "$lib/components/ui/IconButton.svelte";
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
-  import { mergeProps } from "bits-ui";
   import LanguageOptions from "$lib/components/LanguageOptions.svelte";
   import UpdateMenuItem from "$lib/updates/UpdateMenuItem.svelte";
 
@@ -17,19 +16,12 @@
 
 <DropdownMenu.Root>
   <DropdownMenu.Trigger>
-    {#snippet child({ props: menuProps })}
-      <Tooltip label={t("Appearance and language")}>
-        {#snippet trigger(tipProps)}
-          <button
-            {...mergeProps(menuProps, tipProps)}
-            type="button"
-            class="trigger"
-            aria-label={`${t("Appearance and language")} · ${t(current.label)}`}
-          >
-            <Icon name={current.icon} size={16} />
-          </button>
-        {/snippet}
-      </Tooltip>
+    {#snippet child({ props })}
+      <IconButton
+        {...props}
+        icon={current.icon}
+        label={`${t("Appearance and language")} · ${t(current.label)}`}
+      />
     {/snippet}
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
@@ -37,7 +29,7 @@
       class="ui-menu"
       align="end"
       sideOffset={6}
-      style="min-width: 10rem"
+      style="min-width: 14rem"
     >
       <DropdownMenu.RadioGroup
         value={theme.preference}
@@ -49,11 +41,11 @@
         {#each themeOptions as option (option.value)}
           <DropdownMenu.RadioItem class="ui-menu-item" value={option.value}>
             {#snippet children({ checked })}
-              <Icon name={option.icon} size={16} />
+              <Icon name={option.icon} size={20} />
               {t(option.label)}
               {#if checked}<Icon
                   name="check"
-                  size={14}
+                  size={18}
                   weight="bold"
                   class="trail"
                 />{/if}
@@ -67,28 +59,3 @@
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>
-
-<style>
-  .trigger {
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--fg-muted);
-  }
-  .trigger:hover,
-  .trigger[data-state="open"] {
-    background: var(--hover);
-    color: var(--fg);
-  }
-  /* A finger gets the full target, like the app's other icon buttons. */
-  @media (pointer: coarse) {
-    .trigger {
-      width: var(--target-touch);
-      height: var(--target-touch);
-    }
-  }
-</style>

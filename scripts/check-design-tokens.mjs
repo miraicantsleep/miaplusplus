@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   courseChroma,
   courseHues,
@@ -136,6 +138,26 @@ for (const [name, t] of Object.entries({ light, dark, highLight, highDark })) {
     if (name.startsWith("high"))
       check(name, `course ${hue} edge on surface`, edge, t["--surface"], 3);
   });
+}
+
+/*
+  Styles that Safari 16, the oldest the app runs on, draws wrong although it
+  accepts them: a mix with a transparent colour turns to another hue in oklch,
+  and a box clipped one way only shows nothing that is in it.
+*/
+const src = fileURLToPath(new URL("../src/", import.meta.url));
+const refused = [
+  [/color-mix\(\s*in oklch/, "mix colours in oklab"],
+  [/overflow-[xy]:\s*clip/, "clip a box both ways, or with a clip-path"],
+];
+for (const name of readdirSync(src, { recursive: true })) {
+  if (!/\.(svelte|css)$/.test(name)) continue;
+  const styles = readFileSync(join(src, name), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  for (const [pattern, instead] of refused)
+    assert.ok(!pattern.test(styles), `src/${name}: ${instead}`);
 }
 
 console.log(

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { languages, locale, t } from "$lib/i18n/locale.svelte";
+  import {
+    languages,
+    locale,
+    serviceMessage,
+    t,
+  } from "$lib/i18n/locale.svelte";
   import { DropdownMenu } from "bits-ui";
   import { goto } from "$app/navigation";
   import { appNames } from "$lib/auth.svelte";
@@ -9,6 +14,7 @@
   import Segmented from "$lib/components/ui/Segmented.svelte";
   import Sheet from "$lib/components/ui/Sheet.svelte";
   import LanguageOptions from "$lib/components/LanguageOptions.svelte";
+  import UpdateMenuItem from "$lib/updates/UpdateMenuItem.svelte";
   import { updates } from "$lib/updates/updates.svelte";
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { getWorkspace } from "../workspace.svelte";
@@ -20,7 +26,7 @@
     { name: "enabled", label: t("Show notifications"), icon: "bell" },
     {
       name: "classes",
-      label: t("Classes starting soon"),
+      label: t("Classes and check-in"),
       icon: "chalkboard-teacher",
     },
     {
@@ -39,7 +45,7 @@
       ? ([
           {
             name: "background",
-            label: t("Check in background"),
+            label: t("Look for changes in the background"),
             icon: "arrows-clockwise",
           },
         ] as const)
@@ -70,12 +76,16 @@
       .map((part) => part[0]?.toUpperCase() ?? "")
       .join(""),
   );
+  /** Connections show only when one is not connected: all-well is the normal
+   *  state and needs no list of green dots. */
+  const troubled = $derived(
+    !ws.demo && ws.auth.status.apps.some((app) => app.state !== "connected"),
+  );
   const stateLabel = $derived({
     connected: t("Connected"),
     checking: t("Connecting"),
     failed: t("Needs attention"),
   } as const);
-  let sheetOpen = $state(false);
   const themeSegments = $derived(
     themeOptions.map((option) => ({
       value: option.value,
@@ -94,57 +104,68 @@
 {#if compact}
   <button
     type="button"
-    class="account icon-only"
+    class="account icon-only tap"
     aria-label={t("Account and settings for {name}", { name })}
-    aria-expanded={sheetOpen}
-    onclick={() => (sheetOpen = true)}
+    aria-expanded={ws.accountOpen}
+    onclick={() => (ws.accountOpen = true)}
   >
     <span class="avatar" aria-hidden="true">{initials}</span>
     {#if ws.failedApps.length}<span class="alert" aria-hidden="true"
       ></span>{/if}
   </button>
 
-  <Sheet bind:open={sheetOpen} title={name}>
+  <Sheet bind:open={ws.accountOpen} title={name}>
     {#snippet header()}
-      <span class="avatar" aria-hidden="true">{initials}</span>
-      <span class="sheet-sub"
-        >{ws.demo
+      <span class="owner">
+        <span class="row-lead" aria-hidden="true"
+          ><span class="avatar">{initials}</span></span
+        >
+        {ws.demo
           ? t("Sample workspace in your browser")
-          : ws.auth.status.username || t("Signed in with myITS")}</span
-      >
+          : ws.auth.status.username || t("Signed in with myITS")}
+      </span>
     {/snippet}
 
-    <div class="sheet-sections">
-      {#if !ws.demo && ws.auth.status.apps.some((app) => app.state !== "connected")}
-        <section class="sheet-group">
-          <h3 class="sheet-label">{t("Connections")}</h3>
-          <div class="sheet-card">
+    <div class="groups">
+      {#if troubled}
+        <section>
+          <h3 class="band">{t("Connections")}</h3>
+          <ul>
             {#each ws.auth.status.apps as app (app.app)}
-              <div class="service sheet-row" title={app.message ?? undefined}>
-                <span class={["state-dot", app.state]} aria-hidden="true"
-                ></span>
-                <span>{appNames[app.app]}</span>
-                <span class="state">{stateLabel[app.state]}</span>
-              </div>
+              <li class="row">
+                <span class="row-lead"
+                  ><span class={["state-dot", app.state]} aria-hidden="true"
+                  ></span></span
+                >
+                <span class="row-main">
+                  <span>{appNames[app.app]}</span>
+                  <span class="row-sub"
+                    >{app.message
+                      ? serviceMessage(app.message)
+                      : stateLabel[app.state]}</span
+                  >
+                </span>
+              </li>
             {/each}
-          </div>
+          </ul>
           {#if ws.failedApps.length}
-            <Button
-              variant="secondary"
-              icon="arrows-clockwise"
-              disabled={ws.auth.busy || ws.connecting}
-              onclick={() => {
-                sheetOpen = false;
-                ws.reconnect();
-              }}>{t("Reconnect services")}</Button
-            >
+            <div class="control">
+              <Button
+                icon="arrows-clockwise"
+                disabled={ws.auth.busy || ws.connecting}
+                onclick={() => {
+                  ws.accountOpen = false;
+                  ws.reconnect();
+                }}>{t("Reconnect services")}</Button
+              >
+            </div>
           {/if}
         </section>
       {/if}
 
-      <section class="sheet-group">
-        <h3 class="sheet-label">{t("Appearance")}</h3>
-        <div class="full-seg">
+      <section>
+        <h3 class="band">{t("Appearance")}</h3>
+        <div class="control">
           <Segmented
             value={theme.preference}
             options={themeSegments}
@@ -154,9 +175,9 @@
         </div>
       </section>
 
-      <section class="sheet-group">
-        <h3 class="sheet-label">{t("Language")}</h3>
-        <div class="full-seg">
+      <section>
+        <h3 class="band">{t("Language")}</h3>
+        <div class="control">
           <Segmented
             value={locale.language}
             options={languageSegments}
@@ -167,84 +188,87 @@
       </section>
 
       {#if ws.auth.native && !ws.demo}
-        <section class="sheet-group">
-          <h3 class="sheet-label">{t("Notifications")}</h3>
-          <div class="sheet-card">
-            {#each notifyOptions as option (option.name)}
-              {@const checked = notifications.prefs[option.name]}
-              {@const disabled =
-                option.name !== "enabled" && !notifications.prefs.enabled}
+        <section>
+          <h3 class="band">{t("Notifications")}</h3>
+          {#each notifyOptions as option (option.name)}
+            {@const checked = notifications.prefs[option.name]}
+            <button
+              type="button"
+              role="switch"
+              class="row"
+              aria-checked={checked}
+              disabled={option.name !== "enabled" &&
+                !notifications.prefs.enabled}
+              onclick={() => void notifications.set(option.name, !checked)}
+            >
+              <span class="row-lead"><Icon name={option.icon} size={24} /></span
+              >
+              <span class="row-main">{option.label}</span>
+              <span class="switch" class:on={checked} aria-hidden="true"></span>
+            </button>
+          {/each}
+          {#if !android}
+            <button
+              type="button"
+              role="switch"
+              class="row"
+              aria-checked={tray.enabled}
+              onclick={() => tray.set(!tray.enabled)}
+            >
+              <span class="row-lead"><Icon name="desktop" size={24} /></span>
+              <span class="row-main">{t("Keep running in tray")}</span>
+              <span class="switch" class:on={tray.enabled} aria-hidden="true"
+              ></span>
+            </button>
+            {#if tray.startup !== null}
               <button
                 type="button"
                 role="switch"
-                class="toggle-row"
-                aria-checked={checked}
-                {disabled}
-                onclick={() => void notifications.set(option.name, !checked)}
+                class="row"
+                aria-checked={tray.startup}
+                onclick={() => void tray.setStartup(!tray.startup)}
               >
-                <Icon name={option.icon} size={16} />
-                <span class="toggle-label">{option.label}</span>
-                <span class="switch" class:on={checked} aria-hidden="true"
-                ></span>
-              </button>
-            {/each}
-            {#if !android}
-              <button
-                type="button"
-                role="switch"
-                class="toggle-row"
-                aria-checked={tray.enabled}
-                onclick={() => tray.set(!tray.enabled)}
-              >
-                <Icon name="desktop" size={16} />
-                <span class="toggle-label">{t("Keep running in tray")}</span>
-                <span class="switch" class:on={tray.enabled} aria-hidden="true"
+                <span class="row-lead"><Icon name="power" size={24} /></span>
+                <span class="row-main">{t("Start with the computer")}</span>
+                <span class="switch" class:on={tray.startup} aria-hidden="true"
                 ></span>
               </button>
             {/if}
-          </div>
+          {/if}
         </section>
       {/if}
 
-      <section class="sheet-group">
-        <button
-          type="button"
-          class="sheet-action"
-          onclick={() => {
-            sheetOpen = false;
-            updates.show();
-          }}
-        >
-          <Icon name="info" size={16} />
-          <span class="toggle-label">{t("About MIA++")}</span>
-          {#if updates.phase.kind === "ready"}
-            <span class="update-pill">{t("Update ready")}</span>
-          {:else}
-            <Icon name="caret-right" size={14} />
-          {/if}
-        </button>
-      </section>
+      <button
+        type="button"
+        class="row"
+        onclick={() => {
+          ws.accountOpen = false;
+          updates.show();
+        }}
+      >
+        <span class="row-lead"><Icon name="info" size={24} /></span>
+        <span class="row-main">{t("About MIA++")}</span>
+        {#if updates.phase.kind === "ready"}
+          <span class="update-pill">{t("Update ready")}</span>
+        {/if}
+        <Icon name="caret-right" size={20} class="chev" />
+      </button>
     </div>
 
     {#snippet footer()}
       {#if ws.demo}
-        <Button
-          variant="secondary"
-          icon="door-open"
-          class="sheet-foot-btn"
-          onclick={() => {
-            sheetOpen = false;
-            void goto("/login");
-          }}>{t("Leave sample workspace")}</Button
+        <!-- The sign-in page takes the sheet away with the workspace. Closed
+             first, Android would step back in the history and undo this. -->
+        <Button icon="door-open" onclick={() => void goto("/login")}
+          >{t("Leave sample workspace")}</Button
         >
       {:else}
         <Button
           variant="danger"
           icon="sign-out"
-          class="sheet-foot-btn"
           disabled={ws.auth.busy}
           onclick={() => {
-            sheetOpen = false;
+            ws.accountOpen = false;
             ws.logoutOpen = true;
           }}>{t("Log out")}</Button
         >
@@ -254,11 +278,11 @@
 {:else}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
-      class={["account", (collapsed || compact) && "icon-only"]}
+      class={["account", collapsed && "icon-only tap"]}
       aria-label={t("Account and settings for {name}", { name })}
     >
       <span class="avatar" aria-hidden="true">{initials}</span>
-      {#if !collapsed && !compact}
+      {#if !collapsed}
         <span class="who">
           <span class="name">{name}</span>
           <span class="sub"
@@ -267,7 +291,7 @@
               : ws.auth.status.username || "myITS"}</span
           >
         </span>
-        <Icon name="caret-up-down" size={14} class="caret" />
+        <Icon name="caret-up-down" size={18} class="caret" />
       {/if}
       {#if ws.failedApps.length}<span class="alert" aria-hidden="true"
         ></span>{/if}
@@ -275,9 +299,10 @@
     <DropdownMenu.Portal>
       <DropdownMenu.Content
         class="ui-menu account-menu"
-        side={compact ? "bottom" : "top"}
-        align={compact ? "end" : "start"}
+        side="top"
+        align="start"
         sideOffset={6}
+        collisionPadding={8}
       >
         <div class="menu-head">
           <span class="avatar lg" aria-hidden="true">{initials}</span>
@@ -291,20 +316,21 @@
           </span>
         </div>
 
-        <!-- Connections show only when one is not connected: all-well is the
-           normal state and needs no list of green dots. -->
-        {#if !ws.demo && ws.auth.status.apps.some((app) => app.state !== "connected")}
+        {#if troubled}
           <DropdownMenu.Separator class="ui-menu-separator" />
           <DropdownMenu.Group>
             <DropdownMenu.GroupHeading class="ui-menu-label"
               >{t("Connections")}</DropdownMenu.GroupHeading
             >
             {#each ws.auth.status.apps as app (app.app)}
-              <div class="service" title={app.message ?? undefined}>
+              <div class="service">
                 <span class={["state-dot", app.state]} aria-hidden="true"
                 ></span>
                 <span>{appNames[app.app]}</span>
                 <span class="state">{stateLabel[app.state]}</span>
+                {#if app.message}
+                  <span class="reason">{serviceMessage(app.message)}</span>
+                {/if}
               </div>
             {/each}
             {#if ws.failedApps.length}
@@ -313,7 +339,7 @@
                 disabled={ws.auth.busy || ws.connecting}
                 onSelect={() => ws.reconnect()}
               >
-                <Icon name="arrows-clockwise" size={16} />{t(
+                <Icon name="arrows-clockwise" size={20} />{t(
                   "Reconnect services",
                 )}
               </DropdownMenu.Item>
@@ -332,11 +358,11 @@
           {#each themeOptions as option (option.value)}
             <DropdownMenu.RadioItem class="ui-menu-item" value={option.value}>
               {#snippet children({ checked })}
-                <Icon name={option.icon} size={16} />
+                <Icon name={option.icon} size={20} />
                 {t(option.label)}
                 {#if checked}<Icon
                     name="check"
-                    size={14}
+                    size={18}
                     weight="bold"
                     class="trail"
                   />{/if}
@@ -365,11 +391,11 @@
                   void notifications.set(option.name, value)}
               >
                 {#snippet children({ checked })}
-                  <Icon name={option.icon} size={16} />
+                  <Icon name={option.icon} size={20} />
                   {option.label}
                   {#if checked}<Icon
                       name="check"
-                      size={14}
+                      size={18}
                       weight="bold"
                       class="trail"
                     />{/if}
@@ -384,50 +410,65 @@
                 onCheckedChange={(value) => tray.set(value)}
               >
                 {#snippet children({ checked })}
-                  <Icon name="desktop" size={16} />
+                  <Icon name="desktop" size={20} />
                   {t("Keep running in tray")}
                   {#if checked}<Icon
                       name="check"
-                      size={14}
+                      size={18}
                       weight="bold"
                       class="trail"
                     />{/if}
                 {/snippet}
               </DropdownMenu.CheckboxItem>
+              {#if tray.startup !== null}
+                <DropdownMenu.CheckboxItem
+                  class="ui-menu-item"
+                  closeOnSelect={false}
+                  checked={tray.startup}
+                  onCheckedChange={(value) => void tray.setStartup(value)}
+                >
+                  {#snippet children({ checked })}
+                    <Icon name="power" size={20} />
+                    {t("Start with the computer")}
+                    {#if checked}<Icon
+                        name="check"
+                        size={18}
+                        weight="bold"
+                        class="trail"
+                      />{/if}
+                  {/snippet}
+                </DropdownMenu.CheckboxItem>
+              {/if}
             {/if}
           </DropdownMenu.Group>
         {/if}
 
-        <DropdownMenu.Separator class="ui-menu-separator" />
-        <DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
-          <Icon name="info" size={16} />{t("About MIA++")}
-          {#if updates.phase.kind === "ready"}
-            <span class="trail update-pill">{t("Update ready")}</span>
+        <div class="menu-end">
+          <UpdateMenuItem />
+          <DropdownMenu.Item
+            class="ui-menu-item keyboard-only"
+            onSelect={() => (ws.shortcutsOpen = true)}
+          >
+            <Icon name="keyboard" size={20} />{t("Keyboard shortcuts")}
+            <span class="trail"><Kbd keys={["?"]} /></span>
+          </DropdownMenu.Item>
+          {#if ws.demo}
+            <DropdownMenu.Item
+              class="ui-menu-item"
+              onSelect={() => void goto("/login")}
+            >
+              <Icon name="door-open" size={20} />{t("Leave sample workspace")}
+            </DropdownMenu.Item>
+          {:else}
+            <DropdownMenu.Item
+              class="ui-menu-item danger"
+              disabled={ws.auth.busy}
+              onSelect={() => (ws.logoutOpen = true)}
+            >
+              <Icon name="sign-out" size={20} />{t("Log out")}
+            </DropdownMenu.Item>
           {/if}
-        </DropdownMenu.Item>
-        <DropdownMenu.Item
-          class="ui-menu-item keyboard-only"
-          onSelect={() => (ws.shortcutsOpen = true)}
-        >
-          <Icon name="keyboard" size={16} />{t("Keyboard shortcuts")}
-          <span class="trail"><Kbd keys={["?"]} /></span>
-        </DropdownMenu.Item>
-        {#if ws.demo}
-          <DropdownMenu.Item
-            class="ui-menu-item"
-            onSelect={() => void goto("/login")}
-          >
-            <Icon name="door-open" size={16} />{t("Leave sample workspace")}
-          </DropdownMenu.Item>
-        {:else}
-          <DropdownMenu.Item
-            class="ui-menu-item danger"
-            disabled={ws.auth.busy}
-            onSelect={() => (ws.logoutOpen = true)}
-          >
-            <Icon name="sign-out" size={16} />{t("Log out")}
-          </DropdownMenu.Item>
-        {/if}
+        </div>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
@@ -438,10 +479,10 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-2-5);
     width: 100%;
-    height: 2.5rem;
-    padding: 0 var(--space-2) 0 var(--space-1-5);
+    height: 3.25rem;
+    padding: 0 var(--space-2-5) 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -455,23 +496,17 @@
   }
   :global(.account.icon-only) {
     justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
+    width: var(--control-row);
+    height: var(--control-row);
     padding: 0;
     margin-inline: auto;
-  }
-  @media (pointer: coarse) {
-    :global(.account.icon-only) {
-      width: var(--target-touch);
-      height: var(--target-touch);
-    }
   }
   .avatar {
     display: grid;
     place-items: center;
     flex: none;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 2rem;
+    height: 2rem;
     border-radius: 50%;
     background: var(--primary);
     color: var(--primary-on);
@@ -479,9 +514,9 @@
     letter-spacing: 0.02em;
   }
   .avatar.lg {
-    width: 2rem;
-    height: 2rem;
-    font-size: var(--text-xs);
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: var(--text-sm);
   }
   .who {
     display: grid;
@@ -510,43 +545,77 @@
   }
   .alert {
     position: absolute;
-    top: 0.25rem;
-    left: 1.5rem;
-    width: 0.5rem;
-    height: 0.5rem;
+    top: 0.5rem;
+    left: 2rem;
+    width: 0.625rem;
+    height: 0.625rem;
     border-radius: 50%;
     background: var(--warning);
     box-shadow: 0 0 0 2px var(--bg-sidebar);
   }
+  /* On the rim of the circle, clear of the initials. */
   :global(.account.icon-only) .alert {
+    top: 0.125rem;
     left: auto;
-    right: 0.25rem;
+    right: 0.125rem;
   }
+  /* In a window too low for the whole menu its settings scroll, and the way
+     out stays in sight under them. */
   :global(.account-menu) {
-    width: 16rem;
+    width: 19rem;
+    scroll-padding-bottom: 9rem;
+  }
+  /* At the height the app opens with, slimmer rows let the whole menu fit. */
+  @media (max-height: 56rem) and (pointer: fine) {
+    :global(.account-menu .ui-menu-item) {
+      min-height: var(--control-md);
+    }
+  }
+  .menu-end {
+    position: sticky;
+    bottom: calc(var(--space-1-5) * -1);
+    margin-bottom: calc(var(--space-1-5) * -1);
+    padding-bottom: var(--space-1-5);
+    background: var(--surface);
   }
   .menu-head {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    gap: var(--space-3);
+    padding: var(--space-2-5);
+  }
+  /* The menu has the room to spell out what the sidebar cuts short. */
+  .menu-head :is(.name, .sub) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .service {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    min-height: 1.75rem;
-    padding: 0 var(--space-2);
+    column-gap: var(--space-3);
+    padding: var(--space-1-5) var(--space-2-5);
     font-size: var(--text-sm);
   }
-  .state {
-    margin-inline-start: auto;
+  .state,
+  .reason {
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
+  .state {
+    margin-inline-start: auto;
+  }
+  /* Under the service's name. */
+  .reason {
+    flex-basis: 100%;
+    padding-inline-start: calc(1.25rem + var(--space-3));
+  }
+  /* Centred where the other rows have their icons, here and in the sheet. */
   .state-dot {
+    flex: none;
     width: 0.4375rem;
     height: 0.4375rem;
+    margin-inline: calc((1.25rem - 0.4375rem) / 2);
     border-radius: 50%;
     background: var(--fg-faint);
   }
@@ -574,90 +643,60 @@
     .alert {
       border: 1px solid CanvasText;
     }
+    /* The initials keep the button colours the circle is drawn in. */
+    .avatar {
+      forced-color-adjust: none;
+    }
   }
-  .sheet-sub {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sheet-sections {
-    display: grid;
-    gap: var(--space-5);
-  }
-  .sheet-group {
-    display: grid;
-    gap: var(--space-2);
-  }
-  .sheet-label {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 500;
-  }
-  .full-seg :global(.segmented) {
-    display: flex;
-    width: 100%;
-  }
-  .full-seg :global(.segmented button) {
-    flex: 1;
-    min-height: 2.25rem;
-  }
-  .sheet-card {
-    display: grid;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    overflow: hidden;
-  }
-  .sheet-row {
-    min-height: 2.5rem;
-    padding: 0 var(--space-3);
-  }
-  .sheet-row + .sheet-row {
-    border-top: 1px solid var(--line);
-  }
-  .toggle-row,
-  .sheet-action {
+  /* The avatar and the account stand on the lines of the rows below. */
+  .owner {
     display: flex;
     align-items: center;
-    gap: var(--space-2-5, 0.625rem);
-    width: 100%;
-    min-height: 2.75rem;
-    padding: 0 var(--space-3);
-    border: 0;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-sm);
-    text-align: start;
-    cursor: pointer;
-    transition: background-color var(--dur-1) var(--ease-out);
+    gap: var(--space-3);
+    min-width: 0;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
-  .toggle-row + .toggle-row {
+  /* The sheet is the frame, so its groups run to its edges. */
+  .groups {
+    margin: var(--space-2) calc(var(--inset) * -1) calc(var(--inset) * -1);
+  }
+  .groups :is(.band, .row, .control) {
     border-top: 1px solid var(--line);
   }
-  .toggle-row:hover:not(:disabled),
-  .sheet-action:hover {
-    background: var(--hover);
+  .groups ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .toggle-row:disabled {
+  /* One line each, with its switch or arrow level with it. */
+  .groups button.row {
+    --row-text: 1.75rem;
+    align-items: center;
+  }
+  .groups .row:disabled {
     opacity: 0.5;
-    cursor: not-allowed;
   }
-  .toggle-row :global(.icon),
-  .sheet-action :global(.icon) {
-    color: var(--fg-muted);
-    flex: none;
+  .groups .state-dot {
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-inline-start: calc((1.5rem - 0.625rem) / 2);
   }
-  .toggle-label {
+  .control {
+    display: grid;
+    padding: var(--space-4) var(--inset);
+  }
+  .control > :global(.btn) {
+    justify-self: start;
+  }
+  .control :global(.segmented button) {
     flex: 1;
-    min-width: 0;
   }
   .switch {
     position: relative;
     flex: none;
-    width: 2.125rem;
-    height: 1.25rem;
+    width: 2.75rem;
+    height: 1.625rem;
     border-radius: var(--radius-pill);
     background: var(--line-strong);
     transition: background-color var(--dur-2) var(--ease-out);
@@ -665,10 +704,10 @@
   .switch::after {
     content: "";
     position: absolute;
-    top: 0.125rem;
-    left: 0.125rem;
-    width: 1rem;
-    height: 1rem;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 1.25rem;
+    height: 1.25rem;
     border-radius: 50%;
     background: var(--surface);
     transition: translate var(--dur-2) var(--ease-out);
@@ -677,21 +716,7 @@
     background: var(--primary);
   }
   .switch.on::after {
-    translate: 0.875rem 0;
+    translate: 1.125rem 0;
     background: var(--primary-on);
-  }
-  .sheet-action {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-  .update-pill {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--accent-ink);
-  }
-  :global(.sheet-foot-btn) {
-    flex: 1;
-    justify-content: center;
   }
 </style>

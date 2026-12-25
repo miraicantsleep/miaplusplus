@@ -1,5 +1,9 @@
-import type { IconName } from "$lib/components/ui/Icon.svelte";
-import type { ActivityKind, AgendaEvent, Submission } from "../data";
+import {
+  eventTimestamp,
+  type ActivityKind,
+  type AgendaEvent,
+  type Submission,
+} from "../data";
 import type { Message } from "../../i18n/messages";
 
 export const activityLabels: Record<ActivityKind, Message> = {
@@ -21,14 +25,10 @@ export const activityPlurals: Record<ActivityKind, Message> = {
   other: "Activities",
 };
 
-export const activityIcons: Record<ActivityKind, IconName> = {
-  assign: "clipboard-text",
-  quiz: "list-checks",
-  forum: "chats",
-  lesson: "book-open",
-  workshop: "users-three",
-  other: "circle",
-};
+/** A deadline Classroom names no type for is a plain assignment. */
+export function kindOf(event: AgendaEvent): ActivityKind {
+  return event.activity ?? "assign";
+}
 
 export type StatusBadge = {
   label: Message;
@@ -62,6 +62,19 @@ export function submissionBadge(
   }
 }
 
+/**
+ * The badge a row in a list gets: only a status that stands out. "Not
+ * submitted" would be on nearly every row that is still to come, so it says
+ * nothing there; the event sheet gives every status.
+ */
+export function rowBadge(
+  event: AgendaEvent,
+  passed: boolean,
+): StatusBadge | null {
+  const badge = submissionBadge(event.submission, passed, event.activity);
+  return badge?.tone === "neutral" ? null : badge;
+}
+
 /** Classroom shows the work handed in: a submitted assignment or a finished
  *  quiz attempt. Shown struck through, as done. */
 export function isFinished(event: AgendaEvent): boolean {
@@ -71,6 +84,15 @@ export function isFinished(event: AgendaEvent): boolean {
 /** Whether the student may still have something to do for this deadline. */
 export function stillOpen(event: AgendaEvent): boolean {
   return (
-    event.submission !== "submitted" && event.submission !== "nothing_to_submit"
+    !event.settled &&
+    event.submission !== "submitted" &&
+    event.submission !== "nothing_to_submit"
   );
+}
+
+/** Due within 24 hours with something still to do: what the accent marks. */
+export function dueSoon(event: AgendaEvent, now: number): boolean {
+  if (event.dateless || !stillOpen(event)) return false;
+  const left = eventTimestamp(event) - now;
+  return left >= 0 && left < 86_400_000;
 }

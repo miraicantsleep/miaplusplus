@@ -15,6 +15,13 @@ pub const CHECK_ERROR: &str = "Could not check for updates.";
 /// Probe enough recent tags to skip several consecutive platform-only releases.
 pub const MAX_RELEASES_TO_PROBE: usize = 10;
 const MAX_FEED_BYTES: usize = 512 * 1024;
+/// The longest a whole update download may take. One cut off here starts
+/// over, so it leaves time for the largest, the Linux AppImage of about
+/// 86 MB, on a slow connection.
+pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// The longest a download may go without receiving anything, so a connection
+/// that dropped still fails quickly.
+pub const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Release tags in the feed, newer than `current` and on its channel
 /// (pre-release builds take pre-releases; stable builds only stable), newest first.
@@ -41,9 +48,11 @@ pub fn release_root(tag: &str) -> String {
     format!("{RELEASE_DOWNLOAD}{}/", tag.replace('+', "%2B"))
 }
 
+/// Requests get 15 seconds; a download sets `DOWNLOAD_TIMEOUT` for itself.
 pub fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
+        .read_timeout(STALL_TIMEOUT)
         .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| CHECK_ERROR.into())

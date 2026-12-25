@@ -1,6 +1,9 @@
 use super::selector;
-use super::{AuthResult, Connection, Context, fresh, read_body_with_limit, read_bytes_with_limit};
+use super::{
+    AuthResult, Connection, Context, Memo, fresh, read_body_with_limit, read_bytes_with_limit,
+};
 use futures_util::{StreamExt, stream};
+use reqwest::{Response, StatusCode, header::LOCATION};
 use scraper::{ElementRef, Html, Node};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -11,9 +14,13 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use tauri::Url;
+use tokio::sync::SemaphorePermit;
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The Classroom session expired. Reconnect Classroom and try again.";
+pub(super) const UNAVAILABLE: &str = "This material is no longer available in Classroom. Your lecturer may have hidden or removed it.";
+pub(super) const WEB_PAGE: &str =
+    "This material opens as a web page. Use Open in Classroom instead.";
 const TIMELINE: &str = "core_calendar_get_action_events_by_timesort";
 const MONTH: &str = "core_calendar_get_calendar_monthly_view";
 pub(super) const COURSES: &str = "core_course_get_enrolled_courses_by_timeline_classification";
@@ -31,9 +38,10 @@ const PAGE_TTL: Duration = Duration::from_secs(10 * 60);
 const UNDATED_ID_BASE: u64 = 1_000_000_000_000;
 /// How long an unsubmitted assignment's status is reused.
 const STATUS_TTL: Duration = Duration::from_secs(5 * 60);
-/// Most assignment pages read for submission status in one refresh.
+/// Most assignment pages read for submission status in one refresh, not
+/// counting the ones whose answer is still in memory.
 const STATUS_LIMIT: usize = 40;
-/// Most courses checked for announcements in one refresh.
+/// Most courses checked for assignments and announcements in one refresh.
 const ANNOUNCEMENT_COURSES: usize = 12;
 /// Moodle's own record of what changed in a course since a time.
 const UPDATES: &str = "core_course_get_updates_since";
@@ -426,22 +434,25 @@ impl Connection {
     /// Sends Moodle AJAX calls batched into `service.php` POSTs of at most
     /// `MAX_AJAX_BATCH` calls, sent at the same time. AJAX reads do not hold
     /// Moodle's session lock, so the batches run in parallel on the server.
+    /// Gives one reply per call, in the order asked. It is an error only when
+    /// no POST was answered, or as soon as one says the session expired.
     pub(super) async fn classroom_ajax_batch(
         &self,
         key: &str,
         calls: &[(&str, Value)],
         context: &Context,
     ) -> AuthResult<Vec<Value>> {
-        let batches = futures_util::future::try_join_all(
-            calls
-                .chunks(MAX_AJAX_BATCH)
-                .map(|chunk| self.classroom_ajax_post(key, chunk, context)),
-        )
-        .await?;
-        Ok(batches.into_iter().flatten().collect())
+        let posts = calls.chunks(MAX_AJAX_BATCH).map(|chunk| async move {
+            match self.classroom_ajax_post(key, chunk, context).await {
+                Err(error) if error == SESSION_EXPIRED => Err(error),
+                replies => Ok((chunk.len(), replies)),
+            }
+        });
+        aligned_replies(futures_util::future::try_join_all(posts).await?)
     }
 
-    /// One `service.php` POST, its replies in the order asked.
+    /// One `service.php` POST: its replies in the order asked, fewer than
+    /// asked when Moodle stopped at an error.
     async fn classroom_ajax_post(
         &self,
         key: &str,
@@ -486,25 +497,36 @@ impl Connection {
         Ok(replies)
     }
 
-    /// One Classroom page as HTML. A redirect means Moodle sent us to sign in.
+    /// One Classroom page as HTML, read once a page slot is free.
     async fn classroom_page(&self, path: &str, context: &Context) -> AuthResult<String> {
-        let _permit = match self.page_slots.try_acquire() {
-            Ok(permit) => permit,
+        let _slot = self.page_slot(context).await?;
+        self.read_page(path, context).await
+    }
+
+    /// Waits for one of the few page reads allowed at the same time.
+    async fn page_slot(&self, context: &Context) -> AuthResult<SemaphorePermit<'_>> {
+        match self.page_slots.try_acquire() {
+            Ok(slot) => Ok(slot),
             Err(_) => context
                 .race(self.page_slots.acquire())
                 .await?
-                .map_err(|_| "Connection cancelled.")?,
-        };
+                .map_err(|_| "Connection cancelled.".into()),
+        }
+    }
+
+    /// Reads a page for a caller that holds a slot.
+    async fn read_page(&self, path: &str, context: &Context) -> AuthResult<String> {
+        let url = self.url(path);
         let response = self
             .request(
                 self.client
-                    .get(self.url(path))
+                    .get(url.clone())
                     .header("Referer", self.url("/my/").as_str()),
                 context,
             )
             .await?;
-        if response.status().is_redirection() || matches!(response.status().as_u16(), 401 | 403) {
-            return Err(SESSION_EXPIRED.into());
+        if moved_to(&response, &url)?.is_some() {
+            return Err(UNAVAILABLE.into());
         }
         if !response.status().is_success() {
             return Err("Classroom is unavailable. Please try again.".into());
@@ -587,6 +609,7 @@ impl Connection {
             .filter_map(|item| Some((item.id, self.assignment_module(&item.url)?)))
             .collect();
         let known_modules: HashSet<u64> = dated.iter().map(|(_, page)| page.module).collect();
+        self.memo.lock().unwrap().forget_submitted(&known_modules);
 
         // Assignments the timeline does not list, from the courses' format
         // state (one AJAX call, read while the known pages load). Each one's
@@ -594,17 +617,13 @@ impl Connection {
         // say too, but cost seconds, and finished work reads these pages
         // anyway, from the same memory.
         let mut candidates: Vec<(CourseAssignment, String)> = Vec::new();
-        let courses: Vec<(u64, String)> = self
-            .classroom_courses(context)
-            .await?
-            .into_iter()
-            .take(ANNOUNCEMENT_COURSES)
-            .collect();
+        let courses = self.checked_courses(context).await?;
         let ids: Vec<u64> = courses.iter().map(|(id, _)| *id).collect();
-        let dated_targets = status_targets(dated.iter().map(|(_, page)| *page));
+        let (mut targets, reads) =
+            self.status_targets(dated.iter().map(|(_, page)| *page), STATUS_LIMIT);
         let (states, dated_facts) = tokio::join!(
             self.course_states(&ids, context),
-            self.assignment_facts(&dated_targets, context),
+            self.assignment_facts(&targets, context),
         );
         let states = states?;
         let mut facts = dated_facts?;
@@ -621,14 +640,15 @@ impl Connection {
             }
         }
 
-        // Read newly discovered undated assignments within the remaining budget.
-        let targets = status_targets(
-            dated.iter().map(|(_, page)| *page).chain(
-                candidates
-                    .iter()
-                    .map(|(item, _)| StatusPage::assignment(item.module)),
-            ),
-        );
+        // Read newly discovered undated assignments within the remaining
+        // budget, the newest first: Moodle numbers modules as they are made.
+        let mut discovered: Vec<StatusPage> = candidates
+            .iter()
+            .map(|(item, _)| StatusPage::assignment(item.module))
+            .collect();
+        discovered.sort_by_key(|page| std::cmp::Reverse(page.module));
+        let (discovered, _) = self.status_targets(discovered, STATUS_LIMIT - reads);
+        targets.extend(discovered);
         let extra_targets: Vec<StatusPage> = targets
             .iter()
             .copied()
@@ -731,22 +751,24 @@ impl Connection {
         let wanted = recent
             .iter()
             .chain(if older { earlier.iter() } else { [].iter() });
-        let modules = status_targets(wanted.filter_map(|item| self.assignment_module(&item.url)));
+        let (modules, _) = self.status_targets(
+            wanted.filter_map(|item| self.assignment_module(&item.url)),
+            STATUS_LIMIT,
+        );
         let mut facts = self.assignment_facts(&modules, context).await?;
         let mut older_pending = false;
         if !older {
             // Older work keeps any status already read this session.
             let memo = self.memo.lock().unwrap();
-            let at = Instant::now();
             for page in earlier
                 .iter()
                 .filter_map(|item| self.assignment_module(&item.url))
             {
-                match memo.statuses.get(&page.module) {
-                    Some((read, fact)) if status_fresh(fact, *read, at) => {
-                        facts.insert(page.module, *fact);
+                match memo.status(page.module) {
+                    Some(fact) => {
+                        facts.insert(page.module, fact);
                     }
-                    _ => older_pending = true,
+                    None => older_pending = true,
                 }
             }
         }
@@ -792,50 +814,30 @@ impl Connection {
         Some(StatusPage { module, quiz })
     }
 
-    /// Status, due-date presence and opening date for each assignment page,
-    /// from memory when still fresh.
+    /// `status_targets` with this connection's memory.
+    fn status_targets(
+        &self,
+        pages: impl IntoIterator<Item = StatusPage>,
+        limit: usize,
+    ) -> (Vec<StatusPage>, usize) {
+        let memo = self.memo.lock().unwrap();
+        status_targets(pages, |module| memo.status(module).is_some(), limit)
+    }
+
+    /// Status, due-date presence and opening date for each assignment page
+    /// that could be read.
     async fn assignment_facts(
         &self,
         pages: &[StatusPage],
         context: &Context,
     ) -> AuthResult<HashMap<u64, PageFacts>> {
-        let now = Instant::now();
-        let mut facts = HashMap::new();
-        let mut missing = Vec::new();
-        {
-            let memo = self.memo.lock().unwrap();
-            for page in pages {
-                match memo.statuses.get(&page.module) {
-                    Some((at, fact)) if status_fresh(fact, *at, now) => {
-                        facts.insert(page.module, *fact);
-                    }
-                    _ => missing.push(*page),
-                }
-            }
-        }
-        let mut read = stream::iter(missing)
-            .map(|target| async move {
-                let page = self
-                    .classroom_page(&target.path(), context)
-                    .await
-                    .map(|body| {
-                        if target.quiz {
-                            PageFacts::parse_quiz(&body)
-                        } else {
-                            PageFacts::parse(&body)
-                        }
-                    });
-                (target.module, page)
-            })
+        let mut read = stream::iter(pages.iter().copied())
+            .map(|page| async move { (page.module, self.page_facts(page, context).await) })
             .buffer_unordered(PAGE_CONCURRENCY);
-        while let Some((module, page)) = read.next().await {
-            match page {
+        let mut facts = HashMap::new();
+        while let Some((module, fact)) = read.next().await {
+            match fact {
                 Ok(fact) => {
-                    self.memo
-                        .lock()
-                        .unwrap()
-                        .statuses
-                        .insert(module, (Instant::now(), fact));
                     facts.insert(module, fact);
                 }
                 Err(error) if error == SESSION_EXPIRED => return Err(error),
@@ -843,6 +845,32 @@ impl Connection {
             }
         }
         Ok(facts)
+    }
+
+    /// One page's facts, from memory when still fresh. The stages of a
+    /// refresh run together and may want the same page, so memory is checked
+    /// again once it is this page's turn.
+    async fn page_facts(&self, page: StatusPage, context: &Context) -> AuthResult<PageFacts> {
+        let remembered = || self.memo.lock().unwrap().status(page.module);
+        if let Some(fact) = remembered() {
+            return Ok(fact);
+        }
+        let _slot = self.page_slot(context).await?;
+        if let Some(fact) = remembered() {
+            return Ok(fact);
+        }
+        let body = self.read_page(&page.path(), context).await?;
+        let fact = if page.quiz {
+            PageFacts::parse_quiz(&body)
+        } else {
+            PageFacts::parse(&body)
+        };
+        self.memo
+            .lock()
+            .unwrap()
+            .statuses
+            .insert(page.module, (Instant::now(), fact));
+        Ok(fact)
     }
 
     /// Each course's format state (its sections and activities), from
@@ -879,26 +907,22 @@ impl Connection {
         }
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
         let args = missing.iter().map(|id| json!({ "courseid": id })).collect();
-        let Value::Array(replies) = self
-            .classroom_ajax_calls(key, COURSE_STATE, args, context)
-            .await?
-        else {
-            return Err("Classroom returned an invalid response.".into());
-        };
+        // A failed batch is not repeated: each stage of a refresh asks for
+        // these, which is enough when Classroom is down.
+        let states = batch_answers(
+            args,
+            context,
+            |args| self.classroom_ajax_calls(key, COURSE_STATE, args, context),
+            format_state,
+            false,
+        )
+        .await?;
         let mut memo = self.memo.lock().unwrap();
-        for (id, reply) in missing.into_iter().zip(replies) {
-            match ajax_result(reply) {
-                Ok(Value::String(text)) => {
-                    if let Ok(state) = serde_json::from_str::<Value>(&text) {
-                        let state = Arc::new(state);
-                        memo.states.insert(id, (Instant::now(), Arc::clone(&state)));
-                        found.insert(id, state);
-                    }
-                }
-                Err(error) if error == SESSION_EXPIRED => return Err(error),
-                // One course failing should not hide the others.
-                _ => {}
-            }
+        for (id, state) in missing.into_iter().zip(states) {
+            // One course failing should not hide the others.
+            let Some(state) = state else { continue };
+            memo.states.insert(id, (Instant::now(), Arc::clone(&state)));
+            found.insert(id, state);
         }
         Ok(found)
     }
@@ -1044,11 +1068,10 @@ impl Connection {
         Ok(courses)
     }
 
-    /// The in-progress courses as id and name, for reading course pages.
-    async fn classroom_courses(&self, context: &Context) -> AuthResult<Vec<(u64, String)>> {
-        Ok(self
-            .classroom_course_list(context)
-            .await?
+    /// The courses checked for assignments and announcements, as id and name.
+    async fn checked_courses(&self, context: &Context) -> AuthResult<Vec<(u64, String)>> {
+        let courses = self.classroom_course_list(context).await?;
+        Ok(courses_to_check(courses, timestamp()?)
             .into_iter()
             .map(|course| (course.id, course.name))
             .collect())
@@ -1232,12 +1255,7 @@ impl Connection {
         &self,
         context: &Context,
     ) -> AuthResult<ClassroomAnnouncements> {
-        let courses: Vec<(u64, String)> = self
-            .classroom_courses(context)
-            .await?
-            .into_iter()
-            .take(ANNOUNCEMENT_COURSES)
-            .collect();
+        let courses = self.checked_courses(context).await?;
         let ids: Vec<u64> = courses.iter().map(|(id, _)| *id).collect();
         let states = self.course_states(&ids, context).await?;
         let checked = states.len();
@@ -1352,6 +1370,60 @@ impl Connection {
     }
 }
 
+/// Where Classroom sends the student instead of showing `page`, or `None` when
+/// it answered. Being sent to sign in means the session expired. Being sent
+/// elsewhere on Classroom, or refused, is about that page alone: a lecturer
+/// hid, restricted or removed it. So is another website, such as a file kept
+/// in OneDrive, which is never followed from here.
+pub(super) fn moved_to(response: &Response, page: &Url) -> AuthResult<Option<Url>> {
+    let location = response
+        .headers()
+        .get(LOCATION)
+        .and_then(|value| value.to_str().ok());
+    destination(response.status(), location, page)
+}
+
+fn destination(status: StatusCode, location: Option<&str>, page: &Url) -> AuthResult<Option<Url>> {
+    match status.as_u16() {
+        401 => return Err(SESSION_EXPIRED.into()),
+        403 | 404 | 410 => return Err(UNAVAILABLE.into()),
+        _ if !status.is_redirection() => return Ok(None),
+        _ => {}
+    }
+    let next = location
+        .and_then(|location| page.join(location).ok())
+        .ok_or(UNAVAILABLE)?;
+    let sign_in = next
+        .path_segments()
+        .and_then(|mut parts| parts.next())
+        .is_some_and(|first| matches!(first, "login" | "auth"));
+    if next.origin() == page.origin() && !sign_in {
+        return Ok(Some(next));
+    }
+    // Classroom itself, or a host that signs ITS students in.
+    let expired = next
+        .host_str()
+        .is_some_and(|host| host == "login.microsoftonline.com" || host.ends_with(".its.ac.id"));
+    Err(if expired { SESSION_EXPIRED } else { WEB_PAGE }.into())
+}
+
+impl ClassroomCourse {
+    /// The course's start and end, when `now` is between them.
+    fn running(&self, now: u64) -> Option<(u64, u64)> {
+        let (start, end) = (self.start?, self.end?);
+        (start..=end).contains(&now).then_some((start, end))
+    }
+}
+
+/// The courses looked at for assignments and announcements, the ones running
+/// today first. A course without an end date stays in Classroom's list for
+/// years, and must not push out this semester's.
+fn courses_to_check(mut courses: Vec<ClassroomCourse>, now: u64) -> Vec<ClassroomCourse> {
+    courses.sort_by_key(|course| course.running(now).is_none());
+    courses.truncate(ANNOUNCEMENT_COURSES);
+    courses
+}
+
 /// Courses from Moodle's enrolled-courses reply, once each, skipping the
 /// site course (id 1).
 fn enrolled_courses(result: &Value, origin: &Url) -> Vec<ClassroomCourse> {
@@ -1416,6 +1488,10 @@ impl PageFacts {
             opened: None,
         }
     }
+
+    pub(super) fn submitted(&self) -> bool {
+        self.submission == Submission::Submitted
+    }
 }
 
 /// "Finished" (Indonesian "Selesai") in a row of the attempts summary.
@@ -1435,18 +1511,51 @@ fn quiz_status(html: &Html) -> Submission {
     }
 }
 
-fn status_targets(pages: impl Iterator<Item = StatusPage>) -> Vec<StatusPage> {
+/// The pages to learn from, each once: all the remembered ones, which cost
+/// nothing, and the first `limit` others. Also how many of those others there
+/// are.
+fn status_targets(
+    pages: impl IntoIterator<Item = StatusPage>,
+    remembered: impl Fn(u64) -> bool,
+    limit: usize,
+) -> (Vec<StatusPage>, usize) {
     let mut seen = HashSet::new();
-    pages
+    let mut reads = 0;
+    let targets = pages
+        .into_iter()
         .filter(|page| seen.insert(page.module))
-        .take(STATUS_LIMIT)
-        .collect()
+        .filter(|page| {
+            if remembered(page.module) {
+                return true;
+            }
+            let read = reads < limit;
+            reads += usize::from(read);
+            read
+        })
+        .collect();
+    (targets, reads)
 }
 
 /// A submitted assignment stays submitted, so that answer is kept for the
 /// session; anything else is read again after a few minutes.
 fn status_fresh(fact: &PageFacts, at: Instant, now: Instant) -> bool {
-    matches!(fact.submission, Submission::Submitted) || fresh(at, now, STATUS_TTL)
+    fact.submitted() || fresh(at, now, STATUS_TTL)
+}
+
+impl Memo {
+    /// What an assignment page said, while that still holds.
+    fn status(&self, module: u64) -> Option<PageFacts> {
+        let (at, fact) = self.statuses.get(&module)?;
+        status_fresh(fact, *at, Instant::now()).then_some(*fact)
+    }
+
+    /// Forgets that these assignments were submitted, so their pages are
+    /// read again. Moodle's timeline lists work only while it needs action,
+    /// so one it lists may have been reopened since.
+    fn forget_submitted(&mut self, listed: &HashSet<u64>) {
+        self.statuses
+            .retain(|module, (_, fact)| !(fact.submitted() && listed.contains(module)));
+    }
 }
 
 /// One assignment as its course's format state lists it.
@@ -1587,8 +1696,7 @@ fn window(now: u64) -> (u64, u64) {
 fn semester_window(courses: &[ClassroomCourse], now: u64) -> (u64, u64) {
     let running: Vec<(u64, u64)> = courses
         .iter()
-        .filter_map(|course| Some((course.start?, course.end?)))
-        .filter(|(start, end)| start <= &now && &now <= end)
+        .filter_map(|course| course.running(now))
         .collect();
     let (short_from, short_through) = window(now);
     let (Some(start), Some(end)) = (
@@ -1630,7 +1738,7 @@ fn module_id(url: &Url) -> Option<u64> {
         .ok()
 }
 
-/// Every (year, month) in Jakarta time from `from` to `through`.
+/// Every (year, month) in Jakarta time from `from` to `through`, a year at most.
 fn months_between(from: u64, through: u64) -> Vec<(i64, u32)> {
     let month_of = |time: u64| {
         let days = ((time + WIB_OFFSET) / DAY) as i64;
@@ -1648,7 +1756,7 @@ fn months_between(from: u64, through: u64) -> Vec<(i64, u32)> {
     let (mut year, mut month) = month_of(from);
     let last = month_of(through);
     let mut months = vec![(year, month)];
-    while (year, month) < last && months.len() < 6 {
+    while (year, month) < last && months.len() < 12 {
         month += 1;
         if month > 12 {
             month = 1;
@@ -1659,8 +1767,88 @@ fn months_between(from: u64, through: u64) -> Vec<(i64, u32)> {
     months
 }
 
-/// Moodle can stop an authenticated batch after the first error. Keep any
-/// months it did return, and retry each other month on its own.
+/// One reply per call, from the size and outcome of each POST. Moodle stops a
+/// POST at its first error, and a whole POST can fail, so every call left
+/// without a reply gets an error as its own: without it, each later reply
+/// would be read as the answer to an earlier call. It is an error only when
+/// no POST was answered.
+fn aligned_replies(posts: Vec<(usize, AuthResult<Vec<Value>>)>) -> AuthResult<Vec<Value>> {
+    let mut aligned = Vec::new();
+    let mut answered = false;
+    let mut failure = None;
+    for (calls, replies) in posts {
+        let mut replies = match replies {
+            Ok(replies) => {
+                answered = true;
+                replies
+            }
+            Err(error) => {
+                failure.get_or_insert(error);
+                Vec::new()
+            }
+        };
+        replies.resize(calls, json!({ "error": true }));
+        aligned.append(&mut replies);
+    }
+    match failure {
+        Some(error) if !answered => Err(error),
+        _ => Ok(aligned),
+    }
+}
+
+/// Sends every call in one batch and reads the replies. Because Moodle stops
+/// at the first error, one bad call can leave many without an answer, so
+/// those are asked once more, as one batch. A call Moodle did answer with an
+/// error goes last in it, where failing again stops nothing else. A call with
+/// no answer after that is `None`. A first batch that failed as a whole is an
+/// error, unless `repeat_failed` has it asked once more too.
+async fn batch_answers<T, Fut>(
+    calls: Vec<Value>,
+    context: &Context,
+    request: impl Fn(Vec<Value>) -> Fut,
+    read: impl Fn(Value) -> AuthResult<T>,
+    repeat_failed: bool,
+) -> AuthResult<Vec<Option<T>>>
+where
+    Fut: Future<Output = AuthResult<Value>>,
+{
+    let mut answers: Vec<Option<T>> = calls.iter().map(|_| None).collect();
+    let mut asked: Vec<usize> = (0..calls.len()).collect();
+    for again in [false, true] {
+        // A lone call would only be repeated.
+        if again && (calls.len() < 2 || asked.is_empty() || context.check().is_err()) {
+            break;
+        }
+        let batch = asked.iter().map(|index| calls[*index].clone()).collect();
+        let replies = match request(batch).await {
+            Ok(Value::Array(replies)) => replies,
+            Ok(reply) => vec![reply],
+            Err(error) if error == SESSION_EXPIRED => return Err(error),
+            // What the first batch brought still counts.
+            Err(_) if again => break,
+            Err(_) if repeat_failed => continue,
+            Err(error) => return Err(error),
+        };
+        let mut replies = replies.into_iter();
+        let (mut unanswered, mut refused) = (Vec::new(), Vec::new());
+        for index in asked {
+            let reply = replies.next().unwrap_or_default();
+            let exception = reply.get("exception").is_some();
+            match read(reply) {
+                Ok(answer) => answers[index] = Some(answer),
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) if exception => refused.push(index),
+                Err(_) => unanswered.push(index),
+            }
+        }
+        unanswered.append(&mut refused);
+        asked = unanswered;
+    }
+    Ok(answers)
+}
+
+/// The calendar events of each month, from every course's own month view. A
+/// month is `None` unless every course answered for it.
 async fn month_calendars<Fut>(
     months: Vec<(i64, u32)>,
     courses: &[u64],
@@ -1692,38 +1880,13 @@ where
             })
         })
         .unzip();
-    let can_retry = args.len() > 1;
-    let responses = match request(args.clone()).await {
-        Ok(Value::Array(replies)) => replies
-            .into_iter()
-            .take(args.len())
-            .map(month_events)
-            .collect(),
-        Ok(reply) => vec![month_events(reply)],
-        Err(error) => vec![Err(error)],
-    };
-    if responses
-        .iter()
-        .any(|result| result.as_ref().is_err_and(|e| e == SESSION_EXPIRED))
-    {
-        return Err(SESSION_EXPIRED.into());
-    }
-    let mut responses = responses.into_iter();
+    // Nothing else asks for the calendars, and on a fresh session the first
+    // ones can take too long, so a failed batch gets a second try.
+    let answers = batch_answers(args, context, request, month_events, true).await?;
     let mut calendars: Vec<Option<Vec<CalendarEvent>>> = vec![Some(Vec::new()); months.len()];
-    for (index, arg) in owners.into_iter().zip(args) {
-        let result = match responses.next() {
-            Some(Ok(events)) => Some(events),
-            _ if can_retry && context.check().is_ok() => {
-                match request(vec![arg]).await.and_then(month_events) {
-                    Ok(events) => Some(events),
-                    Err(error) if error == SESSION_EXPIRED => return Err(error),
-                    Err(_) => None,
-                }
-            }
-            _ => None,
-        };
+    for (index, answer) in owners.into_iter().zip(answers) {
         // A month is known only when every course answered for it.
-        match (calendars[index].as_mut(), result) {
+        match (calendars[index].as_mut(), answer) {
             (Some(all), Some(events)) => {
                 for event in events {
                     if !all.iter().any(|seen| seen.id == event.id) {
@@ -1757,6 +1920,15 @@ fn ajax_result(reply: Value) -> AuthResult<Value> {
 fn calendar_page(reply: Value) -> AuthResult<CalendarPage> {
     serde_json::from_value(ajax_result(reply)?)
         .map_err(|_| "Classroom returned an invalid deadline timeline.".into())
+}
+
+/// A course's format state, which Moodle sends as JSON inside a string.
+fn format_state(reply: Value) -> AuthResult<Arc<Value>> {
+    ajax_result(reply)?
+        .as_str()
+        .and_then(|text| serde_json::from_str(text).ok())
+        .map(Arc::new)
+        .ok_or("Classroom returned an invalid response.".into())
 }
 
 /// Every event in a month view, across its weeks and days.
@@ -2149,10 +2321,53 @@ fn forum_posts(body: &str, origin: &Url, course: &str) -> Vec<Announcement> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::stand_in;
     use super::*;
+    use std::sync::Mutex;
 
     fn origin() -> Url {
         Url::parse("https://classroom.its.ac.id/").unwrap()
+    }
+
+    fn context() -> Context {
+        Context::new(tokio_util::sync::CancellationToken::new())
+    }
+
+    /// A Classroom that gives each page as a status with headers, and a body.
+    /// Also the pages it was asked for.
+    fn classroom(
+        page: impl Fn(&str) -> (&'static str, String) + Send + Sync + 'static,
+    ) -> (Connection, Arc<Mutex<Vec<String>>>) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        let server = stand_in::serve(move |path, _, stream| {
+            log.lock().unwrap().push(path.to_owned());
+            let (head, body) = page(path);
+            stand_in::reply(stream, head, &body);
+        });
+        (stand_in::classroom(server, Duration::from_secs(20)), asked)
+    }
+
+    /// The course each call of an AJAX POST is about.
+    fn courses_asked(body: &str) -> Vec<u64> {
+        let calls: Vec<Value> = serde_json::from_str(body).unwrap();
+        calls
+            .iter()
+            .map(|call| call["args"]["courseid"].as_u64().unwrap())
+            .collect()
+    }
+
+    /// Moodle's reply to a call that failed, after which it answers no more.
+    fn exception() -> Value {
+        json!({ "error": true, "exception": { "errorcode": "invalidrecord" } })
+    }
+
+    fn fact(submission: Submission) -> PageFacts {
+        PageFacts {
+            submission,
+            dated: false,
+            opened: None,
+        }
     }
 
     /// A format state shaped like Classroom's: ids as strings, sections
@@ -2433,8 +2648,7 @@ mod tests {
                     .collect();
                 let reply = match months.as_slice() {
                     [1, 2, 3] => Ok(json!([calendar_month(1), {"error": true}])),
-                    [2] => Ok(json!([calendar_month(2)])),
-                    [3] => Err("Calendar is unavailable.".into()),
+                    [2, 3] => Ok(json!([calendar_month(2), {"error": true}])),
                     _ => panic!("Unexpected calendar request: {months:?}"),
                 };
                 requests.borrow_mut().push(months);
@@ -2443,7 +2657,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(requests.into_inner(), vec![vec![1, 2, 3], vec![2], vec![3]]);
+        assert_eq!(requests.into_inner(), vec![vec![1, 2, 3], vec![2, 3]]);
         assert_eq!(calendars[0].as_ref().unwrap()[0].id, 1);
         assert_eq!(calendars[1].as_ref().unwrap()[0].id, 2);
         assert!(calendars[2].is_none());
@@ -2462,17 +2676,403 @@ mod tests {
         assert!(calendars.is_err_and(|e| e == SESSION_EXPIRED));
     }
 
+    #[tokio::test]
+    async fn a_failed_calendar_batch_gets_a_second_try() {
+        let requests = std::cell::Cell::new(0);
+        let calendars = month_calendars(vec![(2027, 1), (2027, 2)], &[], &context(), |args| {
+            assert_eq!(args.len(), 2);
+            requests.set(requests.get() + 1);
+            std::future::ready(match requests.get() {
+                1 => Err("Classroom is unavailable.".into()),
+                _ => Ok(json!([calendar_month(1), calendar_month(2)])),
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(requests.get(), 2);
+        assert!(calendars.iter().all(Option::is_some));
+    }
+
+    #[tokio::test]
+    async fn every_call_keeps_its_own_reply_when_a_post_goes_wrong() {
+        const POST: u64 = MAX_AJAX_BATCH as u64;
+        let server = stand_in::serve(|_, body, stream| {
+            let asked = courses_asked(body);
+            let mut replies: Vec<Value> = asked
+                .iter()
+                .map(|id| json!({ "error": false, "data": id }))
+                .collect();
+            match asked[0] / POST {
+                // The sixth call of the first POST fails, and ends it.
+                0 => {
+                    replies.truncate(5);
+                    replies.push(exception());
+                }
+                1 => return stand_in::reply(stream, "500 Internal Server Error", ""),
+                _ => {}
+            }
+            stand_in::reply(stream, "200 OK", &json!(replies).to_string());
+        });
+        let calls: Vec<(&str, Value)> = (0..2 * POST + 10)
+            .map(|id| (MONTH, json!({ "courseid": id })))
+            .collect();
+        let replies = stand_in::classroom(server, Duration::from_secs(20))
+            .classroom_ajax_batch("key", &calls, &context())
+            .await
+            .unwrap();
+        assert_eq!(replies.len(), calls.len());
+        for (id, reply) in (0..).zip(replies) {
+            if (5..2 * POST).contains(&id) {
+                assert!(ajax_result(reply).is_err(), "call {id} was not answered");
+            } else {
+                assert_eq!(ajax_result(reply), Ok(json!(id)));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn months_keep_their_own_events_when_one_call_fails() {
+        let sizes = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&sizes);
+        let server = stand_in::serve(move |_, body, stream| {
+            // Each month view has one event, numbered by its month and course.
+            let calls: Vec<Value> = serde_json::from_str(body).unwrap();
+            let mut replies = Vec::new();
+            for call in &calls {
+                let id = |key: &str| call["args"][key].as_u64().unwrap();
+                let id = id("month") * 100 + id("courseid");
+                if id == 105 && calls.len() == MAX_AJAX_BATCH {
+                    replies.push(exception());
+                    break;
+                }
+                replies.push(calendar_month(id));
+            }
+            log.lock().unwrap().push(calls.len());
+            stand_in::reply(stream, "200 OK", &json!(replies).to_string());
+        });
+        let months: Vec<(i64, u32)> = (1..=6).map(|month| (2027, month)).collect();
+        let courses: Vec<u64> = (1..=10).collect();
+        let calendars = stand_in::classroom(server, Duration::from_secs(20))
+            .month_views(&months, &courses, &context())
+            .await
+            .unwrap();
+        for (month, events) in (1..).zip(calendars) {
+            let mut ids: Vec<u64> = events.unwrap().iter().map(|event| event.id).collect();
+            ids.sort_unstable();
+            let own: Vec<u64> = courses.iter().map(|course| month * 100 + course).collect();
+            assert_eq!(ids, own);
+        }
+        // Sixty calls, then the one that failed and the nineteen after it.
+        let mut sizes = sizes.lock().unwrap().clone();
+        sizes[..3].sort_unstable();
+        assert_eq!(sizes, [12, 24, 24, 20]);
+    }
+
     #[test]
-    fn duplicate_assignment_links_do_not_use_the_status_budget() {
-        let modules = std::iter::repeat_n(1, STATUS_LIMIT)
-            .chain(2..100)
-            .map(StatusPage::assignment);
+    fn a_batch_fails_only_when_no_post_was_answered() {
+        let failed = |message: &str| (2, Err(message.to_owned()));
         assert_eq!(
-            status_targets(modules),
-            (1..=STATUS_LIMIT as u64)
-                .map(StatusPage::assignment)
-                .collect::<Vec<_>>()
+            aligned_replies(vec![failed("First."), failed("Second.")]),
+            Err("First.".into())
         );
+        let replies =
+            aligned_replies(vec![failed("First."), (1, Ok(vec![calendar_month(3)]))]).unwrap();
+        assert_eq!(replies.len(), 3);
+        assert_eq!(replies[2], calendar_month(3));
+        assert_eq!(aligned_replies(Vec::new()), Ok(Vec::new()));
+    }
+
+    #[tokio::test]
+    async fn an_expired_session_does_not_wait_for_other_posts() {
+        let server = stand_in::serve(|_, body, stream| {
+            if courses_asked(body)[0] == 0 {
+                std::thread::sleep(Duration::from_secs(30));
+            }
+            stand_in::reply(stream, "303 See Other\r\nLocation: /login/index.php", "");
+        });
+        let connection = stand_in::classroom(server, Duration::from_secs(60));
+        let calls: Vec<(&str, Value)> = (0..=MAX_AJAX_BATCH)
+            .map(|id| (MONTH, json!({ "courseid": id })))
+            .collect();
+        let context = context();
+        let replies = connection.classroom_ajax_batch("key", &calls, &context);
+        let replies = tokio::time::timeout(Duration::from_secs(10), replies)
+            .await
+            .expect("it should end with the first POST");
+        assert_eq!(replies, Err(SESSION_EXPIRED.into()));
+    }
+
+    #[tokio::test]
+    async fn courses_left_without_an_answer_are_asked_again_together() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        let server = stand_in::serve(move |_, body, stream| {
+            let courses = courses_asked(body);
+            let mut replies: Vec<Value> = courses
+                .iter()
+                .take_while(|course| **course != 2)
+                .map(|_| json!({ "error": false, "data": "{}" }))
+                .collect();
+            replies.push(exception());
+            log.lock().unwrap().push(courses);
+            stand_in::reply(stream, "200 OK", &json!(replies).to_string());
+        });
+        let connection = stand_in::classroom(server, Duration::from_secs(20));
+        let states = connection
+            .course_states(&[1, 2, 3, 4], &context())
+            .await
+            .unwrap();
+        let read: HashSet<u64> = states.into_keys().collect();
+        assert_eq!(read, HashSet::from([1, 3, 4]));
+        // The course Moodle fails on goes last, where it stops no other.
+        assert_eq!(*asked.lock().unwrap(), [vec![1, 2, 3, 4], vec![3, 4, 2]]);
+        // What was read is remembered.
+        let states = connection.course_states(&[4, 1], &context()).await.unwrap();
+        assert_eq!(states.len(), 2);
+        assert_eq!(asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn outlines_are_asked_for_once_when_classroom_is_down() {
+        let (connection, asked) = classroom(|_| ("500 Internal Server Error", "".into()));
+        let states = connection.course_states(&[1, 2], &context()).await;
+        assert_eq!(
+            states,
+            Err("Classroom is unavailable. Please try again.".into())
+        );
+        assert_eq!(asked.lock().unwrap().len(), 1);
+    }
+
+    /// Runs `batch_answers` for calls 1 to `calls`, and lists what each batch
+    /// asked.
+    async fn batches(
+        calls: u64,
+        repeat_failed: bool,
+        reply: impl Fn(&[u64]) -> AuthResult<Value>,
+    ) -> (AuthResult<Vec<Option<Value>>>, Vec<Vec<u64>>) {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let calls = (1..=calls).map(Value::from).collect();
+        let answers = batch_answers(
+            calls,
+            &context(),
+            |batch| {
+                let batch: Vec<u64> = batch.iter().filter_map(Value::as_u64).collect();
+                let reply = reply(&batch);
+                asked.borrow_mut().push(batch);
+                std::future::ready(reply)
+            },
+            ajax_result,
+            repeat_failed,
+        )
+        .await;
+        (answers, asked.into_inner())
+    }
+
+    #[tokio::test]
+    async fn only_what_has_no_answer_is_asked_again() {
+        let ok = |data: u64| json!({ "error": false, "data": data });
+        let down = || Err::<Value, String>("Classroom is unavailable.".into());
+        // Nothing was answered: an error, or a second try when asked for.
+        let (answers, asked) = batches(2, false, |_| down()).await;
+        assert_eq!(answers, Err("Classroom is unavailable.".into()));
+        assert_eq!(asked, [[1, 2]]);
+        let (answers, asked) = batches(2, true, |_| down()).await;
+        assert_eq!(answers, Ok(vec![None, None]));
+        assert_eq!(asked, [[1, 2], [1, 2]]);
+
+        // A lone call would only be repeated.
+        let (answers, asked) = batches(1, true, |_| Ok(json!([exception()]))).await;
+        assert_eq!(answers, Ok(vec![None]));
+        assert_eq!(asked, [[1]]);
+
+        // One answered batch is enough to say what is missing.
+        let (answers, asked) = batches(2, false, |batch| match batch {
+            [1, 2] => Ok(json!([ok(1)])),
+            _ => down(),
+        })
+        .await;
+        assert_eq!(answers, Ok(vec![Some(json!(1)), None]));
+        assert_eq!(asked, [vec![1, 2], vec![2]]);
+
+        // An expired session ends it, whichever batch says so.
+        let (answers, asked) = batches(2, true, |_| Err(SESSION_EXPIRED.into())).await;
+        assert_eq!(answers, Err(SESSION_EXPIRED.into()));
+        assert_eq!(asked, [[1, 2]]);
+        let (answers, _) = batches(2, true, |batch| match batch {
+            [1, 2] => Ok(json!([ok(1)])),
+            _ => Err(SESSION_EXPIRED.into()),
+        })
+        .await;
+        assert_eq!(answers, Err(SESSION_EXPIRED.into()));
+    }
+
+    #[test]
+    fn only_a_sign_in_redirect_means_the_session_expired() {
+        let page = origin().join("/mod/assign/view.php?id=45").unwrap();
+        let went = |status: u16, location: Option<&str>| {
+            destination(StatusCode::from_u16(status).unwrap(), location, &page)
+        };
+        assert_eq!(went(200, None), Ok(None));
+        assert_eq!(went(500, None), Ok(None));
+        for location in [
+            "/login/index.php",
+            "https://classroom.its.ac.id/login/index.php?loginredirect=1",
+            "/auth/oidc/?source=loginpage",
+            "https://my.its.ac.id/authorize?client_id=1",
+            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            "http://classroom.its.ac.id/course/view.php?id=9",
+        ] {
+            assert_eq!(went(303, Some(location)), Err(SESSION_EXPIRED.into()));
+        }
+        for location in [
+            "https://its365-my.sharepoint.com/slides.pdf",
+            "https://classroom.its.ac.id.example.com/course/view.php?id=9",
+            "https://notits.ac.id/login/index.php",
+            "https://example.com/login",
+        ] {
+            assert_eq!(went(303, Some(location)), Err(WEB_PAGE.into()));
+        }
+        assert_eq!(went(401, None), Err(SESSION_EXPIRED.into()));
+        for location in [
+            "/course/view.php?id=9",
+            "https://classroom.its.ac.id/course/section.php?id=9",
+            "/enrol/index.php?id=9",
+            "/loginhelp.php",
+            "view.php?id=45",
+        ] {
+            let next = page.join(location).unwrap();
+            assert_eq!(went(303, Some(location)), Ok(Some(next)));
+        }
+        for status in [303, 403, 404, 410] {
+            assert_eq!(went(status, None), Err(UNAVAILABLE.into()));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_hidden_assignment_does_not_end_the_session() {
+        let (connection, _) = classroom(|path| match path {
+            "/mod/assign/view.php?id=1" => (
+                "303 See Other\r\nLocation: /course/view.php?id=9",
+                "".into(),
+            ),
+            "/mod/assign/view.php?id=2" => ("403 Forbidden", "".into()),
+            "/mod/assign/view.php?id=3" => ("200 OK", status_page("<td>No attempt</td>")),
+            _ => ("303 See Other\r\nLocation: /login/index.php", "".into()),
+        });
+        let read = async |modules: &[u64]| {
+            let pages: Vec<StatusPage> = modules
+                .iter()
+                .copied()
+                .map(StatusPage::assignment)
+                .collect();
+            connection.assignment_facts(&pages, &context()).await
+        };
+        let facts = read(&[1, 2, 3]).await.unwrap();
+        assert_eq!(facts, HashMap::from([(3, fact(Submission::NotSubmitted))]));
+        assert_eq!(read(&[4]).await, Err(SESSION_EXPIRED.into()));
+    }
+
+    #[test]
+    fn duplicate_and_remembered_assignments_do_not_use_the_status_budget() {
+        let pages = |modules: std::ops::RangeInclusive<u64>| -> Vec<StatusPage> {
+            modules.map(StatusPage::assignment).collect()
+        };
+        let limit = STATUS_LIMIT as u64;
+        let modules = || {
+            std::iter::repeat_n(1, STATUS_LIMIT)
+                .chain(2..200)
+                .map(StatusPage::assignment)
+        };
+        assert_eq!(
+            status_targets(modules(), |_| false, STATUS_LIMIT),
+            (pages(1..=limit), STATUS_LIMIT)
+        );
+        // The first ten are remembered, so ten more can be read.
+        assert_eq!(
+            status_targets(modules(), |module| module <= 10, STATUS_LIMIT),
+            (pages(1..=limit + 10), STATUS_LIMIT)
+        );
+        // Remembered pages count even when nothing is left to read with.
+        assert_eq!(
+            status_targets(modules(), |module| module == 150, 0),
+            (pages(150..=150), 0)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_newest_assignments_and_listed_ones_are_read_first() {
+        let (connection, asked) = classroom(|_| ("200 OK", status_page("<td>No submission</td>")));
+        let now = Instant::now();
+        {
+            let mut memo = connection.memo.lock().unwrap();
+            memo.courses = Some((
+                now,
+                enrolled_courses(
+                    &json!({ "courses": [{ "id": 5, "fullname": "Kriptografi (A)" }] }),
+                    &origin(),
+                ),
+            ));
+            // Fifty assignments with no due date, the ten oldest submitted.
+            let modules: Vec<u64> = (101..=150).collect();
+            let state = json!({
+                "section": [{ "visible": true, "cmlist": modules }],
+                "cm": modules.iter().map(|id| json!({
+                    "id": id, "module": "assign", "name": "Tugas", "uservisible": true,
+                    "url": format!("https://classroom.its.ac.id/mod/assign/view.php?id={id}"),
+                })).collect::<Vec<Value>>(),
+            });
+            memo.states.insert(5, (now, Arc::new(state)));
+            // The timeline lists 7, so that it was submitted is out of date.
+            for module in (101..=110).chain([7]) {
+                memo.statuses
+                    .insert(module, (now, fact(Submission::Submitted)));
+            }
+        }
+        let known = [KnownAssignment {
+            id: 70,
+            url: "https://classroom.its.ac.id/mod/assign/view.php?id=7".into(),
+        }];
+        let found = connection
+            .classroom_submissions(&known, &context())
+            .await
+            .unwrap();
+        assert!(found.complete);
+        assert_eq!(found.statuses[0].submission, Submission::NotSubmitted);
+        let listed: Vec<u64> = found
+            .undated
+            .iter()
+            .map(|item| item.id - UNDATED_ID_BASE)
+            .collect();
+        assert_eq!(listed, (112..=150).collect::<Vec<_>>());
+        let mut read: Vec<u64> = asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|path| module_id(&origin().join(path).unwrap()))
+            .collect();
+        read.sort_unstable();
+        assert_eq!(read, [7].into_iter().chain(112..=150).collect::<Vec<_>>());
+    }
+
+    #[tokio::test]
+    async fn a_page_read_while_waiting_is_not_read_again() {
+        let (connection, asked) = classroom(|_| ("200 OK", status_page("<td>No submission</td>")));
+        let submitted = fact(Submission::Submitted);
+        let slots = connection
+            .page_slots
+            .acquire_many(PAGE_CONCURRENCY as u32)
+            .await
+            .unwrap();
+        let context = context();
+        let waiting = connection.page_facts(StatusPage::assignment(7), &context);
+        let another = async {
+            let mut memo = connection.memo.lock().unwrap();
+            memo.statuses.insert(7, (Instant::now(), submitted));
+            drop(slots);
+        };
+        let (found, ()) = tokio::join!(biased; waiting, another);
+        assert_eq!(found, Ok(submitted));
+        assert!(asked.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -2486,6 +3086,12 @@ mod tests {
             months_between(1_798_736_400, 1_798_736_400),
             vec![(2027, 1)]
         );
+        // An even semester, January to July, with the weeks ahead of its end.
+        let january = 1_769_274_000;
+        let months = months_between(january, january + 189 * DAY);
+        assert_eq!(months.first(), Some(&(2026, 1)));
+        assert_eq!(months.last(), Some(&(2026, 8)));
+        assert_eq!(months.len(), 8);
     }
 
     fn status_page(cell: &str) -> String {
@@ -2608,11 +3214,6 @@ mod tests {
     fn submitted_statuses_are_kept_and_others_expire() {
         let start = Instant::now();
         let later = start + Duration::from_secs(6 * 60);
-        let fact = |submission| PageFacts {
-            submission,
-            dated: false,
-            opened: None,
-        };
         assert!(status_fresh(&fact(Submission::Submitted), start, later));
         assert!(!status_fresh(&fact(Submission::NotSubmitted), start, later));
         assert!(status_fresh(
@@ -2626,6 +3227,27 @@ mod tests {
             PAGE_TTL
         ));
         assert!(!super::fresh(start, start + PAGE_TTL, PAGE_TTL));
+    }
+
+    #[test]
+    fn a_refresh_keeps_only_submitted_work_the_timeline_does_not_list() {
+        let mut memo = Memo::default();
+        let now = Instant::now();
+        for (module, submission) in [
+            (1, Submission::Submitted),
+            (2, Submission::Submitted),
+            (3, Submission::NotSubmitted),
+            (4, Submission::NothingToSubmit),
+        ] {
+            memo.statuses.insert(module, (now, fact(submission)));
+        }
+        // Without a refresh, only "submitted" is dropped for listed work.
+        memo.forget_submitted(&HashSet::from([2, 3]));
+        assert_eq!(memo.status(2), None);
+        assert_eq!(memo.status(3), Some(fact(Submission::NotSubmitted)));
+        memo.clear_classroom_refresh();
+        assert_eq!(memo.status(1), Some(fact(Submission::Submitted)));
+        assert_eq!((memo.status(3), memo.status(4)), (None, None));
     }
 
     #[test]
@@ -2760,6 +3382,20 @@ mod tests {
             semester_window(&enrolled_courses(&odd, &origin()), now),
             window(now)
         );
+    }
+
+    #[test]
+    fn courses_running_today_are_checked_before_older_ones() {
+        let now = 1_796_180_400;
+        let course = |id: u64, start: u64, end: u64| json!({ "id": id, "fullname": "A", "startdate": start, "enddate": end });
+        let old = (10..25).map(|id| course(id, now - 900 * DAY, 0));
+        let running = (30..34).map(|id| course(id, now - 90 * DAY, now + 30 * DAY));
+        let reply = json!({ "courses": old.chain(running).collect::<Vec<Value>>() });
+        let checked: Vec<u64> = courses_to_check(enrolled_courses(&reply, &origin()), now)
+            .iter()
+            .map(|course| course.id)
+            .collect();
+        assert_eq!(checked, (30..34).chain(10..18).collect::<Vec<_>>());
     }
 
     #[test]

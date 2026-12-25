@@ -1,80 +1,112 @@
 <script lang="ts">
   import { t } from "$lib/i18n/locale.svelte";
+  import type { Message } from "$lib/i18n/messages";
   import Dialog from "$lib/components/ui/Dialog.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { modKey } from "../keys";
-  import { getWorkspace, sections } from "../workspace.svelte";
+  import { viewOptions } from "../schedule/schedule";
+  import {
+    getWorkspace,
+    sections,
+    type ScheduleView,
+  } from "../workspace.svelte";
 
+  /** Written out, so a search for a text finds where it shows. */
+  const viewNames: Record<ScheduleView, Message> = {
+    timeline: "Timeline view",
+    week: "Week view",
+    day: "Day view",
+    month: "Month view",
+    agenda: "Agenda view",
+  };
+
+  /** Every key the app answers to: what works anywhere, then per page. */
   const ws = getWorkspace();
-  const groups = $derived([
-    {
-      title: t("Anywhere"),
-      rows: [
-        { label: t("Open the command menu"), keys: [modKey(), "K"] },
-        { label: t("Collapse or expand the sidebar"), keys: ["["] },
-        { label: t("Show these shortcuts"), keys: ["?"] },
-        ...sections.map((section) => ({
-          label: t("Go to {value1}", { value1: t(section.label) }),
+  const columns = $derived([
+    [
+      {
+        title: t("Anywhere"),
+        rows: [
+          { label: t("Open search"), keys: [modKey(), "K"] },
+          { label: t("Collapse or expand the sidebar"), keys: ["["] },
+          { label: t("Show these shortcuts"), keys: ["?"] },
+          { label: t("Close or go back"), keys: ["Esc"] },
+        ],
+      },
+      {
+        title: t("Go to"),
+        rows: sections.map((section) => ({
+          label: t(section.label),
           keys: ["G", section.key],
         })),
-      ],
-    },
-    {
-      title: t("Schedule"),
-      rows: [
-        { label: t("Jump to today"), keys: ["T"] },
-        { label: t("Previous or next period"), keys: ["J", "K"] },
-        { label: t("Timeline view"), keys: ["L"] },
-        { label: t("Week view"), keys: ["W"] },
-        { label: t("Day view"), keys: ["D"] },
-        { label: t("Month view"), keys: ["M"] },
-        { label: t("Agenda view"), keys: ["A"] },
-      ],
-    },
-    {
-      title: t("Assignments and materials"),
-      rows: [
-        { label: t("Filter assignments or materials"), keys: ["/"] },
-        { label: t("Clear filter or close dialog"), keys: ["Esc"] },
-      ],
-    },
+      },
+    ],
+    [
+      {
+        title: t("Schedule"),
+        rows: [
+          { label: t("Jump to today"), keys: ["T"] },
+          { label: t("Previous or next period"), keys: ["J", "K"] },
+          ...viewOptions.map(({ value, keys }) => ({
+            label: t(viewNames[value]),
+            keys: [keys],
+          })),
+        ],
+      },
+      {
+        title: t("Assignments and materials"),
+        rows: [
+          { label: t("Filter assignments or materials"), keys: ["/"] },
+          { label: t("Clear filters"), keys: ["Esc"] },
+        ],
+      },
+    ],
   ]);
 </script>
 
 <Dialog
   bind:open={ws.shortcutsOpen}
   title={t("Keyboard shortcuts")}
-  width="32rem"
+  width="52rem"
 >
-  <div class="groups">
-    {#each groups as group (group.title)}
-      <section>
-        <h3>{group.title}</h3>
-        <dl>
-          {#each group.rows as row (row.label)}
-            <div>
-              <dt>{row.label}</dt>
-              <dd><Kbd keys={row.keys} /></dd>
-            </div>
-          {/each}
-        </dl>
-      </section>
+  <div class="columns">
+    {#each columns as groups, index (index)}
+      <div>
+        {#each groups as group (group.title)}
+          <section>
+            <h3 class="band">{group.title}</h3>
+            <dl>
+              {#each group.rows as row (row.label)}
+                <div>
+                  <dt>{row.label}</dt>
+                  <dd><Kbd keys={row.keys} /></dd>
+                </div>
+              {/each}
+            </dl>
+          </section>
+        {/each}
+      </div>
     {/each}
   </div>
 </Dialog>
 
 <style>
-  .groups {
+  /* The dialog is the frame, so the lists run to its edges. */
+  .columns {
     display: grid;
-    gap: var(--space-5);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0 calc(var(--inset) * -1) calc(var(--inset) * -1);
+    border-top: 1px solid var(--line);
   }
-  h3 {
-    margin: 0 0 var(--space-1);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 500;
+  .columns > div + div {
+    border-inline-start: 1px solid var(--line);
   }
-  dl {
+  section + section,
+  dl > div {
+    border-top: 1px solid var(--line);
+  }
+  dl,
+  dd {
     margin: 0;
   }
   dl > div {
@@ -82,14 +114,22 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    min-height: 2rem;
-    border-bottom: 1px solid var(--line);
-    font-size: var(--text-sm);
+    /* As tall as a band with its hairline, so both columns stay level. */
+    min-height: calc(2.75rem + 1px);
+    padding: var(--space-2) var(--inset);
   }
-  dl > div:last-child {
-    border-bottom: 0;
+  /* Keycaps hide on touch screens, but a tablet that opened this has a
+     keyboard. */
+  dd > :global(.kbd) {
+    display: inline-flex;
   }
-  dd {
-    margin: 0;
+  @media (max-width: 47.99rem) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .columns > div + div {
+      border-inline-start: 0;
+      border-top: 1px solid var(--line);
+    }
   }
 </style>

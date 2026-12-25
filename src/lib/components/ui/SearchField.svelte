@@ -23,9 +23,9 @@
   }
 </script>
 
-<label class="field">
+<label class="field tap">
   <span class="sr-only">{label}</span>
-  <Icon name="magnifying-glass" size={14} />
+  <Icon name="magnifying-glass" size={20} />
   <input
     bind:this={ref}
     bind:value
@@ -43,14 +43,14 @@
   {#if value}
     <button
       type="button"
-      class="clear"
+      class="icon-btn clear"
       aria-label={t("Clear search")}
       onclick={clear}
     >
-      <Icon name="x" size={12} />
+      <Icon name="x" size={16} />
     </button>
   {:else if shortcut}
-    <span class="hint"><Kbd keys={[shortcut]} /></span>
+    <span class="hint" aria-hidden="true"><Kbd keys={[shortcut]} /></span>
   {/if}
 </label>
 
@@ -58,9 +58,9 @@
   .field {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    height: 2rem;
-    padding: 0 var(--space-2);
+    gap: var(--space-2-5);
+    height: var(--control-md);
+    padding: 0 var(--space-3);
     border: 1px solid var(--control-edge);
     border-radius: var(--radius-sm);
     background: var(--surface);
@@ -72,7 +72,7 @@
     outline: 2px solid transparent;
     outline-offset: 2px;
     border-color: var(--ring);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 18%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
   }
   input {
     flex: 1;
@@ -83,40 +83,23 @@
     background: transparent;
     color: var(--fg);
     font: 400 var(--text-sm) / 1 var(--font-sans);
+    text-overflow: ellipsis;
   }
   input::-webkit-search-cancel-button {
     display: none;
   }
   .clear {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 1.5rem;
-    height: 1.5rem;
+    --size: 1.75rem;
     margin-inline-end: calc(var(--space-1) * -1);
-    border: 0;
     border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--fg-muted);
-    transition:
-      background-color var(--dur-1) var(--ease-out),
-      color var(--dur-1) var(--ease-out);
-  }
-  .clear:hover {
-    background: var(--hover);
-    color: var(--fg);
   }
   .hint {
     display: inline-flex;
     flex: none;
   }
   @media (pointer: coarse) {
-    .field {
-      height: var(--target-touch);
-    }
     .clear {
-      width: 2.25rem;
-      height: 2.25rem;
+      --size: 2.25rem;
     }
     .hint {
       display: none;

@@ -3,9 +3,9 @@ import { formatDay as formatDate, type AgendaEvent } from "./data";
 import * as format from "./format";
 
 export {
-  classLoad,
   courseOf,
   endTimestamp,
+  isAhead,
   longDate,
   minutesBetween,
   standing,
@@ -24,6 +24,14 @@ export function relativeTime(target: number, now: number) {
   return format.relativeTime(target, now, locale.language);
 }
 
+export function timeAgo(at: number, now: number) {
+  return format.timeAgo(at, now, locale.language);
+}
+
+export function readAt(at: number, today: string) {
+  return format.readAt(at, today, locale.language);
+}
+
 export function timeLeft(target: number, now: number) {
   return format.relativeTime(target, now, locale.language, "remaining");
 }
@@ -34,6 +42,10 @@ export function duration(start: string, end?: string) {
 
 export function formatMinutes(total: number) {
   return format.formatMinutes(total, locale.language);
+}
+
+export function dayLoad(events: AgendaEvent[]) {
+  return format.dayLoad(events, locale.language);
 }
 
 export function timeRange(event: AgendaEvent) {

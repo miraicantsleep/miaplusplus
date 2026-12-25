@@ -1,7 +1,7 @@
 import { activityLabels } from "../assignments/status";
 import { relativeTime } from "../format";
 import { translate, type Language } from "../../i18n/messages";
-import { deadlineLeads, type NotifyPrefs } from "./notify";
+import { deadlineLeads, noticeText, type NotifyPrefs } from "./notify";
 
 /**
  * What Android's background check needs to plan reminders the way the app
@@ -60,14 +60,14 @@ export function backgroundConfig(options: {
     language,
     prefs: { ...options.prefs },
     text: {
-      classTitle: text("{title} starts at {time}"),
-      classRoom: text("Room {room}, {course}."),
-      deadlineTitle: text("{activity} due {when}"),
-      deadlineBody: text("{title}, {course}. Due at {time} WIB."),
-      materialOne: text("New material in {course}"),
-      materialMany: text("{count} new materials in {course}"),
-      two: text("{first} and {second}"),
-      more: text("{first} and {rest} more"),
+      classTitle: text(noticeText.classTitle),
+      classRoom: text(noticeText.classRoom),
+      deadlineTitle: text(noticeText.deadlineTitle),
+      deadlineBody: text(noticeText.deadlineBody),
+      materialOne: text(noticeText.materialOne),
+      materialMany: text(noticeText.materialMany),
+      two: text(noticeText.two),
+      more: text(noticeText.more),
       activities: Object.fromEntries(
         Object.entries(activityLabels).map(([kind, label]) => [
           kind,

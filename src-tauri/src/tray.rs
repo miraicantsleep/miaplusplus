@@ -1,7 +1,7 @@
 //! Desktop system tray icon and close-to-tray lifecycle (Discord-style).
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, Emitter, Manager, Window, WindowEvent,
+    AppHandle, Emitter, Manager, WebviewWindow, Window, WindowEvent, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -11,6 +11,8 @@ pub const TRAY_ID: &str = "main-tray";
 pub struct TrayState {
     minimize_to_tray: AtomicBool,
     quitting: AtomicBool,
+    /// The student asked for the window, maybe before there was one.
+    wanted: AtomicBool,
 }
 
 impl Default for TrayState {
@@ -18,17 +20,96 @@ impl Default for TrayState {
         Self {
             minimize_to_tray: AtomicBool::new(true),
             quitting: AtomicBool::new(false),
+            wanted: AtomicBool::new(false),
         }
     }
 }
 
-pub fn show_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        if window.is_minimized().unwrap_or(false) {
-            let _ = window.unminimize();
+/// Brings the window to the front, wherever it is: behind another one, minimised
+/// or closed to the tray.
+#[cfg(not(target_os = "linux"))]
+fn raise(window: &WebviewWindow) {
+    let _ = window.show();
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+    }
+    let _ = window.set_focus();
+}
+
+/// A Linux desktop leaves a window in the background when another program was
+/// used since, so this one says that it is wanted right now. tao does not.
+#[cfg(target_os = "linux")]
+fn raise(window: &WebviewWindow) {
+    use gtk::{glib::object::Cast, prelude::*};
+
+    let main = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(main) = main.gtk_window() else { return };
+        // A window that was to go out of the way takes no keyboard at first.
+        main.set_accept_focus(true);
+        let x11 = main.window().and_then(|it| it.downcast().ok());
+        if let Some(x11) = x11 {
+            let now = gdkx11::functions::x11_get_server_time(&x11);
+            x11.set_user_time(now);
+            main.present_with_time(now);
+        } else if !main.is_active() {
+            // Wayland takes no such word from a program, and does not say when a
+            // window is minimised. One that is shown anew does come to the front.
+            main.hide();
+            main.deiconify();
+            main.show();
         }
-        let _ = window.set_focus();
+    });
+}
+
+pub fn show_main(app: &AppHandle) {
+    app.state::<TrayState>()
+        .wanted
+        .store(true, Ordering::Relaxed);
+    if let Some(window) = app.get_webview_window("main") {
+        raise(&window);
+    }
+}
+
+/// Not every Linux desktop shows tray icons, so there the window stays within
+/// reach in the taskbar, and takes the keyboard when it is opened from it.
+#[cfg(target_os = "linux")]
+fn put_away(window: &WebviewWindow) {
+    use gtk::{gdk::WindowState, glib::Propagation, prelude::*};
+
+    let Ok(main) = window.gtk_window() else {
+        return;
+    };
+    main.connect_window_state_event(|main, event| {
+        if event.new_window_state().contains(WindowState::ICONIFIED) {
+            main.set_accept_focus(true);
+        }
+        Propagation::Proceed
+    });
+    main.iconify();
+}
+
+/// After a start by itself the window stays out of the way, unless the student
+/// asked for it with "Restart now" or while MIA++ was still starting.
+pub fn wait(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // The page is to have the keyboard once its window does. Windows sees to
+    // that itself, and this would take it from the program in use there.
+    #[cfg(not(target_os = "windows"))]
+    {
+        let page: &tauri::Webview = window.as_ref();
+        let _ = page.set_focus();
+    }
+    let asked_for =
+        crate::autostart::restarted(app) || app.state::<TrayState>().wanted.load(Ordering::Relaxed);
+    if asked_for {
+        raise(&window);
+    }
+    #[cfg(target_os = "linux")]
+    if !asked_for {
+        put_away(&window);
     }
 }
 
@@ -62,21 +143,29 @@ fn alt_f4_pressed() -> bool {
     false
 }
 
-pub fn setup(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open MIA++", true, None::<&str>)?;
-    let check_updates = MenuItem::with_id(
+/// The icon's menu in one of the app's two languages.
+fn menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<Wry>> {
+    let [open, check_updates, quit] = if language == "id" {
+        ["Buka MIA++", "Cek update", "Tutup MIA++"]
+    } else {
+        ["Open MIA++", "Check for updates", "Quit MIA++"]
+    };
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    Menu::with_items(
         app,
-        "check_updates",
-        "Check for Updates",
-        true,
-        None::<&str>,
-    )?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit MIA++", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &check_updates, &separator, &quit_item])?;
+        &[
+            &item("open", open)?,
+            &item("check_updates", check_updates)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("quit", quit)?,
+        ],
+    )
+}
 
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    // The page says which language it is in as soon as it has loaded.
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .menu(&menu)
+        .menu(&menu(app.handle(), "en")?)
         .tooltip("MIA++")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -128,21 +217,44 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
 }
 
 #[tauri::command]
-pub fn desktop_quit(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+pub fn desktop_quit(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     crate::auth::authorize(&window)?;
     quit(&app);
     Ok(())
 }
 
 #[tauri::command]
+pub fn desktop_set_language(
+    app: AppHandle,
+    window: WebviewWindow,
+    language: String,
+) -> Result<(), String> {
+    crate::auth::authorize(&window)?;
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return Ok(());
+    };
+    menu(&app, &language)
+        .and_then(|menu| tray.set_menu(Some(menu)))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn desktop_set_minimize_to_tray(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: WebviewWindow,
     enabled: bool,
 ) -> Result<(), String> {
     crate::auth::authorize(&window)?;
     app.state::<TrayState>()
         .minimize_to_tray
         .store(enabled, Ordering::Relaxed);
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        tray.set_visible(enabled)
+            .map_err(|error| error.to_string())?;
+    }
+    // Without the icon nothing brings a hidden window back.
+    if !enabled && !window.is_visible().unwrap_or(true) {
+        show_main(&app);
+    }
     Ok(())
 }

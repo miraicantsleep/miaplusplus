@@ -1,7 +1,10 @@
 //! Inline Moodle Page reader and direct Classroom file downloads.
-use super::classroom::SESSION_EXPIRED;
+use super::classroom::{UNAVAILABLE, WEB_PAGE, moved_to};
 use super::{AuthResult, Connection, Context, read_body_with_limit, selector};
-use reqwest::header::{CONTENT_DISPOSITION, CONTENT_TYPE, LOCATION};
+use reqwest::{
+    Response,
+    header::{CONTENT_DISPOSITION, CONTENT_TYPE},
+};
 use scraper::{ElementRef, Html, Node};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -10,6 +13,9 @@ use tauri::Url;
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
 const DOWNLOAD_LIMIT: usize = 50 * 1024 * 1024;
 const MAX_HTML_DEPTH: usize = 64;
+/// A file's own page in Classroom, and where Moodle serves files from.
+const RESOURCE_PAGE: &str = "/mod/resource/view.php";
+const FILES: &str = "/pluginfile.php/";
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,8 +95,8 @@ impl Connection {
                 context,
             )
             .await?;
-        if response.status().is_redirection() || matches!(response.status().as_u16(), 401 | 403) {
-            return Err(SESSION_EXPIRED.into());
+        if moved_to(&response, &url)?.is_some() {
+            return Err(UNAVAILABLE.into());
         }
         if !response.status().is_success() {
             return Err("Classroom could not open this page. Please try again.".into());
@@ -101,6 +107,7 @@ impl Connection {
 
     /// Downloads a Classroom Moodle `Resource` (`/mod/resource/view.php?id=...`)
     /// into `download_dir`, following only same-origin Classroom redirects.
+    /// How long it may take is up to `context` (`Context::for_download`).
     pub(in crate::auth) async fn classroom_download_material(
         &self,
         raw_url: &str,
@@ -108,35 +115,25 @@ impl Connection {
         download_dir: &Path,
         context: &Context,
     ) -> AuthResult<DownloadedMaterial> {
-        let id = validated_module_id(raw_url, &self.origin, "/mod/resource/view.php")
+        let id = validated_module_id(raw_url, &self.origin, RESOURCE_PAGE)
             .ok_or("Invalid Classroom file link.")?;
-        let mut current = self.url(&format!("/mod/resource/view.php?id={id}&redirect=1"));
-        let mut response = self.follow_same_origin(current.clone(), context).await?;
+        let page = self.url(&format!("{RESOURCE_PAGE}?id={id}&redirect=1"));
+        let mut response = self.follow_same_origin(page, context).await?;
 
-        // Some Moodle resources render an intermediate HTML page linking to pluginfile.php.
-        let content_type = response
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if content_type.contains("text/html") {
+        // Some Moodle resources render an intermediate HTML page linking to
+        // pluginfile.php. Any other page, such as the course, links files
+        // that are not this one.
+        if is_html(&content_type(&response)) && response.url().path() == RESOURCE_PAGE {
             let html = read_body_with_limit(response, context, PAGE_LIMIT).await?;
             let file_url = resource_file_url(&html, &self.origin)
                 .ok_or("This material cannot be downloaded directly. Open it in Classroom.")?;
-            current = file_url;
-            response = self.follow_same_origin(current.clone(), context).await?;
+            response = self.follow_same_origin(file_url, context).await?;
         }
 
         let final_url = response.url().clone();
-        let final_ct = response
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_owned();
-        if final_ct.to_ascii_lowercase().contains("text/html") {
-            return Err("This material opens as a web page. Use Open in Classroom instead.".into());
+        let final_ct = content_type(&response);
+        if is_html(&final_ct) {
+            return Err(not_a_file(final_url.path()).into());
         }
         if response
             .content_length()
@@ -201,37 +198,22 @@ impl Connection {
         })
     }
 
-    async fn follow_same_origin(
-        &self,
-        mut url: Url,
-        context: &Context,
-    ) -> AuthResult<reqwest::Response> {
+    async fn follow_same_origin(&self, mut url: Url, context: &Context) -> AuthResult<Response> {
         for _ in 0..5 {
             let response = self
                 .request(
                     self.client
                         .get(url.clone())
-                        .header("Referer", self.url("/my/").as_str()),
+                        .header("Referer", self.url("/my/").as_str())
+                        // The client's own limit covers the body too, which is
+                        // too short for a large file.
+                        .timeout(context.time_left()),
                     context,
                 )
                 .await?;
-            if response.status().is_redirection() {
-                let location = response
-                    .headers()
-                    .get(LOCATION)
-                    .and_then(|v| v.to_str().ok())
-                    .ok_or(SESSION_EXPIRED)?;
-                let next = url
-                    .join(location)
-                    .map_err(|_| "Invalid Classroom redirect.")?;
-                if next.origin() != self.origin.origin() || next.path().starts_with("/login") {
-                    return Err(SESSION_EXPIRED.into());
-                }
+            if let Some(next) = moved_to(&response, &url)? {
                 url = next;
                 continue;
-            }
-            if matches!(response.status().as_u16(), 401 | 403) {
-                return Err(SESSION_EXPIRED.into());
             }
             if !response.status().is_success() {
                 return Err("Classroom could not download this file. Please try again.".into());
@@ -255,6 +237,29 @@ fn validated_module_id(raw_url: &str, origin: &Url, expected_path: &str) -> Opti
         .filter(|id| *id > 0)
 }
 
+fn content_type(response: &Response) -> String {
+    response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned()
+}
+
+fn is_html(content_type: &str) -> bool {
+    content_type.to_ascii_lowercase().contains("text/html")
+}
+
+/// What to tell the student when a download ends on a web page: the file is
+/// one itself, or Classroom sent them elsewhere because it is gone.
+fn not_a_file(path: &str) -> &'static str {
+    if path == RESOURCE_PAGE || path.starts_with(FILES) {
+        WEB_PAGE
+    } else {
+        UNAVAILABLE
+    }
+}
+
 fn resource_file_url(html: &str, origin: &Url) -> Option<Url> {
     let doc = Html::parse_document(html);
     for link in doc.select(selector("a[href*='pluginfile.php']")) {
@@ -264,7 +269,7 @@ fn resource_file_url(html: &str, origin: &Url) -> Option<Url> {
         let Ok(url) = origin.join(href) else {
             continue;
         };
-        if url.origin() == origin.origin() && url.path().contains("/pluginfile.php/") {
+        if url.origin() == origin.origin() && url.path().contains(FILES) {
             return Some(url);
         }
     }
@@ -843,10 +848,228 @@ fn persist_unique(
 
 #[cfg(test)]
 mod tests {
+    use super::super::{classroom::SESSION_EXPIRED, stand_in};
     use super::*;
+    use std::{
+        io::Write,
+        net::TcpStream,
+        sync::{Arc, Mutex},
+        time::Duration,
+    };
+    use tokio_util::sync::CancellationToken;
 
     fn origin() -> Url {
         Url::parse("https://classroom.its.ac.id/").unwrap()
+    }
+
+    const SLIDES: &str = "https://classroom.its.ac.id/mod/resource/view.php?id=45";
+    const FOUND_SLIDES: &str =
+        "303 See Other\r\nLocation: /pluginfile.php/1/mod_resource/content/1/slides.pdf";
+
+    /// Sends `size` bytes, four at a time with `pause` between them, and
+    /// stops after `sent` of them.
+    fn drip(stream: &mut TcpStream, kind: &str, size: usize, sent: usize, pause: Duration) {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {size}\r\n\r\n"
+        );
+        for _ in 0..sent / 4 {
+            let _ = stream.write_all(b"data");
+            std::thread::sleep(pause);
+        }
+    }
+
+    fn files_in(folder: &Path) -> Vec<String> {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_slow_download_takes_longer_than_other_requests_may() {
+        let server = stand_in::serve(|path, _, stream| match path {
+            "/mod/resource/view.php?id=45&redirect=1" => stand_in::reply(stream, FOUND_SLIDES, ""),
+            "/pluginfile.php/1/mod_resource/content/1/slides.pdf" => {
+                drip(stream, "application/pdf", 40, 40, Duration::from_millis(80));
+            }
+            _ => drip(stream, "text/html", 40, 40, Duration::from_millis(80)),
+        });
+        let connection = stand_in::classroom(server, Duration::from_millis(400));
+        let context = Context::new(CancellationToken::new());
+        let folder = tempfile::tempdir().unwrap();
+        let saved = connection
+            .classroom_download_material(SLIDES, None, folder.path(), &context.for_download())
+            .await
+            .unwrap();
+        assert_eq!((saved.filename.as_str(), saved.bytes), ("slides.pdf", 40));
+        assert_eq!(std::fs::read(&saved.path).unwrap(), b"data".repeat(10));
+        // A page that drips as slowly still ends at the client's own limit.
+        let page = "https://classroom.its.ac.id/mod/page/view.php?id=45";
+        assert!(
+            connection
+                .classroom_material_page(page, &context)
+                .await
+                .is_err_and(|error| error == super::super::TIMED_OUT)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_download_that_stops_coming_ends_and_leaves_no_file() {
+        let server = stand_in::serve(|path, _, stream| {
+            match path {
+                "/mod/resource/view.php?id=45&redirect=1" => {
+                    return stand_in::reply(stream, FOUND_SLIDES, "");
+                }
+                "/pluginfile.php/1/mod_resource/content/1/slides.pdf" => {
+                    drip(stream, "application/pdf", 40, 8, Duration::ZERO);
+                }
+                // The other file gets no answer at all.
+                _ => {}
+            }
+            std::thread::sleep(Duration::from_secs(30));
+        });
+        let connection = stand_in::classroom(server, Duration::from_secs(60));
+        let folder = tempfile::tempdir().unwrap();
+        let context = Context {
+            stall: Some(Duration::from_millis(300)),
+            ..Context::new(CancellationToken::new()).for_download()
+        };
+        for url in [
+            SLIDES,
+            "https://classroom.its.ac.id/mod/resource/view.php?id=46",
+        ] {
+            let download =
+                connection.classroom_download_material(url, None, folder.path(), &context);
+            let ended = tokio::time::timeout(Duration::from_secs(10), download)
+                .await
+                .expect("the download should end by itself");
+            assert_eq!(ended.unwrap_err(), super::super::DOWNLOAD_TIMED_OUT);
+            assert!(files_in(folder.path()).is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn signing_out_stops_a_download() {
+        let cancel = CancellationToken::new();
+        let signed_out = cancel.clone();
+        // The student signs out once the file has started to come in.
+        let server = stand_in::serve(move |path, _, stream| {
+            if path.starts_with(FILES) {
+                drip(stream, "application/pdf", 40, 8, Duration::ZERO);
+                signed_out.cancel();
+                std::thread::sleep(Duration::from_secs(30));
+            } else {
+                stand_in::reply(stream, FOUND_SLIDES, "");
+            }
+        });
+        let connection = stand_in::classroom(server, Duration::from_secs(60));
+        let folder = tempfile::tempdir().unwrap();
+        let context = Context::new(cancel).for_download();
+        let download =
+            connection.classroom_download_material(SLIDES, None, folder.path(), &context);
+        let ended = tokio::time::timeout(Duration::from_secs(10), download)
+            .await
+            .expect("the download should end with the sign-in");
+        assert_eq!(ended.unwrap_err(), "Connection cancelled.");
+        assert!(files_in(folder.path()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_hidden_file_is_never_swapped_for_another_one() {
+        let html = "200 OK\r\nContent-Type: text/html; charset=utf-8";
+        let link = r#"<a href="/pluginfile.php/2/mod_resource/content/1/other.pdf">Other</a>"#;
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        let server = stand_in::serve(move |path, _, stream| {
+            log.lock().unwrap().push(path.to_owned());
+            match path {
+                // Hidden: Moodle goes back to the course, which links others.
+                "/mod/resource/view.php?id=45&redirect=1" | "/mod/page/view.php?id=45" => {
+                    stand_in::reply(
+                        stream,
+                        "303 See Other\r\nLocation: /course/view.php?id=9",
+                        "",
+                    );
+                }
+                "/course/view.php?id=9" => stand_in::reply(stream, html, link),
+                // A file with a page of its own, and one that is a page.
+                "/mod/resource/view.php?id=46&redirect=1" => stand_in::reply(stream, html, link),
+                "/mod/resource/view.php?id=47&redirect=1" => {
+                    let head = "303 See Other\r\nLocation: /pluginfile.php/3/mod_resource/content/1/index.html";
+                    stand_in::reply(stream, head, "");
+                }
+                "/pluginfile.php/3/mod_resource/content/1/index.html" => {
+                    stand_in::reply(stream, html, link);
+                }
+                _ => stand_in::reply(stream, "200 OK\r\nContent-Type: application/pdf", "data"),
+            }
+        });
+        let connection = stand_in::classroom(server, Duration::from_secs(20));
+        let folder = tempfile::tempdir().unwrap();
+        let context = Context::new(CancellationToken::new()).for_download();
+        let download = async |id: u64| {
+            let url = format!("https://classroom.its.ac.id/mod/resource/view.php?id={id}");
+            connection
+                .classroom_download_material(&url, None, folder.path(), &context)
+                .await
+                .map(|saved| saved.filename)
+        };
+        assert_eq!(download(45).await, Err(UNAVAILABLE.into()));
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [
+                "/mod/resource/view.php?id=45&redirect=1",
+                "/course/view.php?id=9"
+            ]
+        );
+        assert_eq!(download(47).await, Err(WEB_PAGE.into()));
+        assert!(files_in(folder.path()).is_empty());
+        assert_eq!(download(46).await, Ok("other.pdf".into()));
+        let page = "https://classroom.its.ac.id/mod/page/view.php?id=45";
+        assert_eq!(
+            connection.classroom_material_page(page, &context).await,
+            Err(UNAVAILABLE.into())
+        );
+    }
+
+    #[tokio::test]
+    async fn nothing_is_read_from_another_site() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        let server = stand_in::serve(move |path, _, stream| {
+            log.lock().unwrap().push(path.to_owned());
+            let head = match path {
+                "/mod/resource/view.php?id=45&redirect=1" => FOUND_SLIDES,
+                // The one other site this connection may send requests to.
+                "/pluginfile.php/1/mod_resource/content/1/slides.pdf" => {
+                    "303 See Other\r\nLocation: https://my.its.ac.id/slides.pdf"
+                }
+                _ => "303 See Other\r\nLocation: https://example.com/page",
+            };
+            stand_in::reply(stream, head, "");
+        });
+        let connection = stand_in::classroom(server, Duration::from_secs(20));
+        let folder = tempfile::tempdir().unwrap();
+        let context = Context::new(CancellationToken::new()).for_download();
+        let download = connection
+            .classroom_download_material(SLIDES, None, folder.path(), &context)
+            .await;
+        assert_eq!(download.unwrap_err(), SESSION_EXPIRED);
+        assert!(files_in(folder.path()).is_empty());
+        let page = "https://classroom.its.ac.id/mod/page/view.php?id=45";
+        assert_eq!(
+            connection.classroom_material_page(page, &context).await,
+            Err(WEB_PAGE.into())
+        );
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [
+                "/mod/resource/view.php?id=45&redirect=1",
+                "/pluginfile.php/1/mod_resource/content/1/slides.pdf",
+                "/mod/page/view.php?id=45"
+            ]
+        );
     }
 
     #[test]

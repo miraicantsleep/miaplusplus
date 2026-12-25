@@ -23,7 +23,13 @@
     {#snippet child({ props })}{@render trigger(props)}{/snippet}
   </Tooltip.Trigger>
   <Tooltip.Portal>
-    <Tooltip.Content class="ui-tooltip" {side} sideOffset={6}>
+    <!-- Escape closes the dialog it is in, and the tooltip along with it. -->
+    <Tooltip.Content
+      class="ui-tooltip"
+      {side}
+      sideOffset={6}
+      escapeKeydownBehavior="defer-otherwise-close"
+    >
       <span>{label}</span>
       {#if keys}<Kbd {keys} tone="inverse" />{/if}
     </Tooltip.Content>

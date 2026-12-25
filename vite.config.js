@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
-import tailwindcss from "@tailwindcss/vite";
 import { phosphorIcons } from "./scripts/phosphor-icons.mjs";
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -10,7 +9,7 @@ const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [phosphorIcons(), tailwindcss(), sveltekit()],
+  plugins: [phosphorIcons(), sveltekit()],
   define: {
     __APP_VERSION__: JSON.stringify(version),
   },
@@ -24,6 +23,12 @@ export default defineConfig(() => ({
       "bits-ui",
       "svelte-sonner",
     ],
+  },
+
+  build: {
+    // The oldest web engines MIA++ runs in: Android's WebView by
+    // static/engine-check.js, macOS by the version tauri.conf.json asks for.
+    target: ["chrome111", "safari16.4"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

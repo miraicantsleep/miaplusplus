@@ -14,12 +14,10 @@
   let {
     events,
     now,
-    isToday = true,
     onselect,
   }: {
     events: AgendaEvent[];
     now: number;
-    isToday?: boolean;
     onselect: (event: AgendaEvent) => void;
   } = $props();
 
@@ -61,16 +59,14 @@
     events.filter((event) => event.kind === "deadline"),
   );
   const nowMinute = $derived(minutesOf(formatJakartaTime(new Date(now))));
-  const showNow = $derived(
-    isToday && nowMinute >= range.start && nowMinute <= range.end,
-  );
+  const showNow = $derived(nowMinute >= range.start && nowMinute <= range.end);
   /** Hour labels give way to the now tag by distance on screen, not by
    *  minutes, so a narrow ribbon hides the ones the tag would cover. */
   let hoursWidth = $state(0);
   const coveredByNow = (hour: number) =>
     showNow &&
     hoursWidth > 0 &&
-    (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 32;
+    (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 36;
   const label = (event: AgendaEvent) =>
     `${event.title}, ${timeRange(event)}${event.location ? `, ${event.location}` : ""}`;
 </script>
@@ -89,7 +85,7 @@
     {#if showNow}
       <span
         class="now-label num cursor-in"
-        style:left={`clamp(1.35rem, ${x(nowMinute)}%, calc(100% - 1.35rem))`}
+        style:left={`clamp(0.625rem, ${x(nowMinute)}%, calc(100% - 0.625rem))`}
         style:--i={0}>{formatJakartaTime(new Date(now))}</span
       >
     {/if}
@@ -102,7 +98,7 @@
     {#if showNow}
       <span
         class="past grow-x"
-        style:width={`${x(nowMinute)}%`}
+        style:width={`calc(var(--end) + ${x(nowMinute)}%)`}
         aria-hidden="true"
       ></span>
     {/if}
@@ -151,7 +147,7 @@
             })}
             onclick={() => onselect(event)}
           >
-            <Icon name="flag" weight="fill" size={12} />
+            <Icon name="flag" weight="fill" size={16} />
           </button>
         {/snippet}
       </Tooltip>
@@ -168,14 +164,16 @@
 </div>
 
 <style>
+  /* Drawn like a ruler: the scale starts and ends a little inside the
+     track, so its first and last hours, and a flag on either, stay on it. */
   .ribbon {
-    --track: 2.25rem;
-    position: relative;
-    padding: 0;
+    --track: 3rem;
+    --end: 0.875rem;
   }
   .hours {
     position: relative;
-    height: 1.375rem;
+    height: 1.75rem;
+    margin-inline: var(--end);
   }
   .hour {
     position: absolute;
@@ -189,11 +187,17 @@
   }
 
   .track {
-    /* One lane is 36px; overlapping classes add a 24px lane each. */
-    --track-h: max(var(--track), calc(var(--lanes, 1) * 1.5rem + 0.5rem));
+    /* One lane is 48px; overlapping classes take a 32px lane each. */
+    --track-h: max(var(--track), calc(var(--lanes, 1) * 2rem + 0.5rem));
     position: relative;
     isolation: isolate;
     height: var(--track-h);
+    margin-inline: var(--end);
+  }
+  .track::before {
+    content: "";
+    position: absolute;
+    inset: 0 calc(var(--end) * -1);
     border-radius: var(--radius-sm);
     background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--line);
@@ -207,15 +211,16 @@
   }
   .past {
     position: absolute;
-    inset: 0 auto 0 0;
+    inset: 0 auto 0 calc(var(--end) * -1);
     border-radius: var(--radius-sm) 0 0 var(--radius-sm);
     background: repeating-linear-gradient(
       135deg,
       transparent 0 5px,
-      color-mix(in oklch, var(--fg) 5%, transparent) 5px 6px
+      color-mix(in oklab, var(--fg) 5%, transparent) 5px 6px
     );
   }
   .segment {
+    container-type: inline-size;
     position: absolute;
     z-index: 1;
     top: calc(0.25rem + (100% - 0.5rem) * var(--lane, 0) / var(--of, 1));
@@ -223,21 +228,20 @@
     display: flex;
     align-items: center;
     min-width: 0.5rem;
-    padding: 0 var(--space-1-5);
+    padding: 0 var(--space-2);
     overflow: hidden;
     border: 1px solid var(--course-edge);
     border-radius: var(--radius-xs);
     background: var(--course-fill);
     color: var(--course-ink);
-    font: 500 var(--text-2xs) / 1 var(--font-mono);
+    font: 600 var(--text-xs) / 1 var(--font-mono);
     white-space: nowrap;
     transition: filter var(--dur-1) var(--ease-out);
   }
-  .segment:hover {
-    filter: brightness(0.97) saturate(1.2);
-  }
-  .segment {
-    container-type: inline-size;
+  @media (hover: hover) {
+    .segment:hover {
+      filter: brightness(0.97) saturate(1.2);
+    }
   }
   .segment span {
     overflow: hidden;
@@ -254,11 +258,11 @@
   .flag {
     position: absolute;
     z-index: 2;
-    top: -0.375rem;
+    top: -0.5rem;
     display: grid;
     place-items: center;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.625rem;
+    height: 1.625rem;
     translate: -50% 0;
     border: 1px solid var(--course-edge);
     border-radius: 50%;
@@ -266,7 +270,7 @@
     color: var(--course-ink);
     box-shadow: var(--shadow-xs);
   }
-  /* Invisible hit pad keeps target size >= 24px (44px on touch). */
+  /* An invisible pad makes it easy to hit, 48px across on touch. */
   .flag::before {
     content: "";
     position: absolute;
@@ -274,7 +278,7 @@
   }
   @media (pointer: coarse) {
     .flag::before {
-      inset: -0.75rem;
+      inset: -0.6875rem;
     }
   }
   .flag::after {
@@ -283,7 +287,7 @@
     top: 100%;
     left: 50%;
     width: 1px;
-    height: calc(var(--track-h) - 0.5rem);
+    height: calc(var(--track-h) - 0.875rem);
     background: var(--course-edge);
   }
   .now {
@@ -301,13 +305,13 @@
   }
   .now-label {
     position: absolute;
-    bottom: 0.3125rem;
+    bottom: 0.4375rem;
     translate: -50% 0;
-    padding: 0.0625rem 0.25rem;
+    padding: 0.125rem 0.3125rem;
     border-radius: var(--radius-xs);
     background: var(--accent);
     color: var(--accent-on);
-    font-size: var(--text-3xs);
+    font-size: var(--text-2xs);
     font-weight: 600;
     line-height: 1.25;
     pointer-events: none;

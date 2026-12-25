@@ -76,9 +76,7 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve(JSObject().apply { put("started", false) })
       return
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-      !activity.packageManager.canRequestPackageInstalls()
-    ) {
+    if (!activity.packageManager.canRequestPackageInstalls()) {
       pending = apk
       val settings = Intent(
         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -203,15 +201,13 @@ class InstallResultReceiver : BroadcastReceiver() {
   private fun offerToOpen(context: Context) {
     val notices = NotificationManagerCompat.from(context)
     if (!notices.areNotificationsEnabled()) return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-        NotificationChannel(
-          CHANNEL,
-          context.getString(R.string.updates_channel),
-          NotificationManager.IMPORTANCE_HIGH
-        )
+    context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+      NotificationChannel(
+        CHANNEL,
+        context.getString(R.string.updates_channel),
+        NotificationManager.IMPORTANCE_HIGH
       )
-    }
+    )
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
     val open = PendingIntent.getActivity(
       context,

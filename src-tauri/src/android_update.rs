@@ -114,7 +114,6 @@ mod device {
         io::{BufReader, Write},
         path::{Path, PathBuf},
         sync::Mutex,
-        time::Duration,
     };
     use tauri::{
         AppHandle, Manager, Runtime, State, WebviewWindow, Wry,
@@ -272,7 +271,7 @@ mod device {
         let _ = progress.send(());
         let mut response = client
             .get(&entry.url)
-            .timeout(Duration::from_secs(300))
+            .timeout(release_feed::DOWNLOAD_TIMEOUT)
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
@@ -339,8 +338,8 @@ mod device {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     pub struct Started {
-        /// False when Android first needs "Install unknown apps" allowed for
-        /// MIA++; its settings page has been opened instead.
+        /// False when Android cleared the APK. An install that Android or the
+        /// student stops arrives as an `installFailed` event instead.
         started: bool,
     }
 

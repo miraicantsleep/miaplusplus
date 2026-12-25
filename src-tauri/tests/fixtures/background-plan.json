@@ -203,6 +203,21 @@
     "undated": [],
     "complete": true
   },
+  "finished": {
+    "finished": [
+      {
+        "url": "https://classroom.its.ac.id/mod/forum/view.php?id=108",
+        "undated": false,
+        "id": 108,
+        "title": "Forum pekan 12",
+        "course": "Seminar Umum",
+        "dueAt": 1797125400,
+        "kind": "forum",
+        "submission": "not_applicable"
+      }
+    ],
+    "complete": true
+  },
   "materials": {
     "courses": [
       {

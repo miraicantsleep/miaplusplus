@@ -77,7 +77,11 @@ pub(super) async fn invalidate(
     cancel: CancellationToken,
 ) -> AuthResult<()> {
     let context = &Context::new(cancel);
-    let connection = Connection::new(&original, SSO)?;
+    let connection = match Connection::new(&original, SSO) {
+        // Past its own end date the sign-in is over already.
+        Err(error) if error == apps::LOGIN_REQUIRED => return Ok(()),
+        connection => connection?,
+    };
     let mut response = connection
         .get(Url::parse(SSO).unwrap().join("signout").unwrap(), context)
         .await?;

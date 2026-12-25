@@ -19,9 +19,9 @@
   kbd {
     display: inline-grid;
     place-items: center;
-    min-width: 1.125rem;
-    height: 1.125rem;
-    padding-inline: 0.25rem;
+    min-width: 1.375rem;
+    height: 1.375rem;
+    padding-inline: 0.3125rem;
     border: 1px solid var(--line-strong);
     border-bottom-width: 1.5px;
     border-radius: var(--radius-xs);
@@ -38,7 +38,7 @@
   }
   .inverse kbd {
     background: transparent;
-    border-color: color-mix(in oklch, var(--primary-on) 35%, transparent);
-    color: color-mix(in oklch, var(--primary-on) 80%, transparent);
+    border-color: color-mix(in oklab, var(--primary-on) 35%, transparent);
+    color: color-mix(in oklab, var(--primary-on) 80%, transparent);
   }
 </style>

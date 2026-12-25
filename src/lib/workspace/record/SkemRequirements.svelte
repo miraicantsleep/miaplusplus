@@ -1,157 +1,106 @@
 <script lang="ts">
+  import { prefersReducedMotion } from "svelte/motion";
+  import { slide } from "svelte/transition";
   import { locale, t } from "$lib/i18n/locale.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import type { SkemRequirement } from "../data";
 
   /**
-   * "Status Kelulusan SKEM Anda": each SKEM graduation requirement and
-   * whether Kemahasiswaan counts it as met. Unmet ones come first.
+   * What Kemahasiswaan asks of SKEM before graduating ("Status Kelulusan
+   * SKEM Anda"), with whatever is missing first. While something is, the
+   * requirements already met fold behind one row.
    */
   let { requirements }: { requirements: SkemRequirement[] } = $props();
 
-  const ordered = $derived(
-    [...requirements].sort((a, b) => Number(a.met) - Number(b.met)),
-  );
-  const met = $derived(requirements.filter((item) => item.met).length);
-  /** While some are unmet, the met ones fold into one row. */
-  let showMet = $state(false);
-  const canFold = $derived(met > 0 && met < requirements.length);
-  const folded = $derived(!showMet && canFold);
-  const shown = $derived(
-    folded ? ordered.filter((item) => !item.met) : ordered,
-  );
+  const missing = $derived(requirements.filter((item) => !item.met));
+  const met = $derived(requirements.filter((item) => item.met));
+  let open = $state(false);
 </script>
 
-<section class="status" aria-labelledby="skem-status-title">
-  <h3 id="skem-status-title">
-    {t("Graduation requirements")}
-    <span class="count num"
-      >{t("{met} of {total} met", { met, total: requirements.length })}</span
+{#snippet mark(done: boolean)}
+  <span class="row-lead" class:done>
+    <Icon
+      name={done ? "check-circle" : "circle"}
+      weight={done ? "fill" : "regular"}
+      size={26}
+    />
+  </span>
+{/snippet}
+
+{#snippet row(item: SkemRequirement)}
+  <li>
+    <div class="row">
+      {@render mark(item.met)}
+      <!-- Kemahasiswaan words these in Indonesian. -->
+      <span class="row-main" lang={locale.language === "en" ? "id" : undefined}>
+        <span class="row-title">{item.label}</span>
+        {#if item.hint}<span class="row-sub">{item.hint}</span>{/if}
+      </span>
+      <span class="sr-only">{item.met ? t("Done") : t("Not yet")}</span>
+    </div>
+  </li>
+{/snippet}
+
+<section class="section" aria-labelledby="requirements-title">
+  <header class="section-head">
+    <h2 id="requirements-title">{t("Graduation requirements")}</h2>
+    <span class="end num"
+      >{t("{met} of {total} met", {
+        met: met.length,
+        total: requirements.length,
+      })}</span
     >
-  </h3>
-  <ul>
-    {#each shown as item (item.label)}
-      <li class:met={item.met}>
-        <Icon
-          name={item.met ? "check-circle" : "x-circle"}
-          weight={item.met ? "fill" : "regular"}
-          size={16}
-        />
-        <span class="text" lang={locale.language === "en" ? "id" : undefined}>
-          <span class="label">{item.label}</span>
-          {#if item.hint}<span class="hint">{item.hint}</span>{/if}
-        </span>
-        <span class="state">{item.met ? t("Done") : t("Not yet")}</span>
-      </li>
-    {/each}
-    {#if folded}
-      <li class="met toggle">
-        <Icon name="check-circle" weight="fill" size={16} />
+  </header>
+  <ul class="rows icons">
+    {#each missing as item (item)}{@render row(item)}{/each}
+    {#if missing.length && met.length}
+      <li>
         <button
           type="button"
-          class="link-button"
-          aria-expanded="false"
-          onclick={() => (showMet = true)}
-          >{t(
-            met === 1
-              ? "Show {count} met requirement"
-              : "Show {count} met requirements",
-            { count: met },
-          )}</button
+          class="row"
+          aria-expanded={open}
+          onclick={() => (open = !open)}
         >
-        <span class="state">{t("Done")}</span>
+          {@render mark(true)}
+          <span class="row-main">
+            <span class="row-title num"
+              >{t(
+                met.length === 1
+                  ? "{count} requirement met"
+                  : "{count} requirements met",
+                { count: met.length },
+              )}
+              <Icon name="caret-down" size={18} class="caret" /></span
+            >
+          </span>
+        </button>
+        {#if open}
+          <ul
+            transition:slide={{
+              duration: prefersReducedMotion.current ? 0 : 180,
+            }}
+          >
+            {#each met as item (item)}{@render row(item)}{/each}
+          </ul>
+        {/if}
       </li>
-    {:else if showMet && canFold}
-      <li class="met toggle">
-        <Icon name="check-circle" weight="fill" size={16} />
-        <button
-          type="button"
-          class="link-button"
-          aria-expanded="true"
-          onclick={() => (showMet = false)}>{t("Hide met requirements")}</button
-        >
-        <span class="state"></span>
-      </li>
+    {:else}
+      {#each met as item (item)}{@render row(item)}{/each}
     {/if}
   </ul>
-  <p class="note">
-    {t("Counts submitted SKEM portfolios only.")}
-  </p>
+  <p>{t("Counts submitted SKEM portfolios only.")}</p>
 </section>
 
 <style>
-  .status {
-    display: grid;
-    gap: var(--space-2);
-  }
-  h3 {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
+  p {
     margin: 0;
-    font-size: var(--text-sm);
-    font-weight: 600;
-  }
-  .count {
     color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 400;
-  }
-  ul {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
-    gap: var(--space-2);
-    padding: var(--space-1-5) 0;
-    border-top: 1px solid var(--line);
     font-size: var(--text-sm);
   }
-  li:first-child {
-    border-top: 0;
-  }
-  li > :global(svg) {
-    margin-top: 0.125rem;
-    color: var(--danger);
-  }
-  li.met > :global(svg) {
+  .done {
     color: var(--success);
   }
-  /* The fold toggle is one line in a taller button: centre the row so
-     its icon, label and state share that line. */
-  li.toggle {
-    align-items: center;
-  }
-  li.toggle > :global(svg) {
-    margin-top: 0;
-  }
-  .text {
-    display: grid;
-    gap: 0.125rem;
-    min-width: 0;
-  }
-  .hint {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  .state {
-    color: var(--danger);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-  .met .state {
-    color: var(--fg-muted);
-    font-weight: 400;
-  }
-  .note {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+  ul ul {
+    border-top: 1px solid var(--line);
   }
 </style>

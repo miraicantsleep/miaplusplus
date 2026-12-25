@@ -1,5 +1,7 @@
 <resources>
-    <string name="updates_channel">Pembaruan</string>
-    <string name="updated_title">MIA++ sudah diperbarui</string>
+    <string name="reminders_channel">Pengingat</string>
+    <string name="reminders_channel_about">Kelas, deadline, presensi, dan materi baru.</string>
+    <string name="updates_channel">Update</string>
+    <string name="updated_title">MIA++ sudah di-update</string>
     <string name="updated_body">Versi %1$s siap. Ketuk untuk membuka.</string>
 </resources>

@@ -8,6 +8,7 @@
 </script>
 
 <Badge
+  size="sm"
   tone={change > 0 ? "success" : change < 0 ? "danger" : "neutral"}
   icon={change > 0 ? "trend-up" : change < 0 ? "trend-down" : "minus"}
   ><span class="num">{signedGrade(change)}</span><span class="sr-only">

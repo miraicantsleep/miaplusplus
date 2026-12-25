@@ -1,9 +1,28 @@
-import type { TranscriptCourse } from "../data";
+import {
+  sampleTranscript,
+  type Transcript,
+  type TranscriptCourse,
+} from "../data";
 import { localizedName } from "../classroom/course-names";
 import { translate, type Language } from "../../i18n/messages";
+import { round2 } from "./record";
+
+/** MIA's transcript, or the sample, and whether it is still on its way. */
+export function transcriptSource(ws: {
+  demo: boolean;
+  transcript: Transcript | null;
+  transcriptError: string;
+  miaState?: string;
+}) {
+  const data = ws.demo ? sampleTranscript() : ws.transcript;
+  return {
+    data,
+    loading: !data && !ws.transcriptError && ws.miaState !== "failed",
+  };
+}
 
 /** ITS letter grades and their grade points. */
-export const gradePoints: Record<string, number> = {
+const gradePoints: Record<string, number> = {
   A: 4,
   AB: 3.5,
   B: 3,
@@ -12,7 +31,7 @@ export const gradePoints: Record<string, number> = {
   D: 1,
   E: 0,
 };
-export const gradeLetters = Object.keys(gradePoints);
+const gradeLetters = Object.keys(gradePoints);
 
 export type GradedCourse = {
   code: string;
@@ -32,9 +51,10 @@ export function gradedCourses(
   const out: GradedCourse[] = [];
   for (const row of rows) {
     const letter = row.nilai_huruf?.trim().toUpperCase() ?? "";
+    // No letter yet: the course is still running, whatever number it has.
+    if (!letter || !row.sks || row.sks <= 0) continue;
     const points = row.nilai_angka ?? gradePoints[letter];
-    if (!row.sks || row.sks <= 0 || points == null || points < 0 || points > 4)
-      continue;
+    if (points == null || points < 0 || points > 4) continue;
     out.push({
       code: row.kode_mk?.trim() ?? "",
       name: localizedName(
@@ -53,11 +73,12 @@ export function gradedCourses(
   return out;
 }
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
+export const totalSks = (courses: GradedCourse[]) =>
+  courses.reduce((sum, c) => sum + c.sks, 0);
 
 /** SKS-weighted grade point average. */
 export function average(courses: GradedCourse[]): number | null {
-  const sks = courses.reduce((sum, c) => sum + c.sks, 0);
+  const sks = totalSks(courses);
   if (!sks) return null;
   return round2(courses.reduce((sum, c) => sum + c.sks * c.points, 0) / sks);
 }
@@ -70,7 +91,7 @@ export type SemesterGroup = {
   ips: number | null;
 };
 
-/** Courses grouped by the semester they were counted in, oldest first. */
+/** Courses grouped by the semester they were counted in, newest first. */
 export function bySemester(courses: GradedCourse[]): SemesterGroup[] {
   const groups = new Map<string, SemesterGroup>();
   for (const course of courses) {
@@ -87,18 +108,15 @@ export function bySemester(courses: GradedCourse[]): SemesterGroup[] {
   }
   return [...groups.values()]
     .map((group) => ({ ...group, ips: average(group.courses) }))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => b.id.localeCompare(a.id));
 }
 
-/** Letter grades and how many SKS each covers. */
+/** How many courses got each letter grade, best first. */
 export function distribution(courses: GradedCourse[]) {
   return gradeLetters
     .map((letter) => ({
       letter,
       count: courses.filter((c) => c.letter === letter).length,
-      sks: courses
-        .filter((c) => c.letter === letter)
-        .reduce((sum, c) => sum + c.sks, 0),
     }))
     .filter((item) => item.count);
 }

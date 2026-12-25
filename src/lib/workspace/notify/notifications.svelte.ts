@@ -11,10 +11,14 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { toast } from "svelte-sonner";
 import {
+  notificationText,
   remindersToArm,
+  savedMaterialIds,
+  savedPrefs,
+  savedSent,
   type Notice,
-  type NotifyPrefs,
   type PlannedNotice,
+  type SavedPrefs,
 } from "./notify";
 import type { BackgroundConfig } from "./background";
 
@@ -26,83 +30,21 @@ const channelId = "reminders";
 const prefsKey = "mia-notifications";
 const sentKey = "mia-notified";
 const seenMaterialsKey = "mia-seen-materials";
-/** Sent keys are kept this long after their event, then dropped. */
-const keepFor = 2 * 24 * 60 * 60_000;
 /** Upper bound on remembered material ids per account. */
 const maxSeenMaterials = 2000;
 
-/** `background`: Android checks for changes every few hours while closed. */
-type Prefs = NotifyPrefs & { enabled: boolean; background: boolean };
-
-function readPrefs(): Prefs {
-  const prefs: Prefs = {
-    enabled: true,
-    classes: true,
-    deadlines: true,
-    materials: true,
-    background: true,
-  };
+/** What is stored under `key`: null when storage is unavailable or damaged. */
+function stored(key: string): unknown {
   try {
-    const saved = JSON.parse(localStorage.getItem(prefsKey) ?? "null");
-    if (saved && typeof saved === "object")
-      for (const name of [
-        "enabled",
-        "classes",
-        "deadlines",
-        "materials",
-        "background",
-      ] as const)
-        if (typeof saved[name] === "boolean") prefs[name] = saved[name];
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
-    // Storage can be unavailable or damaged; use the defaults.
+    return null;
   }
-  return prefs;
-}
-
-/** Remembered material module ids per signed-in username. */
-function readSeenMaterials(): Map<string, Set<number>> {
-  const seen = new Map<string, Set<number>>();
-  try {
-    const saved = JSON.parse(localStorage.getItem(seenMaterialsKey) ?? "null");
-    if (saved && typeof saved === "object") {
-      for (const [user, list] of Object.entries(saved)) {
-        if (!Array.isArray(list)) continue;
-        const ids = new Set<number>();
-        for (const id of list) {
-          if (typeof id === "number" && Number.isFinite(id)) ids.add(id);
-        }
-        seen.set(user, ids);
-      }
-    }
-  } catch {
-    // Start unseeded; the next live load will establish a quiet baseline.
-  }
-  return seen;
-}
-
-/** Sent reminder keys, with when their event happens, minus expired ones. */
-function readSent(now: number): Map<string, number> {
-  const sent = new Map<string, number>();
-  try {
-    const saved = JSON.parse(localStorage.getItem(sentKey) ?? "null");
-    if (saved && typeof saved === "object")
-      for (const [key, at] of Object.entries(saved))
-        if (typeof at === "number" && at + keepFor > now) sent.set(key, at);
-  } catch {
-    // Start fresh; at worst a reminder repeats once.
-  }
-  return sent;
 }
 
 /** Desktop notification preferences and the reminders already sent. */
 class Notifications {
-  prefs = $state<Prefs>({
-    enabled: true,
-    classes: true,
-    deadlines: true,
-    materials: true,
-    background: true,
-  });
+  prefs = $state(savedPrefs(null));
   #loaded = false;
   #sent = new Map<string, number>();
   #seenMaterials = new Map<string, Set<number>>();
@@ -117,9 +59,11 @@ class Notifications {
   load(now = Date.now()) {
     if (this.#loaded) return;
     this.#loaded = true;
-    this.prefs = readPrefs();
-    this.#sent = readSent(now);
-    this.#seenMaterials = readSeenMaterials();
+    this.prefs = savedPrefs(stored(prefsKey));
+    // With nothing stored, at worst a reminder repeats once, and the next
+    // live load of materials sets a quiet baseline.
+    this.#sent = savedSent(stored(sentKey), now);
+    this.#seenMaterials = savedMaterialIds(stored(seenMaterialsKey));
     this.#saveSent();
     if (android) {
       // Take in what background checks did while the app was away, now
@@ -150,22 +94,11 @@ class Notifications {
     }
     if (!results || typeof results !== "object") return;
     const { sent, seen } = results as { sent?: unknown; seen?: unknown };
-    if (sent && typeof sent === "object") {
-      for (const [key, at] of Object.entries(sent))
-        if (typeof at === "number" && at + keepFor > Date.now())
-          this.#sent.set(key, at);
-      this.#saveSent();
-    }
-    if (seen && typeof seen === "object")
-      for (const [user, ids] of Object.entries(seen))
-        if (Array.isArray(ids))
-          this.rememberMaterials(
-            user,
-            ids.filter(
-              (id): id is number =>
-                typeof id === "number" && Number.isFinite(id),
-            ),
-          );
+    for (const [key, at] of savedSent(sent, Date.now()))
+      this.#sent.set(key, at);
+    this.#saveSent();
+    for (const [user, ids] of savedMaterialIds(seen))
+      this.rememberMaterials(user, ids);
   }
 
   /**
@@ -212,7 +145,7 @@ class Notifications {
     this.#saveSeenMaterials();
   }
 
-  async set(name: keyof Prefs, value: boolean) {
+  async set(name: keyof SavedPrefs, value: boolean) {
     if (name === "enabled" && value) {
       this.#permission = null;
       if (!(await this.#allowed())) return;
@@ -237,20 +170,41 @@ class Notifications {
     this.#saveSent();
     if (!(await this.#allowed())) return;
     if (android) await this.#ensureChannel();
-    for (const { title, body } of notices)
+    for (const notice of notices)
       sendNotification({
-        title,
-        body,
+        ...notificationText(notice),
         channelId: android ? channelId : undefined,
       });
+  }
+
+  /**
+   * Say that the sign-in ran out, which stops the reminders on a desktop: the
+   * app may be in the tray, where nobody sees its sign-in page. Android has
+   * the week's reminders already.
+   */
+  async signInEnded() {
+    if (android) return;
+    this.load();
+    if (!this.prefs.enabled || document.hasFocus()) return;
+    if (!(await this.#allowed())) return;
+    sendNotification({
+      title: t("Sign in to MIA++ again"),
+      body: t(
+        "Your ITS sign-in has ended. Reminders start again once you sign in.",
+      ),
+    });
   }
 
   /**
    * Hand Android the reminders to show while the app is closed: cancel the
    * pending ones that no longer apply and schedule the new ones. Scheduled
    * keys count as sent, so the live check does not repeat them.
+   *
+   * `outdated` is for a plan made while newer data is on its way. A
+   * background check may know better than such a plan, so it cancels nothing
+   * and brings nothing back; the plan from the newer data settles that.
    */
-  async schedule(planned: PlannedNotice[]) {
+  async schedule(planned: PlannedNotice[], outdated = false) {
     if (!android) return;
     const run = ++this.#scheduleRun;
     if (planned.length && !(await this.#allowed())) return;
@@ -264,11 +218,16 @@ class Notifications {
     // A newer plan arrived while this one waited; let it win.
     if (run !== this.#scheduleRun) return;
     const wanted = new Set(planned.map((item) => item.id));
-    const stale = waiting.filter((id) => !wanted.has(id));
+    const stale = outdated ? [] : waiting.filter((id) => !wanted.has(id));
     if (stale.length) await cancel(stale).catch(() => {});
-    const fresh = remindersToArm(planned, waiting, this.#armed);
+    const fresh = remindersToArm(
+      planned,
+      waiting,
+      this.#armed,
+      outdated ? this.sent : undefined,
+    );
     if (!fresh.length) {
-      this.#armed = true;
+      this.#armed ||= !outdated;
       return;
     }
     // `batch`, not `sendNotification`: only batched notifications are saved
@@ -279,15 +238,14 @@ class Notifications {
         notifications: fresh.map((item) => ({
           id: item.id,
           channelId,
-          title: item.title,
-          body: item.body,
+          ...notificationText(item),
           schedule: Schedule.at(new Date(item.fireAt), false, true),
         })),
       });
     } catch {
       return;
     }
-    this.#armed = true;
+    this.#armed ||= !outdated;
     for (const item of fresh) this.#sent.set(item.key, item.at);
     this.#saveSent();
   }
@@ -295,8 +253,8 @@ class Notifications {
   #ensureChannel() {
     this.#channel ??= createChannel({
       id: channelId,
-      name: "Reminders",
-      description: "Classes starting soon and deadlines due soon.",
+      name: t("Reminders"),
+      description: t("Classes, deadlines, presensi and new materials."),
       importance: Importance.High,
     }).catch(() => {
       this.#channel = null;

@@ -22,6 +22,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroize;
 
 const PORTAL_AUTH: &str = "https://portal.its.ac.id/api/auth";
+const NO_WINDOW: &str = "Could not open the sign-in window. Please try again.";
+const UNVERIFIED: &str = "Could not verify your myITS session. Please try again.";
 // Each poll reads only local window state, never the network.
 const POLL: Duration = Duration::from_millis(250);
 pub(super) type AuthResult<T> = Result<T, String>;
@@ -83,6 +85,11 @@ pub struct Status {
     /// "S1", "S2", "S3", "D3" or "D4", from MIA; absent when MIA did not say.
     pub degree: Option<String>,
     pub message: Option<String>,
+    /// The sign-in ran out; the student did not end it. What the app keeps
+    /// for them, such as planned reminders, then stays.
+    pub expired: bool,
+    /// A saved sign-in is there, and ITS could not be asked about it.
+    pub unchecked: bool,
     pub apps: Vec<AppStatus>,
 }
 impl Status {
@@ -96,6 +103,14 @@ impl Status {
         Self {
             message: Some(message),
             ..Self::new(Phase::Error)
+        }
+    }
+    /// ITS no longer takes the saved sign-in.
+    fn expired() -> Self {
+        Self {
+            message: Some(apps::LOGIN_REQUIRED.into()),
+            expired: true,
+            ..Self::new(Phase::SignedOut)
         }
     }
 }
@@ -147,6 +162,14 @@ impl Inner {
         }
         Some(self.update(status))
     }
+    /// How a sign-in, or a check of the saved one, ends without an answer: a
+    /// saved sign-in then still waits for one.
+    fn unanswered(&self, status: Status) -> Status {
+        Status {
+            unchecked: self.session.is_some(),
+            ..status
+        }
+    }
     /// The live sign-in, when there is one.
     fn live(&self) -> Option<Ticket<Live>> {
         (self.phase() == Some(Phase::SignedIn)).then(|| Ticket::new(self.generation))
@@ -154,6 +177,30 @@ impl Inner {
     fn connecting(&self, ticket: Ticket<Live>) -> bool {
         self.live()
             .is_some_and(|live| live.generation == ticket.generation)
+    }
+    /// Ends a live sign-in that ITS no longer takes, with everything that
+    /// still ran on it, so the student can sign in again.
+    fn expire(&mut self, ticket: Ticket<Live>) -> Option<Status> {
+        if !self.connecting(ticket) {
+            return None;
+        }
+        self.cancel_work();
+        self.session = None;
+        Some(self.update(Status::expired()))
+    }
+    /// Whether what a request on this connection brought still counts. An
+    /// answer does not once the service was connected again, since it may be
+    /// out of date. A file that is already saved does, for the same sign-in.
+    fn accepts(
+        &self,
+        ticket: Ticket<Live>,
+        target: App,
+        connection: &Arc<Connection>,
+        saved: bool,
+    ) -> bool {
+        let current = self.clients.get(&target);
+        self.connecting(ticket)
+            && (saved || current.is_some_and(|current| Arc::ptr_eq(current, connection)))
     }
     fn remember(&mut self, ticket: Ticket<Busy>, session: &Session) -> bool {
         if !self.current(ticket) {
@@ -195,7 +242,8 @@ impl Drop for Session {
     }
 }
 impl Session {
-    // Keep only the host-only central SSO cookie.
+    /// Keeps only the host-only central SSO cookie. Without one that is still
+    /// valid the answer is `LOGIN_REQUIRED`.
     pub(super) fn central_only(&self) -> AuthResult<Self> {
         if self.version != 1 || self.cookies.len() > 128 {
             return Err("Unsupported saved session. Please sign in again.".into());
@@ -242,7 +290,7 @@ impl Session {
                 cookie.set_http_only(true);
                 Some(("https://my.its.ac.id/".into(), cookie.to_string()))
             })
-            .ok_or("No central ITS session is saved. Please sign in again.")?;
+            .ok_or(apps::LOGIN_REQUIRED)?;
         Ok(Self {
             version: 1,
             cookies: vec![cookies],
@@ -342,7 +390,7 @@ fn identity(body: &serde_json::Value) -> AuthResult<Status> {
         .get("preferred_username")
         .and_then(|v| v.as_str())
         .filter(|s| !s.trim().is_empty())
-        .ok_or("ITS did not return an account identity")?;
+        .ok_or("ITS did not confirm the signed-in account. Please retry.")?;
     Ok(Status {
         name: body.get("name").and_then(|v| v.as_str()).map(str::to_owned),
         username: Some(username.into()),
@@ -358,7 +406,7 @@ fn decode_reply(body: &serde_json::Value) -> AuthResult<Option<Status>> {
         302 | 401 | 403 => Ok(Some(Status::new(Phase::SignedOut))),
         0 => Err("Could not reach ITS. Check your connection and retry.".into()),
         _ => Err(format!(
-            "User session verification returned HTTP {http}. Please retry."
+            "ITS answered with an error ({http}) while checking your session. Please try again."
         )),
     }
 }
@@ -370,7 +418,7 @@ fn verify(
     deadline: Instant,
 ) -> AuthResult<Status> {
     let mut nonce = [0u8; 16];
-    getrandom::fill(&mut nonce).map_err(|_| "Could not start verification")?;
+    getrandom::fill(&mut nonce).map_err(|_| UNVERIFIED)?;
     let key = serde_json::to_string(&format!("__mia_verify_{nonce:x?}")).unwrap();
     window.eval(format!(r#"(() => {{
         if(location.origin!=='https://portal.its.ac.id')return;
@@ -380,7 +428,7 @@ fn verify(
         fetch('/api/api/sso/get/user-info',{{credentials:'include',redirect:'manual',referrer:'https://portal.its.ac.id/',referrerPolicy:'origin',headers:{{Accept:'application/json'}},signal:probe.controller.signal}})
         .then(async r=>{{const b=r.ok?await r.json():{{}};probe.result={{http:r.type==='opaqueredirect'?302:r.status,name:b.name,preferred_username:b.preferred_username}};}})
         .catch(()=>{{probe.result={{http:0}};}}).finally(()=>clearTimeout(timer));
-    }})()"#)).map_err(|_|"Could not check the portal session")?;
+    }})()"#)).map_err(|_| UNVERIFIED)?;
     let result = (|| {
         while active(app, id) && Instant::now() < deadline {
             if !window.url().is_ok_and(|u| on_portal(&u)) {
@@ -391,7 +439,7 @@ fn verify(
                 .eval_with_callback(format!("window[{key}]?.result ?? null"), move |v| {
                     let _ = tx.send(v);
                 })
-                .map_err(|_| "Could not check the portal session")?;
+                .map_err(|_| UNVERIFIED)?;
             let remaining = deadline
                 .saturating_duration_since(Instant::now())
                 .min(Duration::from_secs(2));
@@ -436,7 +484,7 @@ fn same_account(reported: &Status, confirmed: &Status) -> bool {
 fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
     let cookies = window
         .cookies_for_url("https://my.its.ac.id/".parse().unwrap())
-        .map_err(|_| "Could not read the User session")?;
+        .map_err(|_| UNVERIFIED)?;
     session_from(cookies, cfg!(target_os = "android"))
 }
 /// Android's WebView reports only `name=value` for the cookies sent to a
@@ -479,19 +527,19 @@ fn probe_delay(failures: u32) -> Duration {
 fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     let saved = auth(app).session.clone();
     if !active(app, id) {
-        return Err("Sign-in cancelled".into());
+        return Err("Sign-in was cancelled.".into());
     }
     #[cfg(target_os = "windows")]
     let profile = tempfile::Builder::new()
         .prefix("miaplusplus-signin-")
         .tempdir()
-        .map_err(|_| "Could not create a private sign-in profile.")?;
+        .map_err(|_| NO_WINDOW)?;
     let builder = tauri::WebviewWindowBuilder::new(
         app,
         id.window(),
         tauri::WebviewUrl::External("about:blank".parse().unwrap()),
     )
-    .title("ITS account sign-in")
+    .title("myITS")
     .inner_size(960.0, 760.0)
     .visible(true)
     .incognito(true)
@@ -502,7 +550,7 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     // gen/android (SignInActivity.kt), and Back or closing it ends sign-in.
     #[cfg(target_os = "android")]
     let builder = builder.activity_name("SignInActivity");
-    let window = builder.build().map_err(|_| "Could not open ITS sign-in")?;
+    let window = builder.build().map_err(|_| NO_WINDOW)?;
     // Set once the session is captured: the window is then closed by us, and
     // its closing must not cancel the identity check that follows.
     let captured = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -515,7 +563,8 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
             let app = close_app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 let mut inner = auth(&app);
-                if let Some(status) = inner.finish(id, Status::new(Phase::SignedOut)) {
+                let closed = inner.unanswered(Status::new(Phase::SignedOut));
+                if let Some(status) = inner.finish(id, closed) {
                     inner.cancel.cancel();
                     drop(inner);
                     publish(&app, status);
@@ -525,7 +574,7 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
     });
     let result = (|| {
         if !active(app, id) {
-            return Err("Sign-in cancelled".into());
+            return Err("Sign-in was cancelled.".into());
         }
         // Android's WebView cannot set cookies; its shared store keeps them.
         #[cfg(not(target_os = "android"))]
@@ -535,11 +584,11 @@ fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
         #[cfg(target_os = "android")]
         drop(saved);
         if !active(app, id) {
-            return Err("Sign-in cancelled".into());
+            return Err("Sign-in was cancelled.".into());
         }
         window
             .navigate(PORTAL_AUTH.parse().unwrap())
-            .map_err(|_| "Could not reach ITS")?;
+            .map_err(|_| "Could not reach ITS. Check your connection and retry.")?;
         let deadline = Instant::now() + Duration::from_secs(900);
         let mut failures = 0u32;
         while active(app, id) && Instant::now() < deadline {
@@ -637,7 +686,7 @@ fn finish(
             }
         }
         Ok((status, None)) => status,
-        Err(error) => Status::error(error),
+        Err(error) => inner.unanswered(Status::error(error)),
     };
     let signed_in = status.state == Phase::SignedIn;
     if status.state == Phase::SignedOut {
@@ -652,9 +701,6 @@ fn finish(
     publish(app, status);
     if let Some(live) = live {
         launch_apps(app.clone(), live);
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.set_focus();
-        }
     }
 }
 
@@ -702,14 +748,33 @@ fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
                 tauri::async_runtime::spawn(calendar.clone());
                 calendar
             });
-            let result = Connection::connect(target, &session, &username, cancel)
+            let mut result = Connection::connect(target, &session, &username, cancel.clone())
                 .await
                 .map(|mut connection| {
                     connection.calendar = calendar;
                     connection
                 });
+            // One service can turn a sign-in down that ITS still takes. Only
+            // when ITS refuses it as well does signing in again help.
+            let mut expired = false;
+            if result
+                .as_ref()
+                .is_err_and(|error| error == apps::LOGIN_REQUIRED)
+            {
+                let context = apps::Context::new(cancel);
+                expired = apps::central_rejected(&session, &context).await == Ok(true);
+                result = Err(apps::unfinished("session"));
+            }
             let mut inner = auth(&app);
             if !inner.connecting(id) {
+                return;
+            }
+            if expired {
+                let status = inner.expire(id);
+                drop(inner);
+                if let Some(status) = status {
+                    publish(&app, status);
+                }
                 return;
             }
             let mut status = inner.status.clone().unwrap();
@@ -772,7 +837,14 @@ where
         App::Kemahasiswaan => student_connect::SESSION_EXPIRED,
     };
     let expired = result.as_ref().is_err_and(|error| error == expiry);
-    finish_app_request(app, target, id, &connection, expired.then_some(expiry))?;
+    finish_app_request(
+        app,
+        target,
+        id,
+        &connection,
+        expired.then_some(expiry),
+        false,
+    )?;
     result
 }
 
@@ -916,22 +988,30 @@ pub async fn classroom_download_material(
         .path()
         .download_dir()
         .map_err(|_| "Could not locate your Downloads folder.".to_string())?;
-    let saved = app_request(
+    // Like `app_request`, with the time a download needs. Classroom may be
+    // connected again meanwhile, and a file saved by then still counts.
+    authorize(&window)?;
+    let (id, connection, context) = app_connection(&app, App::Classroom)?;
+    let result = connection
+        .classroom_download_material(
+            &url,
+            suggested_name.as_deref(),
+            &download_dir,
+            &context.for_download(),
+        )
+        .await;
+    let expired = result
+        .as_ref()
+        .is_err_and(|error| error == classroom::SESSION_EXPIRED);
+    finish_app_request(
         &app,
-        &window,
         App::Classroom,
-        |connection, context| async move {
-            connection
-                .classroom_download_material(
-                    &url,
-                    suggested_name.as_deref(),
-                    &download_dir,
-                    &context,
-                )
-                .await
-        },
-    )
-    .await?;
+        id,
+        &connection,
+        expired.then_some(classroom::SESSION_EXPIRED),
+        result.is_ok(),
+    )?;
+    let saved = result?;
     #[cfg(target_os = "android")]
     let saved = {
         let handle = app.clone();
@@ -1064,14 +1144,10 @@ fn finish_app_request(
     id: Ticket<Live>,
     connection: &Arc<Connection>,
     expired: Option<&str>,
+    saved: bool,
 ) -> AuthResult<()> {
     let mut inner = auth(app);
-    if !inner.connecting(id)
-        || !inner
-            .clients
-            .get(&target)
-            .is_some_and(|current| Arc::ptr_eq(current, connection))
-    {
+    if !inner.accepts(id, target, connection, saved) {
         return Err("The ITS connection changed. Please try again.".into());
     }
     if let Some(message) = expired {
@@ -1114,25 +1190,35 @@ fn launch(app: tauri::AppHandle, id: Ticket<Busy>, mode: Mode) {
             }
         });
     } else {
-        let cancel = auth(&app).cancel.clone();
+        let (cancel, known) = {
+            let inner = auth(&app);
+            (inner.cancel.clone(), inner.session.clone())
+        };
         tauri::async_runtime::spawn(async move {
-            let result = match tauri::async_runtime::spawn_blocking(storage::load).await {
+            // Checking again needs no second look into the system's keyring,
+            // which may ask for a password.
+            let saved = match known {
+                Some(session) => Ok(Ok(Some(Arc::unwrap_or_clone(session)))),
+                None => tauri::async_runtime::spawn_blocking(storage::load).await,
+            };
+            let result = match saved {
                 Ok(Ok(Some(session))) => {
                     // Keep the seed on network failure without treating it as authenticated.
                     if !auth(&app).remember(id, &session) {
                         return;
                     }
-                    match apps::portal_identity(&session, cancel).await {
-                        Ok(body) => identity(&body).map(|status| (status, Some(session))),
-                        Err(error) if error == apps::LOGIN_REQUIRED => {
-                            Ok((Status::new(Phase::SignedOut), None))
-                        }
-                        Err(error) => Err(error),
-                    }
+                    apps::portal_identity(&session, cancel)
+                        .await
+                        .and_then(|body| identity(&body))
+                        .map(|status| (status, Some(session)))
                 }
                 Ok(Ok(None)) => Ok((Status::new(Phase::SignedOut), None)),
                 Ok(Err(error)) => Err(error),
                 Err(_) => Err("Could not load the saved ITS session.".into()),
+            };
+            let result = match result {
+                Err(error) if error == apps::LOGIN_REQUIRED => Ok((Status::expired(), None)),
+                result => result,
             };
             tauri::async_runtime::spawn_blocking(move || finish(&app, id, result, false));
         });
@@ -1160,6 +1246,27 @@ pub async fn auth_get_status(
         return Ok(status.clone());
     }
     let (id, status) = inner.begin(Phase::Checking).unwrap();
+    drop(inner);
+    publish(&app, status.clone());
+    launch(app, id, Mode::Restore);
+    Ok(status)
+}
+/// Checks the saved sign-in again after ITS could not be asked about it, so
+/// that a start before the network is up needs nothing from the student.
+#[tauri::command]
+pub async fn auth_check_again(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Status> {
+    authorize(&window)?;
+    let mut inner = auth(&app);
+    let last = inner.status.clone().unwrap_or_default();
+    if !last.unchecked {
+        return Ok(last);
+    }
+    let Some((id, status)) = inner.begin(Phase::Checking) else {
+        return Ok(last);
+    };
     drop(inner);
     publish(&app, status.clone());
     launch(app, id, Mode::Restore);
@@ -1202,16 +1309,16 @@ async fn reset(app: tauri::AppHandle, forget: bool) -> AuthResult<Status> {
         }
         let old_id = inner.generation;
         inner.cancel_work();
-        inner.session = None;
         // Serialize deletion with login commits so reset cannot erase a newer session.
         let cleared = if forget {
+            inner.session = None;
             snapshot::clear(&app);
             storage::clear()
         } else {
             Ok(())
         };
         let next = match &cleared {
-            Ok(()) => Status::new(Phase::SignedOut),
+            Ok(()) => inner.unanswered(Status::new(Phase::SignedOut)),
             Err(error) => Status::error(error.clone()),
         };
         let status = inner.update(next);
@@ -1223,7 +1330,7 @@ async fn reset(app: tauri::AppHandle, forget: bool) -> AuthResult<Status> {
         cleared.map(|()| status)
     })
     .await
-    .map_err(|_| "Session task failed".to_string())?
+    .map_err(|_| "Could not complete this action. Please retry.".to_string())?
 }
 #[tauri::command]
 pub async fn auth_cancel_login(
@@ -1268,7 +1375,7 @@ pub async fn auth_logout(
         .unwrap_or_else(|| Status::new(Phase::SignedOut));
     for item in &mut previous.apps {
         item.state = ConnectionState::Failed;
-        item.message = Some("Reconnect to verify app sign-in.".into());
+        item.message = Some("Reconnect to check this sign-in.".into());
     }
     let session = inner.session.clone();
     let Some((id, mut status)) = inner.begin(Phase::SigningOut) else {
@@ -1360,15 +1467,47 @@ mod tests {
             )],
         };
         let mut inner = Inner::default();
+        // Without one read from the keyring there is nothing to check again.
+        let closed = || Status::new(Phase::SignedOut);
+        assert!(!inner.unanswered(closed()).unchecked);
         let (id, _) = inner.begin(Phase::Checking).unwrap();
         assert!(inner.remember(id, &session));
         assert!(inner.live().is_none());
-        inner.finish(id, Status::error("Temporary network error".into()));
+        assert!(inner.unanswered(closed()).unchecked);
+        let status = inner.unanswered(Status::error("Temporary network error".into()));
+        assert!(status.unchecked && status.state == Phase::Error);
+        inner.finish(id, status);
         assert!(inner.session.is_some());
         let (next, _) = inner.begin(Phase::SigningIn).unwrap();
         assert!(inner.session.is_some());
         assert!(!inner.remember(id, &session));
         assert!(inner.current(next));
+    }
+    #[test]
+    fn an_expired_sign_in_stops_its_work_and_asks_for_a_new_one() {
+        let session = Session {
+            version: 1,
+            cookies: vec![],
+        };
+        let mut inner = Inner::default();
+        let (id, _) = inner.begin(Phase::Checking).unwrap();
+        inner.remember(id, &session);
+        inner.finish(id, Status::new(Phase::SignedIn));
+        let live = inner.live().unwrap();
+        let work = inner.cancel.clone();
+        let status = inner.expire(live).unwrap();
+        assert_eq!(status.state, Phase::SignedOut);
+        assert_eq!(status.message.as_deref(), Some(apps::LOGIN_REQUIRED));
+        assert!(status.expired);
+        assert!(work.is_cancelled());
+        assert!(inner.session.is_none());
+        // A service that finds out later changes nothing, nor does one that
+        // still belongs to the sign-in before this one.
+        assert!(inner.expire(live).is_none());
+        let (id, _) = inner.begin(Phase::SigningIn).unwrap();
+        inner.finish(id, Status::new(Phase::SignedIn));
+        assert!(inner.expire(live).is_none());
+        assert!(inner.live().is_some());
     }
     #[test]
     fn retries_preserve_successful_connections() {
@@ -1502,6 +1641,36 @@ mod tests {
         let new = inner.live().unwrap();
         assert!(inner.connecting(new));
         assert!(!inner.connecting(old));
+    }
+    #[test]
+    fn a_saved_file_outlasts_a_reconnect_but_an_answer_does_not() {
+        let session = Session {
+            version: 1,
+            cookies: vec![(
+                "https://my.its.ac.id/".into(),
+                "session=test; Secure; HttpOnly".into(),
+            )],
+        };
+        let connect =
+            || Arc::new(Connection::new(&session, "https://classroom.its.ac.id/").unwrap());
+        let mut inner = Inner::default();
+        let (id, _) = inner.begin(Phase::SigningIn).unwrap();
+        inner.finish(id, Status::new(Phase::SignedIn));
+        let live = inner.live().unwrap();
+        let used = connect();
+        let accepts = |inner: &Inner| {
+            [false, true].map(|saved| inner.accepts(live, App::Classroom, &used, saved))
+        };
+        inner.clients.insert(App::Classroom, Arc::clone(&used));
+        assert_eq!(accepts(&inner), [true, true]);
+        // Classroom was connected again, or still is being, meanwhile.
+        inner.clients.insert(App::Classroom, connect());
+        assert_eq!(accepts(&inner), [false, true]);
+        inner.clients.remove(&App::Classroom);
+        assert_eq!(accepts(&inner), [false, true]);
+        // Signing out ends both.
+        inner.begin(Phase::SigningOut).unwrap();
+        assert_eq!(accepts(&inner), [false, false]);
     }
     #[test]
     fn verification_retries_back_off_and_are_bounded() {

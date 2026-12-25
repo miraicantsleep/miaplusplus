@@ -1,11 +1,10 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  let { size = 16, label }: { size?: number; label?: string } = $props();
+  let { size = 16 }: { size?: number } = $props();
 </script>
 
-<span class="spinner" role={label ? "status" : undefined}>
+<span class="spinner">
   <Icon name="circle-notch" weight="bold" {size} class="spin" />
-  {#if label}<span class="sr-only">{label}</span>{/if}
 </span>
 
 <style>

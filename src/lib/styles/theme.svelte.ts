@@ -1,4 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { untrack } from "svelte";
+import { android } from "$lib/platform";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -53,6 +55,13 @@ class Theme {
         : this.preference;
     const root = document.documentElement;
     if (!root.dataset.previewTheme) root.dataset.theme = this.resolved;
+    // The icons in the system bars are Android's, and the phone can be in the
+    // other mode. It also keeps a picked theme for the next start.
+    if (android)
+      void invoke("android_set_dark", {
+        dark: this.resolved === "dark",
+        chosen: this.preference !== "system",
+      }).catch(() => {});
   }
 }
 

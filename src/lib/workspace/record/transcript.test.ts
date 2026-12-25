@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { TranscriptCourse } from "../data";
-import { average, bySemester, distribution, gradedCourses } from "./transcript";
+import type { Transcript, TranscriptCourse } from "../data";
+import {
+  average,
+  bySemester,
+  distribution,
+  gradedCourses,
+  totalSks,
+  transcriptSource,
+} from "./transcript";
 
 const row = (
   code: string,
@@ -26,6 +33,7 @@ const courses = gradedCourses([
   row("C1", 3, "AB", null, "20232"),
   row("Z0", 0, "A", 4, "20232"),
   row("X9", 3, "", null, "20232"),
+  row("X8", 3, " ", 0, "20241"),
 ]);
 
 describe("transcript", () => {
@@ -41,19 +49,54 @@ describe("transcript", () => {
     expect(average([])).toBeNull();
   });
 
-  it("groups semesters with their IPS", () => {
+  it("groups semesters with their IPS, newest first", () => {
     const groups = bySemester(courses);
     expect(groups.map((g) => [g.id, g.sks, g.ips])).toEqual([
-      ["20231", 6, 3.33],
       ["20232", 3, 3.5],
+      ["20231", 6, 3.33],
     ]);
   });
 
-  it("counts letters", () => {
+  it("adds up the SKS that count", () => {
+    expect(totalSks(courses)).toBe(9);
+  });
+
+  it("counts letters, best first", () => {
     expect(distribution(courses)).toEqual([
-      { letter: "A", count: 1, sks: 4 },
-      { letter: "AB", count: 1, sks: 3 },
-      { letter: "C", count: 1, sks: 2 },
+      { letter: "A", count: 1 },
+      { letter: "AB", count: 1 },
+      { letter: "C", count: 1 },
     ]);
+  });
+});
+
+describe("transcriptSource", () => {
+  const ws = {
+    demo: false,
+    transcript: null,
+    transcriptError: "",
+    miaState: "connected",
+  };
+  const transcript = { transkrip: [] } as unknown as Transcript;
+
+  it("is on its way until MIA answers or fails", () => {
+    expect(transcriptSource(ws)).toEqual({ data: null, loading: true });
+    expect(transcriptSource({ ...ws, miaState: undefined }).loading).toBe(true);
+    expect(transcriptSource({ ...ws, transcriptError: "No." }).loading).toBe(
+      false,
+    );
+    expect(transcriptSource({ ...ws, miaState: "failed" }).loading).toBe(false);
+  });
+
+  it("keeps showing what it has", () => {
+    expect(
+      transcriptSource({ ...ws, transcript, transcriptError: "No." }),
+    ).toEqual({ data: transcript, loading: false });
+  });
+
+  it("has sample courses without an account", () => {
+    const { data, loading } = transcriptSource({ ...ws, demo: true });
+    expect(data?.transkrip.length).toBeGreaterThan(0);
+    expect(loading).toBe(false);
   });
 });

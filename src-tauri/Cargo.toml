@@ -1,8 +1,9 @@
 [package]
 name = "miaplusplus"
-version = "0.1.0-alpha.8"
-description = "A Tauri App"
-authors = ["you"]
+version = "0.1.0-alpha.9"
+description = "Unofficial app for ITS classes, attendance and deadlines"
+authors = ["MIA++ contributors"]
+license = "MIT"
 edition = "2024"
 
 [lib]
@@ -67,12 +68,22 @@ objc2-core-location = { version = "0.3", default-features = false, features = ["
 # from inside Tauri's tokio runtime is safe.
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", features = ["async-secret-service", "async-io", "crypto-rust"] }
+# Already there through keyring, and in the same version: src/auth/storage.rs
+# reads its errors and creates the default keyring where there is none.
+secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
 # Check-in reads nearby Wi-Fi from NetworkManager (src/location.rs). Both
 # crates are already in the Linux build through Tauri's own plugins.
 zbus = "5"
 libc = "0.2"
+# The window is brought to the front with these (src/tray.rs). Both are what
+# Tauri itself draws the window with.
+gtk = "0.18"
+gdkx11 = "0.18"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+# Behind Tauri's own autostart plugin, which cannot be kept to this student's
+# registry and leaves no say in where the app is (src/autostart.rs).
+auto-launch = "0.6.1"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 

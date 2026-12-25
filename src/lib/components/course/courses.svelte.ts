@@ -1,14 +1,13 @@
 import { untrack } from "svelte";
+import { courseKey } from "./key";
 import { courseChroma, courseHues } from "./palette";
+import { courseSlots } from "./slots";
 
 /**
  * Course lines: every course gets a stable hue and a short code, used on
  * every surface the course appears (calendar bars, deadlines, attendance),
  * the way a transit line keeps one colour and one bullet across a network.
  */
-
-export { courseChroma, courseHues };
-const chroma = courseChroma;
 
 const stopwords = new Set([
   "dan",
@@ -28,10 +27,6 @@ const stopwords = new Set([
   "&",
 ]);
 
-import { courseKey } from "./key";
-
-export { courseKey };
-
 function hash(text: string) {
   let value = 2166136261;
   for (const char of text) {
@@ -44,18 +39,17 @@ function hash(text: string) {
 export type CourseLine = { hue: number; chroma: number; code: string };
 
 /**
- * Hue slots handed out to the courses on screen, in name order, so up to
+ * Hue slots handed out to the courses on screen (see slots.ts), so up to
  * twelve courses never share a colour. Unregistered names fall back to a hash.
  */
 const slots = $state<Record<string, number>>({});
 
-export function registerCourses(names: Iterable<string>) {
-  const keys = [...new Set([...names].map((name) => courseKey(name) || name))]
-    .filter(Boolean)
-    .sort();
-  const next = Object.fromEntries(
-    keys.map((key, index) => [key, index % courseHues.length]),
-  );
+/** The timetable's courses first, then the names other services use. */
+export function registerCourses(
+  names: Iterable<string>,
+  others?: Iterable<string>,
+) {
+  const next = courseSlots(names, others);
   // Untracked: a calling effect depends on the names, never on the slots.
   untrack(() => {
     for (const key of Object.keys(slots)) if (!(key in next)) delete slots[key];
@@ -70,7 +64,7 @@ export function courseLine(name: string): CourseLine {
   const index = slots[key] ?? hash(key) % courseHues.length;
   return {
     hue: courseHues[index],
-    chroma: chroma[index],
+    chroma: courseChroma[index],
     code: abbreviate(name),
   };
 }
@@ -90,6 +84,17 @@ export function abbreviate(name: string): string {
     )
     .join("")
     .slice(0, 4);
+}
+
+/** Everything a course is found by: the name its tag comes from, the code on
+ *  that tag, and what else it is called. */
+export function courseText(
+  name: string,
+  ...others: (string | null | undefined)[]
+): string {
+  return [...new Set([name, abbreviate(name), ...others])]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Inline style that gives an element its course line (use with .course-tone). */

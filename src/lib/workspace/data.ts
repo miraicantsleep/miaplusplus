@@ -28,6 +28,8 @@ export type AgendaEvent = {
   undated?: boolean;
   /** Undated with no opening date either: `date` and `time` mean nothing. */
   dateless?: boolean;
+  /** Classroom no longer asks for it, and gives it no status to say so. */
+  settled?: boolean;
   title: string;
   course: string;
   date: string;
@@ -186,6 +188,14 @@ export function addDays(date: string, amount: number): string {
   return next.toISOString().slice(0, 10);
 }
 
+/** Calendar days from one date to another, whatever the hour. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
+      86_400_000,
+  );
+}
+
 export function mondayOf(date: string): string {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
   return addDays(date, -((day + 6) % 7));
@@ -221,69 +231,11 @@ export function minutesOf(time: string): number {
   return hours * 60 + minutes;
 }
 
-export type AxisRange = { start: number; end: number };
-
-/** Whole-hour window that fits every class; 07:00–18:00 at minimum. */
-export function axisRange(events: AgendaEvent[]): AxisRange {
-  let start = 7 * 60;
-  let end = 18 * 60;
-  for (const event of events) {
-    if (event.kind !== "class") continue;
-    const from = minutesOf(event.time);
-    const to = event.endTime ? minutesOf(event.endTime) : from + 50;
-    start = Math.min(start, Math.floor(from / 60) * 60);
-    end = Math.max(end, Math.ceil(to / 60) * 60);
-  }
-  return { start, end: Math.min(end, 24 * 60) };
-}
-
-export type PlacedEvent = {
-  event: AgendaEvent;
-  start: number;
-  end: number;
-  lane: number;
-  lanes: number;
-};
-
-/** Place classes on the time axis, splitting overlapping ones into lanes. */
-export function layoutLanes(events: AgendaEvent[]): PlacedEvent[] {
-  const placed = events
-    .filter((event) => event.kind === "class")
-    .map((event) => {
-      const start = minutesOf(event.time);
-      const end = event.endTime ? minutesOf(event.endTime) : start + 50;
-      return {
-        event,
-        start,
-        end: Math.max(end, start + 30),
-        lane: 0,
-        lanes: 1,
-      };
-    })
-    .sort((a, b) => a.start - b.start || b.end - a.end);
-  let cluster: PlacedEvent[] = [];
-  let clusterEnd = -1;
-  const close = () => {
-    const lanes = Math.max(1, ...cluster.map((item) => item.lane + 1));
-    for (const item of cluster) item.lanes = lanes;
-    cluster = [];
-  };
-  for (const item of placed) {
-    if (item.start >= clusterEnd) close();
-    const taken = new Set(
-      cluster.filter((other) => other.end > item.start).map((o) => o.lane),
-    );
-    while (taken.has(item.lane)) item.lane++;
-    cluster.push(item);
-    clusterEnd = Math.max(clusterEnd, item.end);
-  }
-  close();
-  return placed;
-}
-
 /**
  * Classroom deadlines as agenda events: the timeline first, with statuses
- * and undated assignments merged in once known, then finished work.
+ * and undated assignments merged in once known, then finished work, which is
+ * what the timeline leaves out. For a forum, lesson or workshop that is the
+ * only sign that it is done, as only assignments and quizzes have a status.
  */
 export function assignmentEvents(
   timeline: ClassroomTimeline,
@@ -294,13 +246,16 @@ export function assignmentEvents(
     (submissions?.statuses ?? []).map((item) => [item.id, item.submission]),
   );
   const seen = new Set<number>();
-  const all = [
+  const all: (ClassroomDeadline & { settled?: boolean })[] = [
     ...timeline.deadlines.map((item) => ({
       ...item,
       submission: statuses.get(item.id) ?? item.submission,
     })),
     ...(submissions?.undated ?? []),
-    ...(finished?.finished ?? []),
+    ...(finished?.finished ?? []).map((item) => ({
+      ...item,
+      settled: item.submission === "not_applicable",
+    })),
   ].filter((item) => !seen.has(item.id) && seen.add(item.id));
   return all.map(
     ({
@@ -313,6 +268,7 @@ export function assignmentEvents(
       submission,
       undated,
       dateless,
+      settled,
     }) => {
       const due = new Date(dueAt * 1000);
       return {
@@ -322,6 +278,7 @@ export function assignmentEvents(
         submission,
         undated,
         dateless,
+        settled,
         title,
         course,
         date: jakartaToday(due),
@@ -444,13 +401,20 @@ export function classEvents(
               .filter(Boolean),
             courseCode: course.kode_mk,
             classLetter: course.kelas,
-            url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
+            url: timetableUrl,
           });
         });
       });
     }
   }
   return events;
+}
+
+/** MIA's page with the timetable. */
+export const timetableUrl = "https://mia.its.ac.id/presensi/jadwal-perkuliahan";
+/** A class's own page in MIA. */
+export function classUrl(course: Pick<AttendanceCourse, "id_kelas">): string {
+  return `https://mia.its.ac.id/presensi/detail?id_kelas=${encodeURIComponent(course.id_kelas)}&is_riwayat=1`;
 }
 
 export const itsApps = [
@@ -481,94 +445,109 @@ export const academicSample = {
   earnedSks: 108,
 };
 
+const sampleCourseNames = [
+  ["Rekayasa Perangkat Lunak", "A"],
+  ["Probabilitas dan Statistika", "B"],
+  ["Jaringan Komputer", "A"],
+  ["Interaksi Manusia dan Komputer", "B"],
+  ["Basis Data Lanjut", "C"],
+  ["Manajemen Proyek Perangkat Lunak", "A"],
+  ["Kecerdasan Buatan", "B"],
+  ["Keamanan Informasi", "A"],
+  ["Kewarganegaraan", "D"],
+  ["Bahasa Inggris", "F"],
+] as const;
+
+/** The sample timetable, by days after Monday. */
+const sampleClasses = [
+  {
+    offset: 0,
+    course: "Rekayasa Perangkat Lunak",
+    time: "07:30",
+    endTime: "10:00",
+    location: "IF-101",
+  },
+  {
+    offset: 0,
+    course: "Probabilitas dan Statistika",
+    time: "13:00",
+    endTime: "14:40",
+    location: "IF-105",
+  },
+  {
+    offset: 1,
+    course: "Jaringan Komputer",
+    time: "10:00",
+    endTime: "12:30",
+    location: "IF-102",
+  },
+  {
+    offset: 1,
+    course: "Praktikum Jaringan Komputer",
+    time: "15:00",
+    endTime: "17:30",
+    location: "Lab NCC",
+  },
+  {
+    offset: 2,
+    course: "Interaksi Manusia dan Komputer",
+    time: "09:00",
+    endTime: "11:30",
+    location: "IF-203",
+  },
+  {
+    offset: 2,
+    course: "Kewarganegaraan",
+    time: "10:30",
+    endTime: "12:10",
+    location: "Tower 2 Room 4",
+  },
+  {
+    offset: 2,
+    course: "Basis Data Lanjut",
+    time: "13:30",
+    endTime: "16:00",
+    location: "IF-105",
+  },
+  {
+    offset: 3,
+    course: "Manajemen Proyek Perangkat Lunak",
+    time: "08:00",
+    endTime: "10:30",
+    location: "IF-201",
+  },
+  {
+    offset: 3,
+    course: "Kecerdasan Buatan",
+    time: "13:00",
+    endTime: "15:30",
+    location: "IF-103",
+  },
+  {
+    offset: 4,
+    course: "Keamanan Informasi",
+    time: "08:00",
+    endTime: "10:30",
+    location: "IF-102",
+  },
+  {
+    offset: 5,
+    course: "Praktikum Basis Data",
+    time: "08:00",
+    endTime: "11:00",
+    location: "Lab RPL",
+  },
+  {
+    offset: 4,
+    course: "Bahasa Inggris",
+    time: "13:00",
+    endTime: "14:40",
+    location: "Research Center 201",
+  },
+];
+
 export function createSampleEvents(today: string): AgendaEvent[] {
   const monday = mondayOf(today);
-  const classes = [
-    {
-      offset: 0,
-      course: "Rekayasa Perangkat Lunak",
-      time: "07:30",
-      endTime: "10:00",
-      location: "IF-101",
-    },
-    {
-      offset: 0,
-      course: "Probabilitas dan Statistika",
-      time: "13:00",
-      endTime: "14:40",
-      location: "IF-105",
-    },
-    {
-      offset: 1,
-      course: "Jaringan Komputer",
-      time: "10:00",
-      endTime: "12:30",
-      location: "IF-102",
-    },
-    {
-      offset: 1,
-      course: "Praktikum Jaringan Komputer",
-      time: "15:00",
-      endTime: "17:30",
-      location: "Lab NCC",
-    },
-    {
-      offset: 2,
-      course: "Interaksi Manusia dan Komputer",
-      time: "09:00",
-      endTime: "11:30",
-      location: "IF-203",
-    },
-    {
-      offset: 2,
-      course: "Kewarganegaraan",
-      time: "10:30",
-      endTime: "12:10",
-      location: "Tower 2 Room 4",
-    },
-    {
-      offset: 2,
-      course: "Basis Data Lanjut",
-      time: "13:30",
-      endTime: "16:00",
-      location: "IF-105",
-    },
-    {
-      offset: 3,
-      course: "Manajemen Proyek Perangkat Lunak",
-      time: "08:00",
-      endTime: "10:30",
-      location: "IF-201",
-    },
-    {
-      offset: 3,
-      course: "Kecerdasan Buatan",
-      time: "13:00",
-      endTime: "15:30",
-      location: "IF-103",
-    },
-    {
-      offset: 4,
-      course: "Keamanan Informasi",
-      time: "08:00",
-      endTime: "10:30",
-      location: "IF-102",
-    },
-    {
-      offset: 5,
-      course: "Praktikum Basis Data",
-      time: "08:00",
-      endTime: "11:00",
-      location: "Lab RPL",
-    },
-    {
-      offset: 4,
-      course: "Bahasa Inggris",
-      time: "13:00",
-      endTime: "14:40",
-      location: "Research Center 201",
-    },
-  ];
   const deadlines: {
     offset: number;
     time: string;
@@ -655,13 +634,16 @@ export function createSampleEvents(today: string): AgendaEvent[] {
   ];
   return [
     ...[
-      ...classes,
-      ...classes.map((item) => ({ ...item, offset: item.offset + 7 })),
+      ...sampleClasses,
+      ...sampleClasses.map((item) => ({ ...item, offset: item.offset + 7 })),
     ].map((item, index): AgendaEvent => ({
       ...item,
       id: `class-${index}`,
       kind: "class",
       title: item.course,
+      classLetter: sampleCourseNames.find(
+        ([name]) => name === item.course,
+      )?.[1],
       date: addDays(monday, item.offset),
     })),
     ...deadlines.map((item, index): AgendaEvent => ({
@@ -713,19 +695,6 @@ export type Attendance = {
   }[];
 };
 
-const sampleCourseNames = [
-  ["Rekayasa Perangkat Lunak", "A"],
-  ["Probabilitas dan Statistika", "B"],
-  ["Jaringan Komputer", "A"],
-  ["Interaksi Manusia dan Komputer", "B"],
-  ["Basis Data Lanjut", "C"],
-  ["Manajemen Proyek Perangkat Lunak", "A"],
-  ["Kecerdasan Buatan", "B"],
-  ["Keamanan Informasi", "A"],
-  ["Kewarganegaraan", "D"],
-  ["Bahasa Inggris", "F"],
-] as const;
-
 export const sampleAttendance: AttendanceCourse[] = sampleCourseNames.map(
   ([name, kelas], index) => ({
     id_kelas: `sample-${index + 1}`,
@@ -767,7 +736,7 @@ export const skemStatuses = {
   approved: "Approved",
   returned: "Needs revision",
   incomplete: "Requirements not met",
-  unknown: "Check in StudentConnect",
+  unknown: "See Kemahasiswaan",
 } as const;
 
 /** The current semester's Rencana SKEM / Konversi, separate from its application. */
@@ -990,9 +959,13 @@ export function sampleTranscript(): Transcript {
   };
 }
 
-/** Sixteen planned meetings for a sample class, recorded up to week 11. */
+/** Sixteen planned meetings for a sample class, on the day and at the time
+ *  the sample timetable gives it, recorded up to the last one. */
 export function sampleMeetings(id: string, today: string): Meeting[] {
   const stats = sampleAttendanceStats(id);
+  const name = sampleAttendance.find((item) => item.id_kelas === id)?.nama_mk;
+  const slot =
+    sampleClasses.find((item) => item.course === name) ?? sampleClasses[0];
   const codes = [
     ...Array(stats.hadir ?? 0).fill("H"),
     ...Array(stats.izin ?? 0).fill("I"),
@@ -1005,17 +978,19 @@ export function sampleMeetings(id: string, today: string): Meeting[] {
   codes
     .filter((c) => c !== "H")
     .forEach((c, i) => recorded.splice(3 + i * 3, 0, c));
-  const first = addDays(mondayOf(today), -7 * (recorded.length - 1));
+  const thisWeek = addDays(mondayOf(today), slot.offset);
+  const last = thisWeek < today ? thisWeek : addDays(thisWeek, -7);
+  const first = addDays(last, -7 * (recorded.length - 1));
   return Array.from({ length: 16 }, (_, index): Meeting => ({
     pertemuan_ke: index + 1,
     tanggal: addDays(first, index * 7),
-    jam_mulai: "07:30",
-    jam_selesai: "10:00",
+    jam_mulai: slot.time,
+    jam_selesai: slot.endTime,
     jenis_hadir: recorded[index] ?? null,
     topik_kuliah:
       index < recorded.length ? `Topik pertemuan ${index + 1}` : null,
     topik_kuliah_en: index < recorded.length ? `Week ${index + 1} topic` : null,
-    ruangan: "IF-101",
+    ruangan: slot.location,
     dosen: "Sample lecturer",
   }));
 }

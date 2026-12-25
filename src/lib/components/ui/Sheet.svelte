@@ -11,7 +11,6 @@
   let {
     open = $bindable(false),
     title,
-    width = "26rem",
     onclosed,
     header,
     children,
@@ -19,7 +18,6 @@
   }: {
     open?: boolean;
     title: string;
-    width?: string;
     onclosed?: () => void;
     header?: Snippet;
     children: Snippet;
@@ -41,7 +39,6 @@
       bind:ref={content}
       onOpenAutoFocus={focusPanel}
       class="ui-sheet"
-      style="--sheet-width: {width}"
     >
       <div class="sheet-top">
         <div class="sheet-header">{@render header?.()}</div>
@@ -59,13 +56,15 @@
 </Dialog.Root>
 
 <style>
+  /* The cross ends on the inset; what can be pressed around it reaches
+     past. */
   .sheet-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    min-height: 3rem;
-    padding: var(--space-2) var(--space-2) 0 var(--space-5);
+    padding: var(--space-3) var(--inset) 0;
+    padding-inline-end: calc(var(--inset) - (var(--control-md) - 1.25rem) / 2);
   }
   .sheet-header {
     display: flex;
@@ -73,29 +72,31 @@
     gap: var(--space-2);
     min-width: 0;
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   :global(.ui-sheet .sheet-title) {
     margin: 0;
-    padding: var(--space-2) var(--space-5) 0;
+    padding: var(--space-3) var(--inset) var(--space-2);
     font-family: var(--font-display);
     font-size: var(--text-xl);
     font-weight: 400;
     line-height: 1.2;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
     overflow-wrap: anywhere;
   }
+  /* The gap under the title is the title's own, so what scrolls never runs
+     along its letters. */
   .sheet-body {
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--space-4) var(--space-5) var(--space-5);
+    padding: 0 var(--inset) var(--inset);
   }
   .sheet-footer {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-4) var(--inset);
     border-top: 1px solid var(--line);
   }
   @media (max-width: 47.99rem) {
@@ -110,17 +111,13 @@
       background: var(--line-strong);
     }
     .sheet-top {
-      min-height: 2.5rem;
-      padding: var(--space-1) var(--space-2) 0 var(--space-4);
+      padding-block-start: var(--space-1);
     }
     :global(.ui-sheet .sheet-title) {
-      padding: var(--space-1-5) var(--space-4) 0;
-    }
-    .sheet-body {
-      padding: var(--space-3) var(--space-4) var(--space-4);
+      padding-block-start: var(--space-2);
     }
     .sheet-footer {
-      padding: var(--space-3) var(--space-4);
+      padding-block: var(--space-3);
     }
     /* Actions share each row to the sheet's edges, so a ghost action that
        wraps lines up with the rest instead of sitting inset by its padding. */

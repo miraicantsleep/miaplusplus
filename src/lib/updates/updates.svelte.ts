@@ -36,7 +36,8 @@ export type UpdatePhase =
 /**
  * Installed copies update themselves: a new version downloads in the
  * background, is checked against MIA++'s update key, and installs silently
- * when the app closes. Restarting installs it right away.
+ * when the app quits, which closing the window to the tray does not do.
+ * Restarting installs it right away.
  *
  * On Android, Android's installer replaces the app. Once Android lets MIA++
  * update itself without asking (Android 12+, after MIA++ installed one
@@ -139,28 +140,36 @@ class AppUpdates {
         android &&
         (await invoke<boolean>("android_update_silent").catch(() => false));
       this.phase = { kind: "ready", version, restarting: false, silent };
-      if (background && this.#notifiedVersion !== version && !this.open) {
-        this.#notifiedVersion = version;
-        toast.info(t("Update ready"), {
-          description: android
-            ? silent
-              ? t("MIA++ {version} installs when you leave the app.", {
-                  version,
-                })
-              : t("MIA++ {version} is ready to install.", { version })
-            : t("MIA++ {version} installs when you close the app.", {
-                version,
-              }),
-          action: {
-            label: android ? t("Update now") : t("Restart now"),
-            onClick: () => this.restart(),
-          },
+      if (!background) return;
+      // The notice stays for seconds, and the window may be in the tray.
+      if (android || document.hasFocus()) this.#announce();
+      else
+        window.addEventListener("focus", () => this.#announce(), {
+          once: true,
         });
-      }
     } catch {
       // A background check that fails stays quiet; the next one retries.
       this.phase = background ? before : { kind: "failed" };
     }
+  }
+
+  #announce() {
+    if (this.phase.kind !== "ready" || this.phase.restarting || this.open)
+      return;
+    const { version, silent } = this.phase;
+    if (this.#notifiedVersion === version) return;
+    this.#notifiedVersion = version;
+    toast.info(t("Update ready"), {
+      description: android
+        ? silent
+          ? t("MIA++ {version} installs when you leave the app.", { version })
+          : t("MIA++ {version} is ready to install.", { version })
+        : t("MIA++ {version} installs when you quit the app.", { version }),
+      action: {
+        label: android ? t("Update now") : t("Restart now"),
+        onClick: () => this.restart(),
+      },
+    });
   }
 
   async restart() {
@@ -190,13 +199,16 @@ class AppUpdates {
     const ready = this.phase;
     if (ready.kind !== "ready" || !ready.silent || ready.restarting) return;
     this.phase = { ...ready, restarting: true };
-    // Android closes the app when the update is in; if it is refused, the
-    // update stays ready for "Update now".
-    const started = await invoke<boolean>("android_update_install").catch(
-      () => false,
-    );
-    if (!started && this.phase.kind === "ready")
-      this.phase = { ...ready, restarting: false, silent: false };
+    try {
+      // Android closes the app when the update is in. False when it cleared
+      // the downloaded update, which the next check gets again.
+      if (!(await invoke<boolean>("android_update_install")))
+        this.phase = { kind: "idle" };
+    } catch {
+      // Refused: the update stays ready for "Update now".
+      if (this.phase.kind === "ready")
+        this.phase = { ...ready, restarting: false, silent: false };
+    }
   }
 
   /** Android: the install did not go through, or the user cancelled it. */

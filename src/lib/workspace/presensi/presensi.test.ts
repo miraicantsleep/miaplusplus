@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   allowanceText,
   attendanceRisk,
+  attendanceSummary,
   attendedShare,
   byRisk,
+  semesterMeetings,
 } from "./presensi";
 
 const stats = (hadir: number, izin = 0, sakit = 0, alpa = 0) => ({
@@ -43,6 +45,15 @@ describe("attendanceRisk", () => {
     expect(risk.allowance).toBe(3);
   });
 
+  it("counts over every meeting MIA has opened, plan or not", () => {
+    expect(semesterMeetings()).toBe(16);
+    expect(semesterMeetings(0, 3)).toBe(16);
+    expect(semesterMeetings(14, 3)).toBe(14);
+    expect(semesterMeetings(undefined, 20)).toBe(20);
+    const risk = attendanceRisk(stats(8, 0, 0, 2), 80, { planned: 20 });
+    expect(risk).toMatchObject({ planned: 20, required: 16, allowance: 2 });
+  });
+
   it("handles no recorded meetings", () => {
     const risk = attendanceRisk(
       { hadir: null, izin: null, sakit: null, alpa: null },
@@ -72,6 +83,42 @@ describe("allowanceText and byRisk", () => {
       { id: "b", risk: attendanceRisk(stats(9, 0, 0, 3), 80) },
     ];
     expect(byRisk(items).map((item) => item.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("attendanceSummary", () => {
+  const safe = { risk: attendanceRisk(stats(10), 80) };
+  const watch = { risk: attendanceRisk(stats(9, 0, 0, 2), 80) };
+  const none = { risk: attendanceRisk(stats(9, 0, 0, 3), 80) };
+  const over = { risk: attendanceRisk(stats(9, 0, 0, 5), 80) };
+
+  it("says nothing before any course has totals", () => {
+    expect(attendanceSummary([])).toBeNull();
+  });
+  it("gives the fewest absences left when every course is safe", () => {
+    const tighter = { risk: attendanceRisk(stats(9, 0, 0, 1), 80) };
+    expect(attendanceSummary([safe, tighter])).toBe(
+      "At least 2 absences left in every course",
+    );
+  });
+  it("does not speak for every course while some totals are missing", () => {
+    expect(attendanceSummary([safe], "en", false)).toBeNull();
+    expect(attendanceSummary([safe, watch], "en", false)).toBe(
+      "1 course near the absence limit",
+    );
+  });
+  it("counts courses with one absence or none left as near the limit", () => {
+    expect(attendanceSummary([safe, watch, none])).toBe(
+      "2 courses near the absence limit",
+    );
+  });
+  it("puts courses that cannot reach the minimum first", () => {
+    expect(attendanceSummary([over, safe])).toBe(
+      "1 course over the absence limit",
+    );
+    expect(attendanceSummary([over, watch, none])).toBe(
+      "1 course over the limit · 2 near it",
+    );
   });
 });
 

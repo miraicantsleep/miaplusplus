@@ -9,8 +9,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  max-width: 18rem;
-  padding: 0.3125rem var(--space-2);
+  max-width: 20rem;
+  padding: var(--space-1-5) var(--space-2-5);
   border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--primary-on);
@@ -29,11 +29,11 @@
 /* Menus and popovers. */
 .ui-menu {
   z-index: 80;
-  min-width: 13rem;
+  min-width: 15rem;
   max-height: var(--bits-dropdown-menu-content-available-height, 70dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--space-1);
+  padding: var(--space-1-5);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -50,7 +50,7 @@
   animation: pop-out var(--dur-1) var(--ease-out);
 }
 .ui-menu-label {
-  padding: var(--space-1-5) var(--space-2) var(--space-1);
+  padding: var(--space-2) var(--space-2-5) var(--space-1);
   color: var(--fg-muted);
   font-size: var(--text-xs);
   font-weight: 500;
@@ -58,9 +58,9 @@
 .ui-menu-item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 2rem;
-  padding: 0 var(--space-2);
+  gap: var(--space-3);
+  min-height: var(--control-row);
+  padding: var(--space-1) var(--space-2-5);
   border-radius: var(--radius-sm);
   color: var(--fg);
   cursor: pointer;
@@ -69,6 +69,12 @@
 }
 .ui-menu-item > .icon {
   color: var(--fg-muted);
+}
+/* In a menu with icons, an item without one starts its name where the
+   others do. */
+.ui-menu:has(.ui-menu-item > .icon:first-child:not(.trail))
+  .ui-menu-item:not(:has(> .icon:first-child:not(.trail))) {
+  padding-inline-start: calc(var(--space-2-5) + 1.25rem + var(--space-3));
 }
 .ui-menu-item[data-highlighted] {
   background: var(--hover);
@@ -90,13 +96,26 @@
   margin-inline-start: auto;
   color: var(--fg-muted);
 }
+/* "Update ready" beside About, in the menus and in a phone's account sheet. */
+.update-pill,
+.ui-menu-item .update-pill {
+  color: var(--accent-ink);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
 .ui-menu-separator {
   height: 1px;
-  margin: var(--space-1) calc(var(--space-1) * -1);
+  margin: var(--space-1-5) calc(var(--space-1-5) * -1);
   background: var(--line);
 }
+@media (pointer: coarse) {
+  .ui-menu-item {
+    min-height: var(--target-touch);
+  }
+}
 
-/* Dialogs and sheets. */
+/* Dialogs and sheets. Each is a frame of its own: rows and bands inside run
+   to its edges and start on the inset of its title. */
 .ui-scrim {
   position: fixed;
   inset: 0;
@@ -114,7 +133,7 @@
   z-index: 61;
   left: 50%;
   top: 50%;
-  width: min(calc(100vw - 2rem), var(--dialog-width, 28rem));
+  width: min(calc(100vw - 2rem), var(--dialog-width, 32rem));
   max-height: calc(
     100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
@@ -129,9 +148,18 @@
   outline: none;
 }
 .ui-dialog.top {
-  top: 14dvh;
+  top: 10dvh;
   translate: -50% 0;
-  max-height: 72dvh;
+  max-height: 80dvh;
+}
+/* When a dialog is taller than what the phone's keyboard leaves, its action
+   stays in reach and the rest scrolls under it, a focused field included. */
+.ui-dialog:has(> .dialog-footer) {
+  scroll-padding-bottom: calc(var(--control-lg) + var(--space-8) + 1px);
+}
+.ui-dialog > .dialog-footer {
+  position: sticky;
+  bottom: 0;
 }
 .ui-dialog[data-state="open"] {
   animation: pop-in var(--dur-2) var(--ease-out);
@@ -147,7 +175,7 @@
   bottom: var(--space-2);
   display: flex;
   flex-direction: column;
-  width: min(calc(100vw - 1rem), var(--sheet-width, 26rem));
+  width: min(calc(100vw - 1rem), 30rem);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -155,6 +183,12 @@
   box-shadow: var(--shadow-dialog);
   outline: none;
   overflow: hidden;
+}
+/* bits-ui makes a title a plain box, so it is told to break as headings do:
+   the "(A)" that ends a class's name never stands on a line of its own. */
+.dialog-title,
+.sheet-title {
+  text-wrap: balance;
 }
 .ui-sheet[data-state="open"] {
   animation: sheet-in-right var(--dur-3) var(--ease-out);
@@ -170,15 +204,21 @@
     bottom: 0;
     width: 100%;
     max-height: 88dvh;
+    /* It stands on the edges of the screen, so only its top has a line. */
+    border-width: 1px 0 0;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    border-bottom: 0;
     padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: none;
   }
   .ui-sheet[data-state="open"] {
     animation-name: sheet-in-bottom;
   }
   .ui-sheet[data-state="closed"] {
     animation-name: sheet-out-bottom;
+  }
+  /* A phone's actions share the width, as a sheet's do. */
+  .ui-dialog > .dialog-footer > .btn {
+    flex: 1 1 auto;
   }
   /* On a phone the page runs under the status bar, so keep clear of it. */
   .ui-dialog.top {
@@ -195,9 +235,15 @@
   .ui-sheet {
     border: 1px solid CanvasText;
   }
+  /* Forced colours put a plate of the page's colour behind all text, so
+     words on a solid fill vanish. A line shows as much. */
+  .ui-tooltip {
+    background: Canvas;
+    color: CanvasText;
+  }
   .ui-menu-item[data-highlighted] {
-    background: Highlight;
-    color: HighlightText;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 

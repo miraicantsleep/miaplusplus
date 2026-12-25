@@ -33,7 +33,7 @@
 >
   <Icon
     name={glyph}
-    size={16}
+    size={20}
     weight={tone === "neutral" ? "regular" : "fill"}
   />
   <p>{@render children()}</p>
@@ -44,9 +44,9 @@
   .notice {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    min-height: 2.5rem;
-    padding: var(--space-1-5) var(--space-1-5) var(--space-1-5) var(--space-3);
+    gap: var(--space-3);
+    min-height: 3.25rem;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     font-size: var(--text-sm);
@@ -63,14 +63,14 @@
   }
   .warning {
     background: var(--warning-soft);
-    border-color: color-mix(in oklch, var(--warning) 22%, transparent);
+    border-color: color-mix(in oklab, var(--warning) 22%, transparent);
   }
   .warning > :global(.icon) {
     color: var(--warning);
   }
   .danger {
     background: var(--danger-soft);
-    border-color: color-mix(in oklch, var(--danger) 22%, transparent);
+    border-color: color-mix(in oklab, var(--danger) 22%, transparent);
   }
   .danger > :global(.icon) {
     color: var(--danger);
@@ -86,12 +86,16 @@
     display: flex;
     gap: var(--space-1);
   }
+  /* On a phone the words keep the whole line and the button goes under. */
   @media (max-width: 30rem) {
     .notice {
       flex-wrap: wrap;
     }
+    p {
+      flex-basis: calc(100% - var(--space-8));
+    }
     .action {
-      margin-inline-start: var(--space-6);
+      margin-inline-start: var(--space-8);
     }
   }
   @media (forced-colors: active) {

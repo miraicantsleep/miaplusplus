@@ -3,7 +3,6 @@ package com.mirai.miaplusplus
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -120,6 +119,8 @@ object BackgroundSync {
     }
     // Opened while checking: the app plans for itself.
     if (MainActivity.visible) return
+    // Signed out or changed while checking: this plan is for the old config.
+    if (synchronized(lock) { read(configFile(context)) } != config) return
     val sent = JSONObject()
     val storage = NotificationStorage(context, NotificationStorage.defaultMapper())
     val manager = TauriNotificationManager(storage, null, context, pluginConfig(context))
@@ -143,6 +144,7 @@ object BackgroundSync {
             .put("channelId", CHANNEL)
             .put("title", item.getString("title"))
             .put("body", item.getString("body"))
+            .put("largeBody", item.getString("body"))
         )
       }
       manager.schedule(shown)
@@ -192,6 +194,7 @@ object BackgroundSync {
           .put("channelId", CHANNEL)
           .put("title", item.getString("title"))
           .put("body", item.getString("body"))
+          .put("largeBody", item.getString("body"))
           .put(
             "schedule",
             JSONObject().put(
@@ -214,6 +217,10 @@ object BackgroundSync {
     }
   }
 
+  /**
+   * One of the plugin's notifications. Android cuts `body` to one line;
+   * `largeBody` is the text it shows once the notification is expanded.
+   */
   private fun notification(json: JSONObject): Notification {
     val source = json.toString()
     return NotificationStorage.defaultMapper().readValue(source, Notification::class.java).also {
@@ -229,12 +236,15 @@ object BackgroundSync {
 
   /** The app's reminder channel, as notifications.svelte.ts creates it. */
   private fun ensureChannel(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val system = context.getSystemService(NotificationManager::class.java) ?: return
     if (system.getNotificationChannel(CHANNEL) != null) return
     system.createNotificationChannel(
-      NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-        description = "Classes starting soon and deadlines due soon."
+      NotificationChannel(
+        CHANNEL,
+        context.getString(R.string.reminders_channel),
+        NotificationManager.IMPORTANCE_HIGH
+      ).apply {
+        description = context.getString(R.string.reminders_channel_about)
         lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         enableVibration(false)
         enableLights(false)

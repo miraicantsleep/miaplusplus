@@ -1,50 +1,37 @@
 <script lang="ts">
   import { t } from "$lib/i18n/locale.svelte";
-  import type { Snippet } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { gradeChange, signedGrade, type IpsPoint } from "./record";
+  import {
+    gradeChange,
+    ipkMaximum,
+    ipsSummary,
+    signedGrade,
+    type IpsPoint,
+  } from "./record";
 
   /**
    * IPS by semester as straight segments between one point per semester.
    * Grades are discrete, so the line never curves through values between
-   * semesters that did not happen. The y-axis is zoomed to the grades' range
-   * (a line encodes change, not magnitude) and says so. The full chart also
-   * marks the IPK with a dashed reference line.
+   * semesters that did not happen. The y-axis is zoomed to the grades' range,
+   * since a line encodes change and not magnitude. The IPK is a dashed line
+   * with its name at the end.
    */
-  let {
-    points,
-    ipk = null,
-    title,
-    footer,
-    height = 160,
-    compact = false,
-  }: {
-    points: IpsPoint[];
-    /** Cumulative IPK, drawn as a dashed reference on the full chart. */
-    ipk?: number | null;
-    /** Set beside the legend above the full chart; the legend shows without it. */
-    title?: string;
-    /** Rendered between the plot and the axis note. */
-    footer?: Snippet;
-    height?: number;
-    compact?: boolean;
-  } = $props();
+  let { points, ipk }: { points: IpsPoint[]; ipk: number | null } = $props();
 
   const uid = $props.id();
-  let width = $state(320);
+  const height = 240;
+  /** The plot's edges, clear of the values above and the axes beside it. */
+  const top = 28;
+  const bottom = height - 32;
+  const left = 32;
+  let width = $state(640);
+  const right = $derived(ipk == null ? width : width - 36);
   let active = $state<number | null>(null);
 
-  const reference = $derived(compact ? null : ipk);
-  const pad = $derived({
-    top: compact ? 18 : 24,
-    right: compact ? 10 : 16,
-    bottom: compact ? 20 : 26,
-    left: compact ? 10 : 34,
-  });
   const domain = $derived.by(() => {
-    const low = Math.min(...points.map((point) => point.ips), reference ?? 4);
+    const low = Math.min(...points.map((point) => point.ips), ipk ?? 4);
     const floor = Math.max(0, Math.floor((low - 0.15) * 2) / 2);
-    return { min: Math.min(floor, 3), max: 4 };
+    return { min: Math.min(floor, 3), max: ipkMaximum };
   });
   const ticks = $derived(
     Array.from(
@@ -52,20 +39,16 @@
       (_, index) => domain.min + index * 0.5,
     ),
   );
-  /** Points sit inside the plot, clear of the axis labels. */
-  const inset = $derived(compact ? 8 : 18);
+  /** The first point stands in line with the names in the lists below. */
+  const first = 64;
   const last = $derived(points.length - 1);
+  const gap = $derived(
+    (right - (width < 480 ? 18 : 32) - first) / Math.max(1, last),
+  );
   const x = (index: number) =>
-    points.length === 1
-      ? width / 2
-      : pad.left +
-        inset +
-        (index / last) * (width - pad.left - pad.right - inset * 2);
+    points.length === 1 ? width / 2 : first + index * gap;
   const y = (ips: number) =>
-    pad.top +
-    ((domain.max - ips) / (domain.max - domain.min)) *
-      (height - pad.top - pad.bottom);
-  const floorY = $derived(height - pad.bottom);
+    top + ((domain.max - ips) / (domain.max - domain.min)) * (bottom - top);
   const line = $derived(
     points
       .map((point, index) => `${index ? "L" : "M"}${x(index)} ${y(point.ips)}`)
@@ -78,24 +61,19 @@
   /** A wash under the line that fades out before the axis. */
   const area = $derived(
     points.length > 1
-      ? `${line} L${x(last)} ${floorY} L${x(0)} ${floorY} Z`
+      ? `${line} L${x(last)} ${bottom} L${x(0)} ${bottom} Z`
       : "",
   );
-  const extremes = $derived.by(() => {
-    let best = 0;
-    let lowest = 0;
-    points.forEach((point, index) => {
-      if (point.ips >= points[best].ips) best = index;
-      if (point.ips < points[lowest].ips) lowest = index;
-    });
-    return { best, lowest };
-  });
+  const summary = $derived(ipsSummary(points));
   /** Values are labelled sparingly: the latest, the best and the lowest. */
   function labelled(index: number) {
     if (index === last) return true;
-    if (Math.abs(x(index) - x(last)) < 30) return false;
-    return index === extremes.best || (!compact && index === extremes.lowest);
+    if (x(last) - x(index) < 36) return false;
+    return points[index] === summary?.best || points[index] === summary?.lowest;
   }
+  /** Every semester is named, or only every second or third where they stand
+   *  close, counted back from the latest. */
+  const step = $derived(Math.ceil(28 / gap));
   /** A dip carries its value below the point, clear of the line either side. */
   function below(index: number) {
     if (points.length < 2) return false;
@@ -104,6 +82,14 @@
       value < (points[index - 1]?.ips ?? Infinity) &&
       value < (points[index + 1]?.ips ?? Infinity)
     );
+  }
+  function valueY(index: number) {
+    const at = y(points[index].ips);
+    if (below(index)) return at + 24;
+    // Close to the top line, the value stands above it instead of on it.
+    return points[index].ips >= domain.max - 0.15
+      ? Math.min(at - 12, y(domain.max) - 7)
+      : at - 12;
   }
   const change = (index: number) =>
     index > 0 ? gradeChange(points[index - 1].ips, points[index].ips) : null;
@@ -125,40 +111,19 @@
           { text, change: Math.abs(delta).toFixed(2), before },
         );
   }
-  function versusIpk(ips: number) {
-    if (reference == null) return "";
-    const difference = gradeChange(reference, ips);
+  function versusIpk(ips: number, ipk: number) {
+    const difference = gradeChange(ipk, ips);
     if (difference === 0) return t("The same as your IPK");
-    return t("{value1} {value2} your IPK", {
-      value1: Math.abs(difference).toFixed(2),
-      value2: difference > 0 ? "above" : "below",
-    });
+    return t(
+      difference > 0
+        ? "{difference} above your IPK"
+        : "{difference} below your IPK",
+      { difference: Math.abs(difference).toFixed(2) },
+    );
   }
-  /** Each semester owns the full-height column around it, so the pointer
-   *  only has to be nearest, not on the point. */
-  const column = $derived(points.length > 1 ? Math.max(32, x(1) - x(0)) : 64);
 </script>
 
-<figure class="chart" class:compact>
-  {#if !compact}
-    <figcaption class="head">
-      {#if title}<span class="title">{title}</span>{/if}
-      <span class="legend">
-        <span class="key"
-          ><svg width="16" height="8" aria-hidden="true"
-            ><line class="key-line" x1="1" x2="15" y1="4" y2="4" /></svg
-          >{t("IPS")}</span
-        >
-        {#if reference != null}
-          <span class="key"
-            ><svg width="16" height="8" aria-hidden="true"
-              ><line class="key-reference" x1="1" x2="15" y1="4" y2="4" /></svg
-            >{t("IPK")}</span
-          >
-        {/if}
-      </span>
-    </figcaption>
-  {/if}
+<figure class="chart">
   <div class="plot" bind:clientWidth={width}>
     <svg
       width="100%"
@@ -172,45 +137,26 @@
           <stop class="wash-bottom" offset="1" />
         </linearGradient>
       </defs>
-      {#if !compact}
-        {#each ticks as tick (tick)}
-          <line
-            class="grid"
-            x1={pad.left}
-            x2={width - pad.right}
-            y1={y(tick)}
-            y2={y(tick)}
-          />
-          <text class="axis num" x={pad.left - 8} y={y(tick)} dy="0.32em"
-            >{tick.toFixed(1)}</text
-          >
-        {/each}
-      {:else}
-        <line
-          class="grid"
-          x1={pad.left}
-          x2={width - pad.right}
-          y1={y(4)}
-          y2={y(4)}
-        />
-      {/if}
+      {#each ticks as tick (tick)}
+        <line class="grid" x1={left} x2={right} y1={y(tick)} y2={y(tick)} />
+        <text class="axis num" x="0" y={y(tick)} dy="0.35em"
+          >{tick.toFixed(1)}</text
+        >
+      {/each}
       {#if area}<path class="area" d={area} fill={`url(#${uid}-wash)`} />{/if}
-      {#if reference != null}
-        <line
-          class="reference"
-          x1={pad.left}
-          x2={width - pad.right}
-          y1={y(reference)}
-          y2={y(reference)}
-        />
+      {#if ipk != null}
+        <line class="reference" x1={left} x2={right} y1={y(ipk)} y2={y(ipk)} />
+        <text class="axis" x={width} y={y(ipk)} dy="0.35em" text-anchor="end"
+          >{t("IPK")}</text
+        >
       {/if}
       {#if active != null}
         <line
           class="crosshair"
           x1={x(active)}
           x2={x(active)}
-          y1={pad.top - 8}
-          y2={floorY}
+          y1={top - 8}
+          y2={bottom}
         />
       {/if}
       {#if points.length > 1}
@@ -226,36 +172,36 @@
           <circle
             cx={x(index)}
             cy={y(point.ips)}
-            r={active === index ? 5.5 : compact ? 3.5 : 4}
+            r={active === index ? 6.5 : 5}
           />
           {#if labelled(index) && active !== index}
             <text
               class="value num"
               x={x(index)}
-              y={below(index)
-                ? y(point.ips) + 17
-                : point.ips >= domain.max - 0.15
-                  ? Math.min(y(point.ips) - 10, y(domain.max) - 6)
-                  : y(point.ips) - 10}
+              y={valueY(index)}
               text-anchor="middle">{point.ips.toFixed(2)}</text
             >
           {/if}
-          <text
-            class="term num"
-            class:on={active === index}
-            x={x(index)}
-            y={height - 6}
-            text-anchor="middle">S{point.term}</text
-          >
+          {#if (last - index) % step === 0}
+            <text
+              class="term num"
+              class:on={active === index}
+              x={x(index)}
+              y={height - 6}
+              text-anchor="middle">S{point.term}</text
+            >
+          {/if}
         </g>
       {/each}
     </svg>
+    <!-- Each semester owns the full-height column around it, so the pointer
+         only has to be nearest, not on the point. -->
     <div class="hits">
       {#each points as point, index (point.term)}
         <button
           type="button"
           style:left={`${x(index)}px`}
-          style:width={`${column}px`}
+          style:width={`${points.length > 1 ? gap : 64}px`}
           aria-label={describe(index)}
           onpointerenter={() => (active = index)}
           onpointerleave={() => (active = null)}
@@ -269,10 +215,9 @@
       {@const delta = change(active)}
       <div
         class="tip"
-        class:flip={y(point.ips) < 72}
-        class:start={active === 0 && last > 0}
-        class:end={active === last && last > 0}
-        style:left={`${x(active)}px`}
+        class:under={y(point.ips) < 80}
+        style:--x={`${x(active)}px`}
+        style:--width={`${width}px`}
         style:top={`${y(point.ips)}px`}
         aria-hidden="true"
       >
@@ -287,22 +232,21 @@
                   : delta < 0
                     ? "arrow-down"
                     : "minus"}
-                size={12}
+                size={16}
               />{signedGrade(delta)}</span
             >
           {/if}
         </span>
-        {#if reference != null}<span class="tip-meta"
-            >{versusIpk(point.ips)}</span
+        {#if ipk != null}<span class="tip-meta"
+            >{versusIpk(point.ips, ipk)}</span
           >{/if}
       </div>
     {/if}
   </div>
-  {@render footer?.()}
   <table class="sr-only">
     <caption
-      >{t("IPS by semester")}{reference != null
-        ? t(", with an IPK of {value1}", { value1: reference.toFixed(2) })
+      >{t("IPS by semester")}{ipk != null
+        ? t(", with an IPK of {value1}", { value1: ipk.toFixed(2) })
         : ""}</caption
     >
     <thead
@@ -327,48 +271,11 @@
 
 <style>
   .chart {
-    display: grid;
-    gap: var(--space-2);
+    position: relative;
     margin: 0;
-  }
-  .head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-  }
-  .title {
-    font-size: var(--text-sm);
-    font-weight: 600;
-  }
-  .legend {
-    display: inline-flex;
-    margin-inline-start: auto;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1-5);
-  }
-  .key-line {
-    stroke: var(--fg);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-  .key-reference {
-    stroke: var(--fg-muted);
-    stroke-width: 1.25;
-    stroke-dasharray: 3 3;
   }
   .plot {
     position: relative;
-    width: 100%;
-    min-width: 0;
   }
   svg {
     display: block;
@@ -382,9 +289,6 @@
   .term {
     fill: var(--fg-muted);
     font-size: var(--text-2xs);
-  }
-  .axis {
-    text-anchor: end;
   }
   .term.on {
     fill: var(--fg);
@@ -404,8 +308,8 @@
   }
   .reference {
     stroke: var(--fg-muted);
-    stroke-width: 1.25;
-    stroke-dasharray: 3 4;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
     animation: overlay-in var(--dur-3) var(--ease-out) 160ms both;
   }
   .crosshair {
@@ -441,7 +345,7 @@
   /* A ring in the surface colour keeps each point clear of the line. */
   circle {
     fill: var(--fg);
-    stroke: var(--chart-ring, var(--surface));
+    stroke: var(--surface);
     stroke-width: 2.5;
     paint-order: stroke;
     transition: r var(--dur-1) var(--ease-out);
@@ -452,10 +356,10 @@
   }
   .value {
     fill: var(--fg);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 600;
     paint-order: stroke;
-    stroke: var(--chart-ring, var(--surface));
+    stroke: var(--surface);
     stroke-width: 4px;
     stroke-linejoin: round;
   }
@@ -474,12 +378,15 @@
     border-radius: var(--radius-xs);
   }
   .tip {
+    /* Centred on its point, as far as the edges of the plot let it. */
+    --shift: clamp(-1 * var(--x), -50%, var(--width) - var(--x) - 100%);
     position: absolute;
+    left: var(--x);
     z-index: 5;
     display: grid;
-    gap: 0.125rem;
+    gap: var(--space-0-5);
     min-width: 6.5rem;
-    padding: var(--space-1-5) var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
     background: var(--primary);
     color: var(--primary-on);
@@ -488,26 +395,14 @@
     line-height: 1.3;
     white-space: nowrap;
     pointer-events: none;
-    translate: -50% calc(-100% - 0.75rem);
+    translate: var(--shift) calc(-100% - var(--space-3));
     animation: pop-in var(--dur-2) var(--ease-out);
   }
-  .tip.start {
-    translate: -0.875rem calc(-100% - 0.75rem);
-  }
-  .tip.end {
-    translate: calc(-100% + 0.875rem) calc(-100% - 0.75rem);
-  }
-  .tip.flip {
-    translate: -50% 0.875rem;
-  }
-  .tip.flip.start {
-    translate: -0.875rem 0.875rem;
-  }
-  .tip.flip.end {
-    translate: calc(-100% + 0.875rem) 0.875rem;
+  .tip.under {
+    translate: var(--shift) var(--space-3);
   }
   .tip-meta {
-    color: color-mix(in oklch, var(--primary-on) 72%, transparent);
+    color: color-mix(in oklab, var(--primary-on) 72%, transparent);
     font-size: var(--text-2xs);
   }
   .tip-value {
@@ -516,18 +411,17 @@
     gap: var(--space-2);
   }
   .tip-value strong {
-    font-size: var(--text-base);
+    font-size: var(--text-md);
     font-weight: 600;
   }
   .tip-delta {
     display: inline-flex;
     align-items: center;
-    gap: 0.125rem;
+    gap: var(--space-0-5);
     font-weight: 500;
   }
   @media (forced-colors: active) {
-    .line,
-    .key-line {
+    .line {
       stroke: CanvasText;
     }
     .area {

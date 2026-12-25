@@ -1,91 +1,124 @@
 <script lang="ts">
-  import { isFinished } from "../assignments/status";
   import { t } from "$lib/i18n/locale.svelte";
-  import { lineStyle } from "$lib/components/course/courses.svelte";
+  import { courseLine, lineStyle } from "$lib/components/course/courses.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { type AgendaEvent } from "../data";
-  import { formatDay } from "$lib/workspace/display-format.svelte";
-  import { courseOf } from "$lib/workspace/display-format.svelte";
+  import { isFinished } from "../assignments/status";
+  import type { AgendaEvent } from "../data";
+  import { courseOf, formatDay, longDate } from "../display-format.svelte";
+  import { blockName } from "./schedule";
 
-  /** Six weeks at a glance; any day opens in the day view. */
+  /** A month at a glance; pressing a day opens it in the day view. */
   let {
     days,
     month,
     byDay,
+    complete,
     today,
     onselect,
     onday,
   }: {
+    /** Whole weeks, from the one the month begins in. */
     days: string[];
     /** "YYYY-MM" of the month in view. */
     month: string;
     byDay: Map<string, AgendaEvent[]>;
+    /** Nothing is missing from `byDay`, so what is empty is free. */
+    complete: boolean;
     today: string;
     onselect: (event: AgendaEvent) => void;
     onday: (day: string) => void;
   } = $props();
-  const limit = 3;
+
+  const weeks = $derived(
+    Array.from({ length: days.length / 7 }, (_, week) =>
+      days.slice(week * 7, week * 7 + 7),
+    ),
+  );
+  const free = $derived(
+    complete && !days.some((day) => day.startsWith(month) && byDay.has(day)),
+  );
+
+  /** As much of a day as there is room for. A fuller day keeps its deadlines
+   *  on show: classes come back every week, a deadline is there once. */
+  function pick(items: AgendaEvent[], room: number) {
+    const kept = [
+      ...items.filter((event) => event.kind === "deadline"),
+      ...items.filter((event) => event.kind === "class"),
+    ].slice(0, room);
+    return items.filter((event) => kept.includes(event));
+  }
 </script>
 
 <div
-  class="month"
-  role="region"
-  aria-label={formatDay(month + "-01", { month: "long", year: "numeric" })}
+  class="panel month"
+  role="group"
+  aria-label={formatDay(`${month}-01`, { month: "long", year: "numeric" })}
 >
   <div class="weekdays" aria-hidden="true">
     {#each days.slice(0, 7) as day (day)}
       <span>{formatDay(day, { weekday: "short" })}</span>
     {/each}
   </div>
-  {#each Array.from( { length: 6 }, (_, week) => days.slice(week * 7, week * 7 + 7) ) as week (week[0])}
+  {#if free}
+    <p class="nothing">{t("Nothing scheduled")}</p>
+  {/if}
+  {#each weeks as week (week[0])}
     <div class="week">
       {#each week as day (day)}
         {@const items = byDay.get(day) ?? []}
-        {@const outside = !day.startsWith(month)}
-        <div class="cell" class:outside class:today={day === today}>
+        <!-- Three rows, or two and how many more there are. -->
+        {@const rows = pick(items, items.length > 3 ? 2 : 3)}
+        <div
+          class="cell"
+          class:outside={!day.startsWith(month)}
+          class:today={day === today}
+        >
           <button
             type="button"
             class="date num"
             aria-current={day === today ? "date" : undefined}
-            aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}, ${items.length} ${items.length === 1 ? t("item") : t("items")}`}
+            aria-label={`${formatDay(day, longDate)}, ${items.length} ${items.length === 1 ? t("item") : t("items")}`}
             onclick={() => onday(day)}
             >{formatDay(day, { day: "numeric" })}</button
           >
           <div class="items">
-            {#each items.slice(0, limit) as event (event.id)}
+            {#each rows as event (event.id)}
+              {@const struck = isFinished(event)}
               <button
                 type="button"
-                class="item course-tone"
-                class:deadline={event.kind === "deadline"}
-                class:finished={isFinished(event)}
+                class={["item course-tone", event.kind]}
                 style={lineStyle(courseOf(event))}
-                title={`${event.title}, ${event.time}${isFinished(event) ? ` · ${t("Done")}` : ""}`}
+                title={`${event.title}, ${event.time}${struck ? ` · ${t("Done")}` : ""}`}
                 onclick={() => onselect(event)}
               >
                 {#if event.kind === "deadline"}<Icon
                     name="flag"
                     weight="fill"
-                    size={10}
-                  />{:else}<span class="dot" aria-hidden="true"></span>{/if}
-                <span class="num t">{event.time}</span>
-                <span class="label">{event.title}</span>
+                    size={16}
+                  />{/if}
+                <span class="time num">{event.time}</span>
+                <span class={["code", { struck }]} aria-hidden="true"
+                  >{courseLine(courseOf(event)).code}</span
+                >
+                <span class={["title", { struck }]}>{blockName(event)}</span>
               </button>
             {/each}
-            {#if items.length > limit}
-              <button type="button" class="more" onclick={() => onday(day)}
-                >{items.length - limit} {t("more")}</button
+            {#if items.length > rows.length}
+              <button type="button" class="rest num" onclick={() => onday(day)}
+                >{items.length - rows.length} {t("more")}</button
               >
             {/if}
           </div>
-          <!-- Kept on empty days too, so every date in a row sits at the
-               same height whether or not dots follow it. -->
-          <span class="dots" aria-hidden="true">
-            {#each items.slice(0, 4) as event (event.id)}
-              <span
-                class="mini course-tone"
-                class:deadline={event.kind === "deadline"}
-                style={lineStyle(courseOf(event))}
-              ></span>
+          <!-- What a phone shows instead of names. -->
+          <span class="marks" aria-hidden="true">
+            {#each pick(items, 3) as event (event.id)}
+              <span class="course-tone" style={lineStyle(courseOf(event))}
+                >{#if event.kind === "deadline"}<Icon
+                    name="flag"
+                    weight="fill"
+                    size={12}
+                  />{:else}<i></i>{/if}</span
+              >
             {/each}
           </span>
         </div>
@@ -96,10 +129,9 @@
 
 <style>
   .month {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
+    isolation: isolate;
+    overflow: clip;
+    padding: 0;
   }
   .weekdays,
   .week {
@@ -107,139 +139,202 @@
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
   .weekdays {
-    border-bottom: 1px solid var(--line);
     background: var(--surface-2);
-  }
-  .weekdays span {
-    padding: var(--space-1-5) var(--space-2);
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
-  .week + .week {
+  .weekdays span {
+    padding: var(--space-2-5) var(--space-4);
+  }
+  .week {
     border-top: 1px solid var(--line);
   }
+  .nothing {
+    margin: 0;
+    padding: var(--space-3) var(--inset);
+    border-top: 1px solid var(--line);
+    color: var(--fg-muted);
+    text-align: center;
+  }
   .cell {
-    display: flex;
-    flex-direction: column;
+    container-type: inline-size;
+    position: relative;
+    display: grid;
+    align-content: start;
     gap: var(--space-1);
     min-width: 0;
-    min-height: 7rem;
-    padding: var(--space-1-5);
+    min-height: 9rem;
+    padding: var(--space-2);
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   .cell + .cell {
-    border-left: 1px solid var(--line);
+    border-inline-start: 1px solid var(--line);
   }
   .outside {
     background: var(--surface-2);
   }
-  .outside .date {
-    color: var(--fg-muted);
+  .cell:has(.date:hover) {
+    background: var(--hover);
   }
+  /* The numbers start under the names of the weekdays; only today's stands in
+     the middle of its circle. */
   .date {
     display: grid;
-    place-items: center;
-    width: 1.625rem;
-    height: 1.625rem;
+    justify-self: start;
+    place-items: center start;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--fg);
-    font-size: var(--text-xs);
+    font-size: var(--text-base);
     font-weight: 500;
   }
-  .date:hover {
-    background: var(--hover);
+  /* The whole day is the way into it, around what is on it. */
+  .date::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .date:focus-visible {
+    outline: none;
+  }
+  .date:focus-visible::after {
+    outline: 2px solid var(--ring);
+    outline-offset: -3px;
+  }
+  .outside .date {
+    color: var(--fg-muted);
   }
   .today .date {
+    place-items: center;
+    padding: 0;
     background: var(--accent);
     color: var(--accent-on);
     font-weight: 600;
   }
   .items {
+    position: relative;
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
+    min-width: 0;
+    pointer-events: none;
   }
   .item,
-  .more {
+  .rest {
     display: flex;
     align-items: center;
-    gap: 0.3125rem;
+    gap: var(--space-1-5);
     min-width: 0;
-    height: 1.5rem;
-    padding: 0 0.3125rem;
-    border: 0;
+    height: 1.75rem;
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
     border-radius: var(--radius-xs);
     background: transparent;
     color: var(--fg);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     text-align: start;
+    pointer-events: auto;
+    transition: border-color var(--dur-1) var(--ease-out);
   }
-  .item:hover,
-  .more:hover {
-    background: var(--hover);
+  .item.class {
+    border-color: var(--course-edge);
+    background: var(--course-fill);
+  }
+  .item.deadline {
+    border-color: var(--course-edge);
+    background: var(--surface);
+  }
+  /* A finger leaves no hover behind on the item it pressed. */
+  @media (hover: hover) {
+    .item:hover {
+      border-color: var(--course-solid);
+    }
   }
   .item :global(.icon) {
-    color: var(--course-solid);
+    color: var(--course-ink);
   }
-  .dot {
-    flex: none;
-    width: 0.4375rem;
-    height: 0.4375rem;
-    border-radius: var(--radius-2xs);
-    background: var(--course-solid);
+  .time {
+    display: none;
+    color: var(--course-ink);
   }
-  .t {
-    flex: none;
-    color: var(--fg-muted);
-  }
-  .label {
+  .title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .more {
+  .rest {
+    justify-self: start;
     color: var(--fg-muted);
     font-weight: 500;
   }
-  .dots {
+  .rest:hover {
+    color: var(--fg);
+  }
+  @container (min-width: 12rem) {
+    .time {
+      display: inline;
+    }
+  }
+  /* A narrow day has no room for a name, so its course's code stands in, as
+     in the week. The name is still read out. */
+  .code {
+    display: none;
+    font: 600 var(--text-2xs) / 1 var(--font-mono);
+    letter-spacing: 0.02em;
+  }
+  @container (max-width: 6.99rem) {
+    .code {
+      display: inline;
+    }
+    .title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+  }
+  .marks {
     display: none;
   }
   @media (max-width: 47.99rem) {
-    .cell {
-      position: relative;
-      align-items: center;
-      justify-content: center;
-      min-height: 3.5rem;
+    .weekdays span {
+      padding-inline: 0;
+      text-align: center;
     }
-    .date::after {
-      content: "";
-      position: absolute;
-      inset: 0;
+    .cell {
+      justify-items: center;
+      min-height: 4.5rem;
+      padding-inline: 0;
+    }
+    .date {
+      justify-self: center;
+      place-items: center;
+      min-width: 2.25rem;
+      height: 2.25rem;
+      padding: 0;
     }
     .items {
       display: none;
     }
-    .dots {
+    .marks {
       display: flex;
-      gap: 2px;
-      height: 0.3125rem;
+      align-items: center;
+      gap: var(--space-0-5);
+      height: 0.75rem;
       pointer-events: none;
     }
-    .mini {
-      width: 0.3125rem;
-      height: 0.3125rem;
+    .marks span {
+      display: grid;
+      color: var(--course-solid);
+    }
+    .marks i {
+      width: 0.4375rem;
+      height: 0.4375rem;
       border-radius: 50%;
-      background: var(--course-solid);
-    }
-    .mini.deadline {
-      border-radius: var(--radius-2xs);
-      rotate: 45deg;
-    }
-  }
-  @media (pointer: coarse) and (max-width: 47.99rem) {
-    .date {
-      width: 2.5rem;
-      height: 2.5rem;
+      background: currentColor;
     }
   }
   @media (forced-colors: active) {
@@ -248,15 +343,5 @@
       background: Highlight;
       color: HighlightText;
     }
-    .dot,
-    .mini {
-      forced-color-adjust: none;
-      background: CanvasText;
-    }
-  }
-  /* Handed in: struck through, like a ticked-off list. */
-  .finished .label {
-    text-decoration: line-through;
-    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
   }
 </style>

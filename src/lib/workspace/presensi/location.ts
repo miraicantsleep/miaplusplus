@@ -50,6 +50,12 @@ export const locationMessages: Record<LocationProblem, Message> = {
   unsupported: "This device cannot share its location.",
 };
 
+/** What makes a rough place better: on Android the student may have allowed
+ *  only an approximate one, which no amount of Wi-Fi improves. */
+export const approximateHint: Message = android
+  ? "Approximate. Turn on precise location in Settings › Apps › MIA++ › Permissions."
+  : "Approximate. Turn on Wi-Fi for better accuracy.";
+
 /** A fix this close is a Wi-Fi or GPS reading; nothing better is coming. */
 export const preciseMetres = 200;
 /** A fix this rough is an IP guess, not where the device is. */

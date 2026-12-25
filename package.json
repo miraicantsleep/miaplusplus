@@ -1,6 +1,6 @@
 {
   "name": "miaplusplus",
-  "version": "0.1.0-alpha.8",
+  "version": "0.1.0-alpha.9",
   "description": "",
   "type": "module",
   "scripts": {
@@ -17,7 +17,8 @@
     "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --locked --manifest-path src-tauri/Cargo.toml --lib",
     "check:all": "bun run check && bun run test && bun run check:design && bun run lint && bunx prettier --check src svelte.config.js && bun run check:rust && bun run build",
     "test": "vitest run",
-    "lint": "ast-grep scan --error"
+    "lint": "ast-grep scan --error",
+    "version": "bun scripts/set-version.mjs"
   },
   "license": "MIT",
   "dependencies": {
@@ -32,7 +33,6 @@
     "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
-    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2",
     "@types/bun": "latest",
     "bits-ui": "^2.20.0",
@@ -41,7 +41,6 @@
     "svelte": "^5.56.3",
     "svelte-check": "^4.6.0",
     "svelte-sonner": "^1.2.0",
-    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
     "vitest": "^5.1.2"

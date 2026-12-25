@@ -2,16 +2,20 @@ name: Release
 
 # Push a tag such as v0.1.0-alpha.9 (or v0.1.1) to build Windows, Linux and
 # macOS installers and the Android APK and attach them to a draft GitHub
-# release. Include [windows-only], [linux-only], [macos-only] or
-# [android-only] in the tag annotation (or commit message) for a single-OS
-# release, or run this workflow manually on main with a tag to choose targets
-# ("both" is Windows and Linux).
+# release. `bun run version <version>` sets the app's version beforehand.
+# Include [windows-only], [linux-only], [macos-only] or [android-only] in the
+# tag annotation (or commit message) for a single-OS release, or run this
+# workflow manually on main with a tag to choose targets ("both" is Windows
+# and Linux).
 #
 # The platforms build at the same time and only upload their files; the
 # finalize job then writes latest.json and the notes once, from the release.
 # A tag push hands the build to a run on main, because a run on a tag can only
 # restore build caches saved by that tag or by main: on main, each release's
 # cache is there for the next one.
+#
+# When one platform cannot be built, the "finalize" target builds nothing and
+# finishes the draft with the platforms it already holds.
 on:
   push:
     tags:
@@ -19,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: "Platforms to build and publish"
+        description: "Platforms to build and publish (finalize: build none, finish the draft)"
         type: choice
         default: all
         options:
@@ -29,15 +33,15 @@ on:
           - linux
           - macos
           - android
+          - finalize
       tag:
         description: "Existing v* tag to release (leave blank if running directly from a tag)"
         type: string
         required: false
 
-permissions:
-  contents: write
-  # Starts the release run on main, and Checks on a tag that has none.
-  actions: write
+# Nothing by default: each job below names what its own calls need. No
+# checkout keeps the token in .git/config, where build scripts could read it.
+permissions: {}
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref }}
@@ -48,6 +52,11 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      # Reads the tag's annotation and commit message.
+      contents: read
+      # Starts the release run on main.
+      actions: write
     steps:
       - name: Start the release on main
         env:
@@ -80,6 +89,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      # Creates the draft. Finding an existing one also takes write access.
+      contents: write
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       sha: ${{ steps.resolve.outputs.sha }}
@@ -125,6 +137,7 @@ jobs:
             linux)   WIN=false; LIN=true;  MAC=false; AND=false ;;
             macos)   WIN=false; LIN=false; MAC=true;  AND=false ;;
             android) WIN=false; LIN=false; MAC=false; AND=true ;;
+            finalize) WIN=false; LIN=false; MAC=false; AND=false ;;
             *)
               echo "::error::Unsupported targets value: $TARGETS"
               exit 1
@@ -149,8 +162,10 @@ jobs:
           REPO: ${{ github.repository }}
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
+          # Not piped into anything: a pipe would hide a failed request, and
+          # this would start a second draft next to the first.
           existing=$(gh api "repos/$REPO/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n1)
+            --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"")
           if [ -n "$existing" ]; then
             read -r id draft <<<"$existing"
             if [ "$draft" != "true" ]; then
@@ -159,7 +174,15 @@ jobs:
             fi
             echo "Reusing draft release $id."
           else
-            case "$TAG" in *-*) pre=true ;; *) pre=false ;; esac
+            # GitHub never shows a pre-release as Latest. Until 1.0 the alphas
+            # are what everyone installs, so they are created as normal
+            # releases, or the page would keep offering an older one. The app
+            # does not read this flag; it goes by the tag.
+            case "$TAG" in
+              v0.*) pre=false ;;
+              *-*) pre=true ;;
+              *) pre=false ;;
+            esac
             id=$(gh api -X POST "repos/$REPO/releases" \
               -f tag_name="$TAG" -f name="MIA++ $TAG" \
               -f body="Building. The notes are written when every platform is done." \
@@ -176,6 +199,9 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      # Reads the runs of Checks, and starts one on a tag that has none.
+      actions: write
     steps:
       - name: Wait for Checks on the tagged commit
         env:
@@ -221,10 +247,14 @@ jobs:
     if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      # Uploads to the draft.
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.plan.outputs.tag }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
@@ -279,10 +309,14 @@ jobs:
     if: needs.plan.outputs.linux == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    permissions:
+      # Uploads to the draft.
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.plan.outputs.tag }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
@@ -328,10 +362,14 @@ jobs:
     if: needs.plan.outputs.macos == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions:
+      # Uploads to the draft.
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.plan.outputs.tag }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
@@ -406,11 +444,16 @@ jobs:
     needs: plan
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # Three optimized Rust builds, without a cache the first time.
+    timeout-minutes: 75
+    permissions:
+      # Uploads to the draft.
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.plan.outputs.tag }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.3.14"
@@ -430,7 +473,7 @@ jobs:
         run: |
           version=$(bun -e "console.log(require('./src-tauri/tauri.conf.json').version)")
           test "$RELEASE_TAG" = "v$version"
-      - name: Build, sign and upload the APK
+      - name: Build, check, sign and upload the APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}
@@ -461,8 +504,9 @@ jobs:
             --config "{\"bundle\":{\"android\":{\"versionCode\":$code}}}"
           apk="MIA++_${TAG#v}_android.apk"
           cp "$android/app/build/outputs/apk/universal/release/app-universal-release.apk" "$apk"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner" verify --print-certs "$apk"
-          bun run tauri signer sign "$apk"
+          python3 .github/scripts/check-apk.py "$apk"
+          # `tauri build` puts the version into the desktop signatures itself.
+          bun run tauri signer sign --app-version "${TAG#v}" "$apk"
           gh release upload "$TAG" "$apk" "$apk.sig" --clobber
 
   # Once the checks pass and every chosen platform is uploaded, write
@@ -478,10 +522,14 @@ jobs:
       && contains(fromJSON('["success","skipped"]'), needs.android.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      # Reads the draft, then adds latest.json and the notes to it.
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: Write latest.json and the release notes
         env:
           GH_TOKEN: ${{ github.token }}
