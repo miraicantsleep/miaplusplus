@@ -323,7 +323,7 @@
   background: none;
 }
 .rows.flat .row {
-  padding-block: var(--space-3);
+  padding-block: min(var(--row-pad), var(--space-3));
   border-radius: var(--radius-md);
 }
 /* Drawn apart from the rows, or it would bend round their corners. */
@@ -416,7 +416,7 @@
   align-items: flex-start;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-4) var(--inset);
+  padding: var(--row-pad) var(--inset);
   border: 0;
   background: transparent;
   color: var(--fg);
