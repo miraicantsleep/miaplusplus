@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T17:06:17.057Z",
+  "generatedAt": "2026-12-25T08:50:09.894Z",
   "title": "Design System: MIA++",
   "extensions": {
     "colorMeta": {
@@ -417,43 +417,67 @@
       },
       "heading": {
         "displayName": "Heading",
-        "purpose": "Desktop page titles; Geist Serif."
-      },
-      "figure": {
-        "displayName": "Figure",
-        "purpose": "Countdowns, IPK and attendance figures; tabular."
+        "purpose": "The page's name, at every width; Geist Serif."
       },
       "lead": {
         "displayName": "Lead",
-        "purpose": "The one item a view is about, sheet titles and phone page titles; Geist Serif."
+        "purpose": "The one item in view: the Today lead and a sheet's title; Geist Serif."
+      },
+      "card-name": {
+        "displayName": "Card Name",
+        "purpose": "Course names on Materials cards and in the check-in dialog; Geist Serif."
+      },
+      "standing": {
+        "displayName": "Standing",
+        "purpose": "The one figure a page is about: the IPK, or the absences left in a course; tabular."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Countdowns and SKS; tabular."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Panel and dialog titles."
+        "purpose": "Section headings and dialog titles."
       },
       "time": {
         "displayName": "Time",
-        "purpose": "Departure start times on the board; tabular."
+        "purpose": "Start times on a board; tabular."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Default text; list titles at 500."
+        "purpose": "Default text."
+      },
+      "name": {
+        "displayName": "Name",
+        "purpose": "The title of a row, and large buttons."
       },
       "control": {
         "displayName": "Control",
-        "purpose": "Buttons, nav items, segmented options, notices and status lines."
+        "purpose": "Buttons, fields, nav items and segmented options."
+      },
+      "second": {
+        "displayName": "Second",
+        "purpose": "What stands under a row's name."
       },
       "meta": {
         "displayName": "Meta",
-        "purpose": "Sub-lines, end times, badges, tooltips and toggle chips."
+        "purpose": "End times, table heads, tooltips, menu labels and Today's side column."
       },
-      "axis": {
-        "displayName": "Axis",
-        "purpose": "Hour labels, counts, tab-bar labels and the Next tag."
+      "mark": {
+        "displayName": "Mark",
+        "purpose": "Small badges, counts and chart labels."
       },
       "plate": {
         "displayName": "Plate",
-        "purpose": "Room plates in Geist Mono; course codes and keycaps share the face."
+        "purpose": "Room plates in Geist Mono."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "A course's code on its tag, in Geist Mono."
+      },
+      "keycap": {
+        "displayName": "Keycap",
+        "purpose": "Keys, in Geist Mono."
       }
     },
     "shadows": [
@@ -465,12 +489,12 @@
       {
         "name": "shadow-popover",
         "value": "0 1px 2px oklch(0.2 0.01 265 / 0.06), 0 10px 28px -6px oklch(0.2 0.01 265 / 0.16)",
-        "purpose": "Tooltips, menus, toasts, and a calendar bar or block lifted on hover."
+        "purpose": "Tooltips, menus, toasts and the card over a point of the IPS chart."
       },
       {
         "name": "shadow-dialog",
         "value": "0 2px 4px oklch(0.2 0.01 265 / 0.06), 0 28px 64px -12px oklch(0.2 0.01 265 / 0.28)",
-        "purpose": "Dialogs, sheets and the command menu."
+        "purpose": "Dialogs, side sheets and the command menu."
       },
       {
         "name": "scrim",
@@ -492,17 +516,17 @@
       {
         "name": "dur-1",
         "value": "100ms",
-        "purpose": "Hover and colour changes; overlay exit."
+        "purpose": "Hover, press and colour changes; menu, dialog and tooltip exit."
       },
       {
         "name": "dur-2",
         "value": "160ms",
-        "purpose": "Overlay pop-in, tooltip entry, notices, sheet exit."
+        "purpose": "Overlay pop-in, rows arriving, deadlines landing, the segmented indicator, carets, sheet exit."
       },
       {
         "name": "dur-3",
         "value": "240ms",
-        "purpose": "Segmented and sidebar indicator slides, sidebar width, sheet entry, scrim fade-in."
+        "purpose": "Blocks growing, the sidebar marker and width, sheet entry, scrim fade-in."
       },
       {
         "name": "move",
@@ -510,34 +534,39 @@
         "purpose": "Multiplies every motion distance: reduced motion drops movement and keeps fades and colour feedback. Transitions then keep only color, background-color, border-color, opacity, box-shadow and outline-color."
       },
       {
+        "name": "stagger",
+        "value": "14ms",
+        "purpose": "The step between rows of a list that arrives."
+      },
+      {
         "name": "grow-x",
-        "value": "clip-path inset reveal from the start edge, 480ms, delay 60ms + min(i,8) × 30ms, fill backwards, full opacity",
-        "purpose": "Focal moment, time drawn to scale: ribbon segments, Gantt bars and attendance parts grow to their real length without squashing labels."
+        "value": "clip-path inset reveal from the start edge, 240ms, delay min(i,6) × 16ms, fill backwards, full opacity",
+        "purpose": "Focal moment, time drawn to scale: ribbon segments and timeline bars grow to their real length without squashing labels."
       },
       {
         "name": "grow-y",
-        "value": "clip-path inset reveal downward, 420ms, delay 60ms + min(i,8) × 30ms, fill backwards",
+        "value": "clip-path inset reveal downward, 240ms, delay min(i,6) × 16ms, fill backwards",
         "purpose": "Week and Day blocks grow from their start time."
       },
       {
         "name": "drop-in",
-        "value": "fade, -8px drop, scale 0.7 → 1, 320ms, delay 200ms + min(i,8) × 30ms",
-        "purpose": "Deadlines land on the line after the classes are drawn; the whole sequence settles within about 800ms."
+        "value": "fade, -8px drop, scale 0.7 → 1, 160ms, delay 40ms + min(i,6) × 16ms",
+        "purpose": "Deadlines land on the line as the classes settle."
       },
       {
         "name": "cursor-in",
-        "value": "fade and -6px drop, no scale, 360ms, delay 240ms",
+        "value": "fade and -6px drop, no scale, 240ms, delay 60ms",
         "purpose": "Now cursors land in place without changing length."
       },
       {
         "name": "enter",
-        "value": "rise 6px, 320ms, stagger 32ms × min(i,10)",
+        "value": "rise 6px, 160ms, stagger 14ms × min(i,5)",
         "purpose": "Lists arrive as lists."
       },
       {
         "name": "pulse",
-        "value": "accent ring 0 → 6px, 1.6s, twice, then holds",
-        "purpose": "The live dot and the now heads; off under reduced motion."
+        "value": "accent ring 0 → 6px, 1.6s, twice after 600ms, then holds",
+        "purpose": "The dot of the On now chip and the now dots of the calendar; off under reduced motion."
       },
       {
         "name": "slide-in",
@@ -546,18 +575,18 @@
       },
       {
         "name": "count-up",
-        "value": "Svelte Tween, 700ms cubicOut; 0ms under reduced motion",
-        "purpose": "Figures (IPK, SKS, attendance) roll to their value (CountUp.svelte)."
+        "value": "Svelte Tween, 700ms cubicOut, only when a value changes; 0ms under reduced motion",
+        "purpose": "Figures stand at their value and roll when a refresh changes them (CountUp.svelte)."
       },
       {
         "name": "draw",
-        "value": "stroke-dashoffset 1 → 0, 900ms",
+        "value": "stroke-dashoffset 1 → 0, 360ms",
         "purpose": "The IPS line draws left to right; each point drops in as the line reaches it."
       },
       {
         "name": "press",
-        "value": "scale(0.98)",
-        "purpose": "Button press; filter-chip checks pop in."
+        "value": "scale(0.98) for a button, scale(0.96) for an icon button",
+        "purpose": "Press feedback; filter-chip checks pop in."
       },
       {
         "name": "route",
@@ -572,25 +601,25 @@
       {
         "name": "sheet-slide",
         "value": "translateX(100%) → 0; translateY(100%) → 0 below 48rem; a fade under reduced motion",
-        "purpose": "Event sheet entry and exit."
+        "purpose": "Sheet entry and exit."
       }
     ],
     "breakpoints": [
       {
-        "name": "sm",
-        "value": "40rem"
+        "name": "phone",
+        "value": "below 48rem (max-width: 47.99rem): bars instead of the sidebar, narrower margins, bottom sheets"
       },
       {
-        "name": "md",
-        "value": "48rem"
+        "name": "rail",
+        "value": "48rem to 63.99rem: the sidebar is always the icon rail"
       },
       {
-        "name": "lg",
-        "value": "64rem"
+        "name": "rows-fold",
+        "value": "42rem of a list's own width (@container rows)"
       },
       {
-        "name": "xl",
-        "value": "80rem"
+        "name": "split",
+        "value": "64rem of the split's own width (@container split)"
       }
     ]
   },
@@ -599,17 +628,17 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Ink-set primary action; one per view (Open in Classroom, Sign in).",
-      "html": "<button class=\"ds-btn ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z\"/></svg><span>Open in Classroom</span></button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5, 0.375rem); height: 2rem; padding: 0 var(--space-3, 0.75rem); border: 1px solid transparent; border-radius: var(--radius-sm, 0.375rem); font: 500 var(--text-sm, 0.8125rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; } .ds-btn-primary { background: var(--primary, oklch(0.225 0.008 265)); color: var(--primary-on, oklch(0.99 0.002 265)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); } .ds-btn-primary:hover { background: var(--primary-hover, oklch(0.32 0.01 265)); }"
+      "description": "The strongest action in view, set in ink and as wide as its words (Check in, Sign in).",
+      "html": "<button class=\"ds-btn\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M144,157.68a68,68,0,1,0-71.9,0c-20.65,6.76-39.23,19.39-54.17,37.17a8,8,0,0,0,12.25,10.3C50.25,181.19,77.91,168,108,168s57.75,13.19,77.87,37.15a8,8,0,0,0,12.25-10.3C183.18,177.07,164.6,164.44,144,157.68ZM56,100a52,52,0,1,1,52,52A52.06,52.06,0,0,1,56,100Zm197.66,33.66-32,32a8,8,0,0,1-11.32,0l-16-16a8,8,0,0,1,11.32-11.32L216,148.69l26.34-26.35a8,8,0,0,1,11.32,11.32Z\"/></svg><span>Check in</span></button>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 0.5rem); height: var(--control-md, 2.25rem); padding: 0 var(--space-3, 0.75rem); border: 1px solid transparent; border-radius: var(--radius-sm, 0.5rem); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); font: 500 var(--text-sm, 0.9375rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; } .ds-btn { background: var(--primary, oklch(0.225 0.008 265)); color: var(--primary-on, oklch(0.99 0.002 265)); } .ds-btn:active { background: var(--primary-hover, oklch(0.32 0.01 265)); } @media (hover: hover) { .ds-btn:hover { background: var(--primary-hover, oklch(0.32 0.01 265)); } }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
       "description": "The default button: raised surface with a divider border (Try again, Reconnect).",
-      "html": "<button class=\"ds-btn2\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z\"/></svg><span>Try again</span></button>",
-      "css": ".ds-btn2 { display: inline-flex; align-items: center; gap: var(--space-1-5, 0.375rem); height: 2rem; padding: 0 var(--space-3, 0.75rem); border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-radius: var(--radius-sm, 0.375rem); background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); font: 500 var(--text-sm, 0.8125rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); cursor: pointer; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn2:hover { background: var(--hover, oklch(0.948 0.004 265)); } .ds-btn2:active { transform: scale(0.98); } .ds-btn2:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; }"
+      "html": "<button class=\"ds-btn2\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z\"/></svg><span>Try again</span></button>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-btn2 { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 0.5rem); height: var(--control-md, 2.25rem); padding: 0 var(--space-3, 0.75rem); border: 1px solid transparent; border-radius: var(--radius-sm, 0.5rem); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); font: 500 var(--text-sm, 0.9375rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn2:active { transform: scale(0.98); } .ds-btn2:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; } .ds-btn2 { border-color: var(--line-strong, oklch(0.865 0.005 265)); background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); } .ds-btn2:active { background: var(--hover, oklch(0.948 0.004 265)); } @media (hover: hover) { .ds-btn2:hover { background: var(--hover, oklch(0.948 0.004 265)); } }"
     },
     {
       "name": "Segmented Control",
@@ -617,72 +646,89 @@
       "refersTo": "segmented-track",
       "description": "Single-choice view switch with a raised thumb that slides to the chosen option.",
       "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"View\"><button role=\"radio\" aria-checked=\"false\">Timeline</button><button role=\"radio\" aria-checked=\"true\">Week</button><button role=\"radio\" aria-checked=\"false\">Day</button><button role=\"radio\" aria-checked=\"false\">Month</button></div>",
-      "css": ".ds-seg { display: inline-flex; gap: 0.125rem; padding: 0.1875rem; border-radius: var(--radius-md, 0.5rem); background: var(--hover, oklch(0.948 0.004 265)); } .ds-seg button { height: 1.625rem; padding: 0 0.625rem; border: 0; border-radius: var(--radius-sm, 0.375rem); background: transparent; color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 var(--text-sm, 0.8125rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); cursor: pointer; transition: color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), background-color var(--dur-3, 240ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow var(--dur-3, 240ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-seg button:hover { color: var(--fg, oklch(0.205 0.008 265)); } .ds-seg button[aria-checked=\"true\"] { background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)), 0 0 0 1px var(--line, oklch(0.915 0.004 265)); } .ds-seg button:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 0; }"
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-seg { display: inline-flex; gap: 0.125rem; padding: 0.1875rem; border-radius: var(--radius-md, 0.625rem); background: var(--hover, oklch(0.948 0.004 265)); } .ds-seg button { height: calc(var(--control-md, 2.25rem) - 0.375rem); padding: 0 var(--space-3, 0.75rem); border: 0; border-radius: var(--radius-sm, 0.5rem); background: transparent; color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 var(--text-sm, 0.9375rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); cursor: pointer; transition: color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-seg button:hover { color: var(--fg, oklch(0.205 0.008 265)); } .ds-seg button[aria-checked=\"true\"] { background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)), 0 0 0 1px var(--line, oklch(0.915 0.004 265)); } .ds-seg button:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 0; }"
     },
     {
       "name": "Search Field",
       "kind": "input",
       "refersTo": "search-field",
-      "description": "Search with a magnifier and a key hint; focus turns the edge to the accent ring with a soft glow.",
-      "html": "<label class=\"ds-search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/></svg><input type=\"search\" placeholder=\"Search assignments\" /><kbd>/</kbd></label>",
-      "css": ".ds-search { display: flex; align-items: center; gap: var(--space-2, 0.5rem); width: 16rem; height: 2rem; padding: 0 var(--space-2, 0.5rem); border: 1px solid var(--control-edge, oklch(0.63 0.01 265)); border-radius: var(--radius-sm, 0.375rem); background: var(--surface, oklch(1 0 0)); color: var(--fg-muted, oklch(0.475 0.012 265)); transition: border-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-search:focus-within { border-color: var(--ring, oklch(0.58 0.15 258)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.58 0.15 258)) 18%, transparent); } .ds-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--fg, oklch(0.205 0.008 265)); font: 400 var(--text-sm, 0.8125rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-search input::placeholder { color: var(--fg-muted, oklch(0.475 0.012 265)); } .ds-search kbd { display: inline-grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-bottom-width: 1.5px; border-radius: var(--radius-xs, 0.25rem); background: var(--surface, oklch(1 0 0)); color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 0.625rem / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); }"
+      "description": "Filter with a magnifier and a key hint; focus turns the edge to the ring with a soft glow.",
+      "html": "<label class=\"ds-search\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/></svg><input type=\"search\" placeholder=\"Filter by title or course\" /><kbd>/</kbd></label>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-search { display: flex; align-items: center; gap: var(--space-2-5, 0.625rem); width: 20rem; height: var(--control-md, 2.25rem); padding: 0 var(--space-3, 0.75rem); border: 1px solid var(--control-edge, oklch(0.63 0.01 265)); border-radius: var(--radius-sm, 0.5rem); background: var(--surface, oklch(1 0 0)); color: var(--fg-muted, oklch(0.475 0.012 265)); transition: border-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-search:focus-within { border-color: var(--ring, oklch(0.58 0.15 258)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.58 0.15 258)) 18%, transparent); } .ds-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--fg, oklch(0.205 0.008 265)); font: 400 var(--text-sm, 0.9375rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-search input::placeholder { color: var(--fg-muted, oklch(0.475 0.012 265)); } .ds-search kbd { display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.375rem; padding: 0 0.3125rem; border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-bottom-width: 1.5px; border-radius: var(--radius-xs, 0.375rem); background: var(--surface, oklch(1 0 0)); color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 var(--text-3xs, 0.75rem) / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); }"
     },
     {
       "name": "Sidebar Navigation",
       "kind": "nav",
       "refersTo": "nav-item",
-      "description": "The five places on the deeper sidebar tone; the current place gets the Selected marker and a fill icon in ink.",
-      "html": "<nav class=\"ds-nav\" aria-label=\"Workspace\"><a aria-current=\"page\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M248,160a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H56.45a73.54,73.54,0,0,1-.45-8,72,72,0,0,1,144,0,73.54,73.54,0,0,1-.45,8H240A8,8,0,0,1,248,160Zm-40,32H48a8,8,0,0,0,0,16H208a8,8,0,0,0,0-16ZM80.84,59.58a8,8,0,0,0,14.32-7.16l-8-16a8,8,0,0,0-14.32,7.16ZM20.42,103.16l16,8a8,8,0,1,0,7.16-14.31l-16-8a8,8,0,1,0-7.16,14.31ZM216,112a8,8,0,0,0,3.57-.84l16-8a8,8,0,1,0-7.16-14.31l-16,8A8,8,0,0,0,216,112ZM164.42,63.16a8,8,0,0,0,10.74-3.58l8-16a8,8,0,0,0-14.32-7.16l-8,16A8,8,0,0,0,164.42,63.16Z\"/></svg><span>Today</span></a><a href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z\"/></svg><span>Schedule</span></a><a href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M168,152a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,152Zm-8-40H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm56-64V216a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V48A16,16,0,0,1,56,32H92.26a47.92,47.92,0,0,1,71.48,0H200A16,16,0,0,1,216,48ZM96,64h64a32,32,0,0,0-64,0ZM200,48H173.25A47.93,47.93,0,0,1,176,64v8a8,8,0,0,1-8,8H88a8,8,0,0,1-8-8V64a47.93,47.93,0,0,1,2.75-16H56V216H200Z\"/></svg><span>Assignments</span><span class=\"ds-count\">3</span></a><a href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M144,157.68a68,68,0,1,0-71.9,0c-20.65,6.76-39.23,19.39-54.17,37.17a8,8,0,0,0,12.25,10.3C50.25,181.19,77.91,168,108,168s57.75,13.19,77.87,37.15a8,8,0,0,0,12.25-10.3C183.18,177.07,164.6,164.44,144,157.68ZM56,100a52,52,0,1,1,52,52A52.06,52.06,0,0,1,56,100Zm197.66,33.66-32,32a8,8,0,0,1-11.32,0l-16-16a8,8,0,0,1,11.32-11.32L216,148.69l26.34-26.35a8,8,0,0,1,11.32,11.32Z\"/></svg><span>Presensi</span></a><a href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M251.76,88.94l-120-64a8,8,0,0,0-7.52,0l-120,64a8,8,0,0,0,0,14.12L32,117.87v48.42a15.91,15.91,0,0,0,4.06,10.65C49.16,191.53,78.51,216,128,216a130,130,0,0,0,48-8.76V240a8,8,0,0,0,16,0V199.51a115.63,115.63,0,0,0,27.94-22.57A15.91,15.91,0,0,0,224,166.29V117.87l27.76-14.81a8,8,0,0,0,0-14.12ZM128,200c-43.27,0-68.72-21.14-80-33.71V126.4l76.24,40.66a8,8,0,0,0,7.52,0L176,143.47v46.34C163.4,195.69,147.52,200,128,200Zm80-33.75a97.83,97.83,0,0,1-16,14.25V134.93l16-8.53ZM188,118.94l-.22-.13-56-29.87a8,8,0,0,0-7.52,14.12L171,128l-43,22.93L25,96,128,41.07,231,96Z\"/></svg><span>Record</span></a></nav>",
-      "css": ".ds-nav { display: grid; gap: 1px; width: 15rem; padding: var(--space-2, 0.5rem); background: var(--bg-sidebar, oklch(0.971 0.003 265)); border-right: 1px solid var(--line, oklch(0.915 0.004 265)); } .ds-nav a { display: flex; align-items: center; gap: var(--space-2, 0.5rem); height: 2rem; padding: 0 var(--space-2, 0.5rem); border-radius: var(--radius-sm, 0.375rem); color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 var(--text-sm, 0.8125rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); text-decoration: none; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-nav a:hover { background: var(--hover, oklch(0.948 0.004 265)); color: var(--fg, oklch(0.205 0.008 265)); } .ds-nav a[aria-current=\"page\"] { background: var(--active, oklch(0.928 0.005 265)); color: var(--fg, oklch(0.205 0.008 265)); } .ds-nav a[aria-current=\"page\"] svg { color: var(--fg, oklch(0.205 0.008 265)); } .ds-nav a:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; } .ds-count { margin-left: auto; min-width: 1.25rem; padding: 0.1875rem 0.3125rem; border-radius: var(--radius-xs, 0.25rem); background: var(--surface, oklch(1 0 0)); box-shadow: inset 0 0 0 1px var(--line, oklch(0.915 0.004 265)); color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-2xs, 0.6875rem); text-align: center; font-variant-numeric: tabular-nums; }"
+      "description": "The six places on the deeper sidebar tone; the current place gets the Selected marker and a fill icon in ink.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Workspace\"><a aria-current=\"page\" href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M248,160a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H56.45a73.54,73.54,0,0,1-.45-8,72,72,0,0,1,144,0,73.54,73.54,0,0,1-.45,8H240A8,8,0,0,1,248,160Zm-40,32H48a8,8,0,0,0,0,16H208a8,8,0,0,0,0-16ZM80.84,59.58a8,8,0,0,0,14.32-7.16l-8-16a8,8,0,0,0-14.32,7.16ZM20.42,103.16l16,8a8,8,0,1,0,7.16-14.31l-16-8a8,8,0,1,0-7.16,14.31ZM216,112a8,8,0,0,0,3.57-.84l16-8a8,8,0,1,0-7.16-14.31l-16,8A8,8,0,0,0,216,112ZM164.42,63.16a8,8,0,0,0,10.74-3.58l8-16a8,8,0,0,0-14.32-7.16l-8,16A8,8,0,0,0,164.42,63.16Z\"/></svg><span>Today</span></a><a href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z\"/></svg><span>Schedule</span></a><a href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M168,152a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,152Zm-8-40H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm56-64V216a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V48A16,16,0,0,1,56,32H92.26a47.92,47.92,0,0,1,71.48,0H200A16,16,0,0,1,216,48ZM96,64h64a32,32,0,0,0-64,0ZM200,48H173.25A47.93,47.93,0,0,1,176,64v8a8,8,0,0,1-8,8H88a8,8,0,0,1-8-8V64a47.93,47.93,0,0,1,2.75-16H56V216H200Z\"/></svg><span>Assignments</span><span class=\"ds-count\">3</span></a><a href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M231.65,194.55,198.46,36.75a16,16,0,0,0-19-12.39L132.65,34.42a16.08,16.08,0,0,0-12.3,19l33.19,157.8A16,16,0,0,0,169.16,224a16.25,16.25,0,0,0,3.38-.36l46.81-10.06A16.09,16.09,0,0,0,231.65,194.55ZM136,50.15c0-.06,0-.09,0-.09l46.8-10,3.33,15.87L139.33,66Zm6.62,31.47,46.82-10.05,3.34,15.9L146,97.53Zm6.64,31.57,46.82-10.06,13.3,63.24-46.82,10.06ZM216,197.94l-46.8,10-3.33-15.87L212.67,182,216,197.85C216,197.91,216,197.94,216,197.94ZM104,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V48A16,16,0,0,0,104,32ZM56,48h48V64H56Zm0,32h48v96H56Zm48,128H56V192h48v16Z\"/></svg><span>Materials</span></a><a href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M144,157.68a68,68,0,1,0-71.9,0c-20.65,6.76-39.23,19.39-54.17,37.17a8,8,0,0,0,12.25,10.3C50.25,181.19,77.91,168,108,168s57.75,13.19,77.87,37.15a8,8,0,0,0,12.25-10.3C183.18,177.07,164.6,164.44,144,157.68ZM56,100a52,52,0,1,1,52,52A52.06,52.06,0,0,1,56,100Zm197.66,33.66-32,32a8,8,0,0,1-11.32,0l-16-16a8,8,0,0,1,11.32-11.32L216,148.69l26.34-26.35a8,8,0,0,1,11.32,11.32Z\"/></svg><span>Presensi</span></a><a href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M251.76,88.94l-120-64a8,8,0,0,0-7.52,0l-120,64a8,8,0,0,0,0,14.12L32,117.87v48.42a15.91,15.91,0,0,0,4.06,10.65C49.16,191.53,78.51,216,128,216a130,130,0,0,0,48-8.76V240a8,8,0,0,0,16,0V199.51a115.63,115.63,0,0,0,27.94-22.57A15.91,15.91,0,0,0,224,166.29V117.87l27.76-14.81a8,8,0,0,0,0-14.12ZM128,200c-43.27,0-68.72-21.14-80-33.71V126.4l76.24,40.66a8,8,0,0,0,7.52,0L176,143.47v46.34C163.4,195.69,147.52,200,128,200Zm80-33.75a97.83,97.83,0,0,1-16,14.25V134.93l16-8.53ZM188,118.94l-.22-.13-56-29.87a8,8,0,0,0-7.52,14.12L171,128l-43,22.93L25,96,128,41.07,231,96Z\"/></svg><span>Record</span></a></nav>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-nav { display: grid; gap: var(--space-0-5, 0.125rem); width: var(--sidebar-width, 16.5rem); padding: var(--space-4, 1rem) var(--space-3, 0.75rem); border-right: 1px solid var(--line, oklch(0.915 0.004 265)); background: var(--bg-sidebar, oklch(0.971 0.003 265)); } .ds-nav a { display: flex; align-items: center; gap: var(--space-3, 0.75rem); height: 2.75rem; padding: 0 var(--space-2-5, 0.625rem); border-radius: var(--radius-sm, 0.5rem); color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 var(--text-sm, 0.9375rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); text-decoration: none; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-nav a:hover { background: var(--hover, oklch(0.948 0.004 265)); color: var(--fg, oklch(0.205 0.008 265)); } .ds-nav a[aria-current=\"page\"] { background: var(--active, oklch(0.928 0.005 265)); color: var(--fg, oklch(0.205 0.008 265)); } .ds-nav a:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; } .ds-count { display: inline-grid; place-items: center; min-width: 1.625rem; height: 1.5rem; margin-inline-start: auto; padding: 0 var(--space-1-5, 0.375rem); border-radius: var(--radius-xs, 0.375rem); background: var(--surface, oklch(1 0 0)); box-shadow: inset 0 0 0 1px var(--line, oklch(0.915 0.004 265)); font-size: var(--text-2xs, 0.8125rem); font-variant-numeric: tabular-nums; }"
     },
     {
       "name": "Course Tag",
       "kind": "chip",
+      "refersTo": "course-tag",
       "description": "The line bullet: a course code in Geist Mono on the line's solid tone, identical on every surface.",
-      "html": "<span class=\"ds-tags\"><span class=\"ds-tag\" style=\"--h: 210; --cc: 1\">RPL</span><span class=\"ds-tag\" style=\"--h: 150; --cc: 1\">IMK</span><span class=\"ds-tag\" style=\"--h: 340; --cc: 1\">JK</span><span class=\"ds-tag\" style=\"--h: 235; --cc: 0.6\">KEW</span></span>",
-      "css": ".ds-tags { display: inline-flex; gap: var(--space-1-5, 0.375rem); } .ds-tag { display: inline-grid; place-items: center; min-width: 2.25rem; height: 1.125rem; padding: 0 0.25rem; border-radius: var(--radius-xs, 0.25rem); background: oklch(var(--cs-l, 0.52) calc(var(--cs-c, 0.1) * var(--cc, 1)) var(--h)); color: var(--cs-on, oklch(1 0 0)); font: 600 0.625rem / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); letter-spacing: 0.02em; }"
+      "html": "<span class=\"ds-tags\"><span class=\"ds-tag\" style=\"--h: 210; --cc: 1\">RPL</span><span class=\"ds-tag\" style=\"--h: 150; --cc: 1\">IMK</span><span class=\"ds-tag\" style=\"--h: 340; --cc: 1\">MPPL</span><span class=\"ds-tag\" style=\"--h: 235; --cc: 0.6\">KEW</span></span>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-tags { display: inline-flex; gap: var(--space-2, 0.5rem); } .ds-tag { display: inline-grid; place-items: center; flex: none; min-width: calc(var(--keyline, 4rem) - var(--space-3, 0.75rem)); height: 1.75rem; padding: 0 var(--space-1-5, 0.375rem); border-radius: var(--radius-xs, 0.375rem); background: oklch(var(--cs-l, 0.52) calc(var(--cs-c, 0.1) * var(--cc, 1)) var(--h)); color: var(--cs-on, oklch(1 0 0)); font: 600 var(--text-xs, 0.875rem) / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); letter-spacing: 0.02em; }"
     },
     {
-      "name": "Accent Badge",
+      "name": "Badges",
       "kind": "chip",
-      "refersTo": "badge-accent",
-      "description": "Small status label on a soft tint; the neutral tone labels sample data.",
-      "html": "<span class=\"ds-badges\"><span class=\"ds-badge ds-badge-neutral\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z\"/></svg>Sample data</span><span class=\"ds-badge ds-badge-accent\"><span class=\"ds-dot\"></span>Live</span><span class=\"ds-badge ds-badge-warning\">Needs attention</span></span>",
-      "css": ".ds-badges { display: inline-flex; gap: var(--space-2, 0.5rem); } .ds-badge { display: inline-flex; align-items: center; gap: 0.3125rem; height: 1.25rem; padding: 0 0.4375rem; border-radius: var(--radius-xs, 0.25rem); font: 500 var(--text-xs, 0.75rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); white-space: nowrap; } .ds-badge-neutral { background: var(--hover, oklch(0.948 0.004 265)); color: var(--fg-muted, oklch(0.475 0.012 265)); } .ds-badge-accent { background: var(--accent-soft, oklch(0.962 0.022 255)); color: var(--accent-ink, oklch(0.5 0.16 258)); } .ds-badge-warning { background: var(--warning-soft, oklch(0.968 0.04 85)); color: var(--warning, oklch(0.52 0.11 80)); } .ds-dot { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: currentColor; }"
+      "refersTo": "badge-small",
+      "description": "Small status labels on a soft tint, as rows show them. The word carries the state, not the colour alone.",
+      "html": "<span class=\"ds-badges\"><span class=\"ds-badge\">Not submitted</span><span class=\"ds-badge ds-badge-warning\">Draft, not submitted</span><span class=\"ds-badge ds-badge-success\">Submitted</span></span>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-badges { display: inline-flex; gap: var(--space-2, 0.5rem); } .ds-badge { display: inline-flex; align-items: center; height: 1.5rem; padding: 0 var(--space-1-5, 0.375rem); border-radius: var(--radius-xs, 0.375rem); background: var(--hover, oklch(0.948 0.004 265)); color: var(--fg-muted, oklch(0.475 0.012 265)); font: 500 var(--text-2xs, 0.8125rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); white-space: nowrap; } .ds-badge-warning { background: var(--warning-soft, oklch(0.968 0.04 85)); color: var(--warning, oklch(0.52 0.11 80)); } .ds-badge-success { background: var(--success-soft, oklch(0.963 0.03 155)); color: var(--success, oklch(0.5 0.12 155)); }"
+    },
+    {
+      "name": "List",
+      "kind": "card",
+      "refersTo": "list-frame",
+      "description": "The one frame of the app: a band names a group, hairlines part the rows, tags stand on the inset and names on the keyline.",
+      "html": "<div class=\"ds-list\"><h3 class=\"ds-band\">In the next 7 days<span>2</span></h3><a class=\"ds-row\" href=\"#\"><span class=\"ds-tag\" style=\"--h: 210; --cc: 1\">RPL</span><span class=\"ds-main\"><span class=\"ds-name\">Sprint review and documentation</span><span class=\"ds-second\">Software Engineering</span></span><span class=\"ds-end\">in 2 days</span></a><a class=\"ds-row\" href=\"#\"><span class=\"ds-tag\" style=\"--h: 150; --cc: 1\">IMK</span><span class=\"ds-main\"><span class=\"ds-name\">Reading reflection</span><span class=\"ds-second\">Human–Computer Interaction</span></span><span class=\"ds-end\">in 2 days</span></a></div>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-list { width: 40rem; overflow: hidden; border: 1px solid var(--line, oklch(0.915 0.004 265)); border-radius: var(--radius-lg, 1rem); background: var(--surface, oklch(1 0 0)); font-family: var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-band { display: flex; align-items: baseline; gap: var(--space-2, 0.5rem); margin: 0; padding: var(--space-3, 0.75rem) var(--inset, 1.5rem); background: var(--surface-2, oklch(0.968 0.003 265)); color: var(--fg, oklch(0.205 0.008 265)); font-size: var(--text-base, 1rem); font-weight: 600; } .ds-band span { color: var(--fg-muted, oklch(0.475 0.012 265)); font-weight: 400; } .ds-list > * + * { border-top: 1px solid var(--line, oklch(0.915 0.004 265)); } .ds-row { display: flex; align-items: flex-start; gap: var(--space-3, 0.75rem); width: 100%; padding: var(--space-4, 1rem) var(--inset, 1.5rem); color: var(--fg, oklch(0.205 0.008 265)); text-decoration: none; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-row:active { background: var(--hover, oklch(0.948 0.004 265)); } @media (hover: hover) { .ds-row:hover { background: var(--hover, oklch(0.948 0.004 265)); } } .ds-row:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: -3px; border-radius: var(--radius-lg, 1rem); } .ds-row { box-sizing: border-box; } .ds-row > .ds-tag { margin-top: 0.5rem; } .ds-main { display: grid; flex: 1; align-content: center; gap: var(--space-0-5, 0.125rem); min-width: 0; min-height: 2.75rem; line-height: 1.4; } .ds-name { font-size: var(--text-base, 1rem); font-weight: 500; } .ds-second { color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-sm, 0.9375rem); } .ds-end { align-self: center; color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-sm, 0.9375rem); font-variant-numeric: tabular-nums; } .ds-tag { display: inline-grid; place-items: center; flex: none; min-width: calc(var(--keyline, 4rem) - var(--space-3, 0.75rem)); height: 1.75rem; padding: 0 var(--space-1-5, 0.375rem); border-radius: var(--radius-xs, 0.375rem); background: oklch(var(--cs-l, 0.52) calc(var(--cs-c, 0.1) * var(--cc, 1)) var(--h)); color: var(--cs-on, oklch(1 0 0)); font: 600 var(--text-xs, 0.875rem) / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); letter-spacing: 0.02em; }"
     },
     {
       "name": "Departures Row",
       "kind": "custom",
       "refersTo": "departure-row-next",
-      "description": "Signature: one board row of time, course line, room plate and live status; the next departure is lit in the accent tint.",
-      "html": "<div class=\"ds-board\"><div class=\"ds-row ds-done\"><span class=\"ds-time\"><span class=\"ds-start\">08:00</span><span class=\"ds-end\">09:40</span></span><span class=\"ds-course\"><span class=\"ds-tag\" style=\"--h: 150; --cc: 1\">IMK</span><span class=\"ds-names\"><span class=\"ds-title\">Interaksi Manusia dan Komputer</span><span class=\"ds-sub\">1 h 40 min</span></span></span><span><span class=\"ds-plate\">IF-105</span></span><span class=\"ds-status\">Done</span></div><div class=\"ds-row ds-next\"><span class=\"ds-time\"><span class=\"ds-start\">10:00</span><span class=\"ds-end\">12:30</span></span><span class=\"ds-course\"><span class=\"ds-tag\" style=\"--h: 210; --cc: 1\">RPL</span><span class=\"ds-names\"><span class=\"ds-title\">Rekayasa Perangkat Lunak</span><span class=\"ds-sub\">2 h 30 min</span></span></span><span><span class=\"ds-plate\">IF-108</span></span><span class=\"ds-status\"><span class=\"ds-next-tag\">Next</span>in 25 min</span></div></div>",
-      "css": ".ds-board { width: 40rem; border: 1px solid var(--line, oklch(0.915 0.004 265)); border-radius: var(--radius-lg, 0.75rem); background: var(--surface, oklch(1 0 0)); overflow: hidden; } .ds-row { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 6.75rem 8.5rem; align-items: center; gap: var(--space-3, 0.75rem); min-height: 3.5rem; padding: var(--space-2, 0.5rem) var(--space-3, 0.75rem); color: var(--fg, oklch(0.205 0.008 265)); font-family: var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); cursor: pointer; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-row + .ds-row { border-top: 1px solid var(--line, oklch(0.915 0.004 265)); } .ds-row:hover { background: var(--hover, oklch(0.948 0.004 265)); } .ds-time { display: grid; gap: 0.125rem; font-variant-numeric: tabular-nums; } .ds-start { font-size: var(--text-md, 1rem); font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; } .ds-end { color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-xs, 0.75rem); } .ds-course { display: flex; align-items: center; gap: 0.625rem; min-width: 0; } .ds-names { display: grid; min-width: 0; } .ds-title { font-size: var(--text-base, 0.875rem); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-sub { color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-xs, 0.75rem); } .ds-tag { display: inline-grid; place-items: center; min-width: 2.25rem; height: 1.125rem; padding: 0 0.25rem; border-radius: var(--radius-xs, 0.25rem); background: oklch(var(--cs-l, 0.52) calc(var(--cs-c, 0.1) * var(--cc, 1)) var(--h)); color: var(--cs-on, oklch(1 0 0)); font: 600 0.625rem / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); } .ds-plate { display: inline-block; padding: 0.125rem 0.375rem; border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-radius: var(--radius-xs, 0.25rem); background: var(--surface, oklch(1 0 0)); font: 500 var(--text-xs, 0.75rem) / 1.3 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); } .ds-status { display: inline-flex; align-items: center; justify-content: flex-end; color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-sm, 0.8125rem); white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-next { background: var(--accent-soft, oklch(0.962 0.022 255)); } .ds-next .ds-status { color: var(--accent-ink, oklch(0.5 0.16 258)); font-weight: 500; } .ds-next-tag { margin-right: var(--space-1-5, 0.375rem); padding: 0.125rem 0.3125rem; border-radius: var(--radius-xs, 0.25rem); background: var(--accent, oklch(0.55 0.16 258)); color: var(--accent-on, oklch(1 0 0)); font-size: var(--text-2xs, 0.6875rem); font-weight: 600; } .ds-done .ds-time, .ds-done .ds-names, .ds-done .ds-plate { opacity: 0.55; }"
+      "description": "Signature: board rows of time, course line, room plate and live status, flat on the page; the next departure is lit in the accent tint.",
+      "html": "<div class=\"ds-board\"><button class=\"ds-dep ds-done\"><span class=\"ds-time\"><span class=\"ds-start\">08:00</span><span class=\"ds-until\">09:40</span></span><span class=\"ds-tag\" style=\"--h: 150; --cc: 1\">IMK</span><span class=\"ds-names\"><span class=\"ds-title\">Interaksi Manusia dan Komputer</span><span class=\"ds-sub\">1 h 40 min</span></span><span><span class=\"ds-plate\">IF-105</span></span><span class=\"ds-state\">Done</span></button><button class=\"ds-dep ds-next\"><span class=\"ds-time\"><span class=\"ds-start\">10:00</span><span class=\"ds-until\">12:30</span></span><span class=\"ds-tag\" style=\"--h: 210; --cc: 1\">RPL</span><span class=\"ds-names\"><span class=\"ds-title\">Rekayasa Perangkat Lunak</span><span class=\"ds-sub\">2 h 30 min</span></span><span><span class=\"ds-plate\">IF-108</span></span><span class=\"ds-state\"><span class=\"ds-chip\">Next</span>Starts in 25 min</span></button></div>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-board { width: 46rem; font-family: var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-dep { display: grid; grid-template-columns: calc(var(--keyline, 4rem) - var(--space-3, 0.75rem)) auto minmax(0, 1fr) 7.5rem 9rem; align-items: center; gap: var(--space-3, 0.75rem); box-sizing: border-box; width: 100%; padding: var(--space-3, 0.75rem) var(--space-4, 1rem); border: 0; border-radius: var(--radius-md, 0.625rem); background: transparent; color: var(--fg, oklch(0.205 0.008 265)); font-family: inherit; text-align: start; cursor: pointer; transition: background-color var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } @media (hover: hover) { .ds-dep:hover { background: var(--hover, oklch(0.948 0.004 265)); } } .ds-dep:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: -3px; } .ds-dep.ds-next { background: var(--accent-soft, oklch(0.962 0.022 255)); } .ds-time { display: grid; gap: var(--space-0-5, 0.125rem); font-variant-numeric: tabular-nums; } .ds-start { font-size: var(--text-md, 1.125rem); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; } .ds-until { color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-xs, 0.875rem); } .ds-names { display: grid; gap: var(--space-0-5, 0.125rem); min-width: 0; line-height: 1.4; } .ds-title { font-size: var(--text-base, 1rem); font-weight: 500; } .ds-sub { color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-sm, 0.9375rem); } .ds-state { display: grid; justify-items: end; gap: var(--space-1, 0.25rem); color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-sm, 0.9375rem); font-variant-numeric: tabular-nums; } .ds-next .ds-state { color: var(--accent-ink, oklch(0.5 0.16 258)); font-weight: 500; } .ds-chip { display: inline-flex; align-items: center; height: 1.5rem; padding: 0 var(--space-2, 0.5rem); border-radius: var(--radius-xs, 0.375rem); background: var(--accent, oklch(0.55 0.16 258)); color: var(--accent-on, oklch(1 0 0)); font-size: var(--text-2xs, 0.8125rem); font-weight: 600; } .ds-tag { display: inline-grid; place-items: center; flex: none; min-width: calc(var(--keyline, 4rem) - var(--space-3, 0.75rem)); height: 1.75rem; padding: 0 var(--space-1-5, 0.375rem); border-radius: var(--radius-xs, 0.375rem); background: oklch(var(--cs-l, 0.52) calc(var(--cs-c, 0.1) * var(--cc, 1)) var(--h)); color: var(--cs-on, oklch(1 0 0)); font: 600 var(--text-xs, 0.875rem) / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); letter-spacing: 0.02em; } .ds-plate { display: inline-flex; align-items: center; min-height: 1.75rem; padding: var(--space-0-5, 0.125rem) var(--space-2, 0.5rem); border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-radius: var(--radius-xs, 0.375rem); background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); font: 500 var(--text-xs, 0.875rem) / 1.2 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); } .ds-done :is(.ds-start, .ds-title, .ds-plate) { color: var(--fg-muted, oklch(0.475 0.012 265)); }"
     },
     {
       "name": "Day Ribbon",
       "kind": "custom",
-      "description": "Signature: the day drawn to scale, with course-tone class segments that grow from their start, a deadline flag, hatched past time and the accent now cursor.",
-      "html": "<div class=\"ds-ribbon\"><div class=\"ds-hours\"><span style=\"left:0%\">07</span><span style=\"left:27.27%\">10</span><span style=\"left:54.55%\">13</span><span style=\"left:81.82%\">16</span><span style=\"left:100%\">18</span></div><div class=\"ds-track\"><span class=\"ds-past\" style=\"width:38%\"></span><span class=\"ds-seg2\" style=\"--h: 150; --cc: 1; left:9.09%; width:15.15%\">IF-105</span><span class=\"ds-seg2\" style=\"--h: 210; --cc: 1; left:27.27%; width:22.73%\">IF-108</span><span class=\"ds-flag\" style=\"--h: 340; --cc: 1; left:72.7%\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M232,56V176a8,8,0,0,1-2.76,6c-15.28,13.23-29.89,18-43.82,18-18.91,0-36.57-8.74-53-16.85C105.87,170,82.79,158.61,56,179.77V224a8,8,0,0,1-16,0V56a8,8,0,0,1,2.77-6h0c36-31.18,68.31-15.21,96.79-1.12C167,62.46,190.79,74.2,218.76,50A8,8,0,0,1,232,56Z\"/></svg></span><span class=\"ds-now\" style=\"left:38%\"><span>11:10</span></span></div></div>",
-      "css": ".ds-ribbon { width: 36rem; padding: 0.75rem var(--space-3, 0.75rem) 0; font-family: var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-hours { position: relative; height: 1.25rem; } .ds-hours span { position: absolute; translate: -50% 0; color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-2xs, 0.6875rem); font-variant-numeric: tabular-nums; } .ds-hours span:first-child { translate: 0 0; } .ds-hours span:last-child { translate: -100% 0; } .ds-track { position: relative; height: 2.25rem; border-radius: var(--radius-sm, 0.375rem); background: var(--surface-2, oklch(0.968 0.003 265)); box-shadow: inset 0 0 0 1px var(--line, oklch(0.915 0.004 265)); } .ds-past { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-sm, 0.375rem) 0 0 var(--radius-sm, 0.375rem); background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in oklch, var(--fg, oklch(0.205 0.008 265)) 5%, transparent) 5px 6px); } .ds-seg2 { position: absolute; top: 0.25rem; bottom: 0.25rem; display: flex; align-items: center; padding: 0 var(--space-1-5, 0.375rem); overflow: hidden; border: 1px solid oklch(var(--ce-l, 0.84) calc(var(--ce-c, 0.055) * var(--cc, 1)) var(--h)); border-radius: var(--radius-xs, 0.25rem); background: oklch(var(--cf-l, 0.956) calc(var(--cf-c, 0.026) * var(--cc, 1)) var(--h)); color: oklch(var(--ci-l, 0.42) calc(var(--ci-c, 0.085) * var(--cc, 1)) var(--h)); font: 500 var(--text-2xs, 0.6875rem) / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); white-space: nowrap; cursor: pointer; transition: filter var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-seg2:hover { filter: brightness(0.97) saturate(1.2); } .ds-flag { position: absolute; top: -0.375rem; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; translate: -50% 0; border: 1px solid oklch(var(--ce-l, 0.84) calc(var(--ce-c, 0.055) * var(--cc, 1)) var(--h)); border-radius: 50%; background: var(--surface, oklch(1 0 0)); color: oklch(var(--ci-l, 0.42) calc(var(--ci-c, 0.085) * var(--cc, 1)) var(--h)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); } .ds-now { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; translate: -1px 0; border-radius: 1px; background: var(--accent, oklch(0.55 0.16 258)); } .ds-now span { position: absolute; bottom: 100%; left: 50%; translate: -50% -0.125rem; padding: 0.0625rem 0.25rem; border-radius: var(--radius-xs, 0.25rem); background: var(--accent, oklch(0.55 0.16 258)); color: var(--accent-on, oklch(1 0 0)); font-size: 0.625rem; font-weight: 600; font-variant-numeric: tabular-nums; }"
+      "description": "Signature: the day drawn to scale, with small course-tone segments, a deadline flag, hatched past time and the accent now cursor.",
+      "html": "<div class=\"ds-ribbon\"><div class=\"ds-hours\"><span style=\"left:0%\">07</span><span style=\"left:27.27%\">10</span><span style=\"left:54.55%\">13</span><span style=\"left:81.82%\">16</span><span style=\"left:100%\">18</span><b style=\"left:38%\">11:10</b></div><div class=\"ds-track\"><span class=\"ds-past\" style=\"width:calc(0.875rem + 38%)\"></span><button class=\"ds-part\" style=\"--h: 150; --cc: 1; left:9.09%; width:15.15%\">IMK</button><button class=\"ds-part\" style=\"--h: 210; --cc: 1; left:27.27%; width:22.73%\">RPL</button><button class=\"ds-flag\" aria-label=\"Deadline\" style=\"--h: 340; --cc: 1; left:72.7%\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M232,56V176a8,8,0,0,1-2.76,6c-15.28,13.23-29.89,18-43.82,18-18.91,0-36.57-8.74-53-16.85C105.87,170,82.79,158.61,56,179.77V224a8,8,0,0,1-16,0V56a8,8,0,0,1,2.77-6h0c36-31.18,68.31-15.21,96.79-1.12C167,62.46,190.79,74.2,218.76,50A8,8,0,0,1,232,56Z\"/></svg></button><span class=\"ds-now\" style=\"left:38%\"></span></div></div>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-ribbon { width: 40rem; font-family: var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-hours { position: relative; height: 1.75rem; margin: 0 0.875rem; } .ds-hours :is(span, b) { position: absolute; translate: -50% 0; color: var(--fg-muted, oklch(0.475 0.012 265)); font-size: var(--text-2xs, 0.8125rem); font-variant-numeric: tabular-nums; } .ds-hours b { bottom: 0.4375rem; padding: 0.125rem 0.3125rem; border-radius: var(--radius-xs, 0.375rem); background: var(--accent, oklch(0.55 0.16 258)); color: var(--accent-on, oklch(1 0 0)); font-weight: 600; line-height: 1.25; } .ds-track { position: relative; isolation: isolate; height: 3rem; margin: 0 0.875rem; } .ds-track::before { content: \"\"; position: absolute; inset: 0 -0.875rem; border-radius: var(--radius-sm, 0.5rem); background: var(--surface-2, oklch(0.968 0.003 265)); box-shadow: inset 0 0 0 1px var(--line, oklch(0.915 0.004 265)); } .ds-past { position: absolute; inset: 0 auto 0 -0.875rem; border-radius: var(--radius-sm, 0.5rem) 0 0 var(--radius-sm, 0.5rem); background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in oklch, var(--fg, oklch(0.205 0.008 265)) 5%, transparent) 5px 6px); } .ds-part { position: absolute; z-index: 1; top: 0.25rem; bottom: 0.25rem; display: flex; align-items: center; padding: 0 var(--space-2, 0.5rem); overflow: hidden; border: 1px solid oklch(var(--ce-l, 0.84) calc(var(--ce-c, 0.055) * var(--cc, 1)) var(--h)); border-radius: var(--radius-xs, 0.375rem); background: oklch(var(--cf-l, 0.956) calc(var(--cf-c, 0.026) * var(--cc, 1)) var(--h)); color: oklch(var(--ci-l, 0.42) calc(var(--ci-c, 0.085) * var(--cc, 1)) var(--h)); font: 600 var(--text-xs, 0.875rem) / 1 var(--font-mono, \"Geist Mono\", ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace); cursor: pointer; transition: filter var(--dur-1, 100ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } @media (hover: hover) { .ds-part:hover { filter: brightness(0.97) saturate(1.2); } } :is(.ds-part, .ds-flag):focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; } .ds-flag { position: absolute; z-index: 2; top: -0.5rem; display: grid; place-items: center; width: 1.625rem; height: 1.625rem; padding: 0; translate: -50% 0; border: 1px solid oklch(var(--ce-l, 0.84) calc(var(--ce-c, 0.055) * var(--cc, 1)) var(--h)); border-radius: 50%; background: var(--surface, oklch(1 0 0)); color: oklch(var(--ci-l, 0.42) calc(var(--ci-c, 0.085) * var(--cc, 1)) var(--h)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); cursor: pointer; } .ds-flag::after { content: \"\"; position: absolute; top: 100%; left: 50%; width: 1px; height: 2.125rem; background: oklch(var(--ce-l, 0.84) calc(var(--ce-c, 0.055) * var(--cc, 1)) var(--h)); } .ds-now { position: absolute; z-index: 3; top: -0.25rem; bottom: -0.25rem; width: 2px; translate: -1px 0; border-radius: var(--radius-2xs, 0.125rem); background: var(--accent, oklch(0.55 0.16 258)); mix-blend-mode: var(--behind-text-blend, darken); pointer-events: none; }"
+    },
+    {
+      "name": "Meeting Marks",
+      "kind": "custom",
+      "description": "A course's semester, one mark per meeting: filled once attended, grey when excused or sick, a red outline when missed, faint while still to come. Words beside it say the same.",
+      "html": "<div class=\"ds-att\" style=\"--h: 290; --cc: 1\"><span class=\"ds-marks\" aria-hidden=\"true\"><i class=\"ds-in\"></i><i class=\"ds-in\"></i><i class=\"ds-in\"></i><i class=\"ds-in\"></i><i class=\"ds-out\"></i><i class=\"ds-ex\"></i><i class=\"ds-in\"></i><i class=\"ds-in\"></i><i class=\"ds-in\"></i><i class=\"ds-out\"></i><i class=\"ds-out\"></i><i class=\"ds-later\"></i><i class=\"ds-later\"></i><i class=\"ds-later\"></i><i class=\"ds-later\"></i><i class=\"ds-later\"></i></span><span>8 of 11 attended</span></div>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-att { display: inline-flex; align-items: center; gap: var(--space-3, 0.75rem); color: var(--fg-muted, oklch(0.475 0.012 265)); font: 400 var(--text-sm, 0.9375rem) / 1.4 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); font-variant-numeric: tabular-nums; } .ds-marks { display: grid; grid-template-columns: repeat(16, 0.4375rem); grid-auto-rows: 1.375rem; gap: 0.1875rem; } .ds-marks i { border-radius: 0.1875rem; } .ds-in { background: oklch(var(--cs-l, 0.52) calc(var(--cs-c, 0.1) * var(--cc, 1)) var(--h)); } .ds-ex { background: var(--fg-muted, oklch(0.475 0.012 265)); } .ds-out { box-shadow: inset 0 0 0 1.5px var(--danger, oklch(0.53 0.19 25)); } .ds-later { background: color-mix(in oklch, var(--fg, oklch(0.205 0.008 265)) 12%, transparent); }"
     },
     {
       "name": "Notice",
       "kind": "card",
-      "refersTo": "panel",
-      "description": "Inline status line for a sync problem or stale data, always with one recovery action.",
-      "html": "<div class=\"ds-notice\" role=\"status\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm-8,56a8,8,0,0,1,16,0v56a8,8,0,0,1-16,0Zm8,104a12,12,0,1,1,12-12A12,12,0,0,1,128,184Z\"/></svg><p>Classroom could not refresh. Showing the last successful refresh.</p><button class=\"ds-mini\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z\"/></svg>Try again</button></div>",
-      "css": ".ds-notice { display: flex; align-items: center; gap: var(--space-2, 0.5rem); width: 34rem; min-height: 2.5rem; padding: var(--space-1-5, 0.375rem) var(--space-1-5, 0.375rem) var(--space-1-5, 0.375rem) var(--space-3, 0.75rem); border: 1px solid color-mix(in oklch, var(--warning, oklch(0.52 0.11 80)) 22%, transparent); border-radius: var(--radius-md, 0.5rem); background: var(--warning-soft, oklch(0.968 0.04 85)); font: 400 var(--text-sm, 0.8125rem) / 1.5 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-notice > svg { flex: none; color: var(--warning, oklch(0.52 0.11 80)); } .ds-notice p { flex: 1; margin: 0; color: var(--fg, oklch(0.205 0.008 265)); } .ds-mini { display: inline-flex; align-items: center; gap: var(--space-1-5, 0.375rem); height: 1.75rem; padding: 0 var(--space-2, 0.5rem); border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-radius: var(--radius-sm, 0.375rem); background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); font: 500 var(--text-xs, 0.75rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); cursor: pointer; } .ds-mini:hover { background: var(--hover, oklch(0.948 0.004 265)); } .ds-mini:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; }"
+      "description": "Inline status line for a sync problem or stale data, with one recovery action.",
+      "html": "<div class=\"ds-notice\" role=\"status\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm-8,56a8,8,0,0,1,16,0v56a8,8,0,0,1-16,0Zm8,104a12,12,0,1,1,12-12A12,12,0,0,1,128,184Z\"/></svg><p>Classroom could not refresh. Showing the last successful refresh.</p><button><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z\"/></svg>Try again</button></div>",
+      "css": "[class^=\"ds-\"], [class^=\"ds-\"] * { box-sizing: border-box; } .ds-notice { display: flex; align-items: center; gap: var(--space-3, 0.75rem); box-sizing: border-box; width: 40rem; min-height: 3.25rem; padding: var(--space-2, 0.5rem) var(--space-2, 0.5rem) var(--space-2, 0.5rem) var(--space-4, 1rem); border: 1px solid color-mix(in oklch, var(--warning, oklch(0.52 0.11 80)) 22%, transparent); border-radius: var(--radius-md, 0.625rem); background: var(--warning-soft, oklch(0.968 0.04 85)); font: 400 var(--text-sm, 0.9375rem) / 1.5 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); } .ds-notice > svg { flex: none; color: var(--warning, oklch(0.52 0.11 80)); } .ds-notice p { flex: 1; margin: 0; color: var(--fg, oklch(0.205 0.008 265)); } .ds-notice button { display: inline-flex; align-items: center; gap: var(--space-2, 0.5rem); height: var(--control-sm, 2rem); padding: 0 var(--space-2-5, 0.625rem); border: 1px solid var(--line-strong, oklch(0.865 0.005 265)); border-radius: var(--radius-sm, 0.5rem); background: var(--surface, oklch(1 0 0)); color: var(--fg, oklch(0.205 0.008 265)); box-shadow: var(--shadow-xs, 0 1px 2px oklch(0.2 0.01 265 / 0.06)); font: 500 var(--text-xs, 0.875rem) / 1 var(--font-sans, \"Geist\", ui-sans-serif, system-ui, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif); cursor: pointer; } @media (hover: hover) { .ds-notice button:hover { background: var(--hover, oklch(0.948 0.004 265)); } } .ds-notice button:focus-visible { outline: 2px solid var(--ring, oklch(0.58 0.15 258)); outline-offset: 2px; }"
     }
   ],
   "narrative": {
     "northStar": "The Day as a Departures Board",
-    "overview": "MIA++ reads like a station board for a student's day. Classes and deadlines run as rows of time, course line, room plate and live status; the next departure is lit in the accent blue, and the day is drawn to scale above the board with a live now cursor. Today, the five Schedule views, Assignments, Presensi and Record all reuse the same parts: course lines, mono plates, the accent and hairlines on graphite.\n\nThe world is quiet and dense like an operations tool. Graphite neutrals sit at hue 265 with almost no chroma, the sidebar sits one tone deeper than the content, and primary actions are set in ink. Colour has two jobs only: the accent (now, next, focus, selection) and the twelve muted course lines. It rejects the category default of a greeting over a grid of equal stat cards.\n\nFrontmatter values are the light theme. [tokens.css](src/lib/styles/tokens.css) redefines the same names for dark (`data-theme=\"dark\"`, chosen as System, Light or Dark), `prefers-contrast: more` and `forced-colors`. [check-design-tokens.mjs](scripts/check-design-tokens.mjs) verifies 408 contrast pairs across light, dark and both high-contrast themes (`bun run check:design`). The live catalog is `/design-system` ([+page.svelte](src/routes/design-system/+page.svelte)).",
+    "overview": "MIA++ reads like a station board for a student's day. Classes and deadlines run as rows of time, course line, room plate and live status; the next departure is lit in the accent blue, and the day is drawn to scale above the board with a live now cursor. Today, Schedule, Assignments, Materials, Presensi and Record all reuse the same parts: course tags, mono plates, the accent, and one frame with hairlines on graphite.\n\nThe world is quiet and set in large type. A page answers one question, and the details are a press away on a page of their own. Graphite neutrals sit at hue 265 with almost no chroma, the sidebar sits one tone deeper than the content, and primary actions are set in ink. Colour has few jobs: the accent for now, next, focus and selection; a course's colour in its tag, its meeting marks and its small blocks; and three status colours. No large box is tinted in a course colour, and no gradient or colour is there as decoration.\n\nFrontmatter values are the light theme on a desktop. [tokens.css](src/lib/styles/tokens.css) redefines the same names for dark (`data-theme=\"dark\"`, chosen as System, Light or Dark), `prefers-contrast: more` and `forced-colors`, and changes a few sizes on phones and under a finger. [check-design-tokens.mjs](scripts/check-design-tokens.mjs) verifies 424 contrast pairs across light, dark and both high-contrast themes (`bun run check:design`). The live catalog is `/design-system` ([+page.svelte](src/routes/design-system/+page.svelte)).\n\nThe styles are four plain files and no utility classes. [reset.css](src/lib/styles/reset.css) takes away what browsers add, [tokens.css](src/lib/styles/tokens.css) holds the values, [app.css](src/lib/styles/app.css) holds the shared classes and the motion grammar, and [overlays.css](src/lib/styles/overlays.css) draws dialogs, sheets, menus and tooltips; toasts are at the end of app.css. Everything else is scoped in its component.",
     "keyCharacteristics": [
       "Graphite, flat and hairline-separated, with the sidebar one tone deeper.",
       "One calm accent blue (hue 258) for now, next, focus and selection.",
       "Twelve muted course lines: one hue and one short code per course, everywhere.",
+      "One thing per page, in large type: 16px names, 30px page titles.",
+      "One frame for every list and figure, and two lines that run down the page: the inset and the keyline.",
       "Geist for UI, Geist Serif for page titles and the item in view, Geist Mono for plates and keys, tabular figures for every time.",
-      "Time drawn to scale: ribbon segments, Gantt bars and grid blocks sit at their real start and length, and grow there from their start edge.",
+      "Time drawn to scale: ribbon segments, timeline bars and grid blocks sit at their real start and length, and grow there from their start edge.",
       "Honest data state: sample, connecting, stale and failed are always visible."
     ],
     "rules": [
@@ -697,8 +743,18 @@
         "section": "colors"
       },
       {
+        "name": "The Small Colour Rule",
+        "body": "A course's colour stays in its tag, its meeting marks, its flags and the small blocks of the calendar and the day ribbon. A class that fills the width of a page, as in the Day view, is a neutral box with a tag, because a large tint shouts over the words in it.",
+        "section": "colors"
+      },
+      {
         "name": "The Ink Action Rule",
         "body": "The strongest action on a screen is ink, not colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Attendance Colour Rule",
+        "body": "One absence left or none is amber; only a course below the minimum is red, because only that one cannot be put right.",
         "section": "colors"
       },
       {
@@ -708,38 +764,70 @@
       },
       {
         "name": "The Plate Rule",
-        "body": "Geist Mono appears only on room plates, course codes and keycaps.",
+        "body": "In the interface, Geist Mono appears only on plates, course codes and keycaps. Grade letters are set as plates, and code in a Classroom page keeps the mono.",
         "section": "typography"
       },
       {
         "name": "The Serif Title Rule",
-        "body": "Geist Serif, at 400 only, names the page and the one item a view is about; figures, labels and controls stay in Geist.",
+        "body": "Geist Serif, at 400 only, names the page, the one item in view and the courses on Materials; figures, labels and controls stay in Geist.",
         "section": "typography"
       },
       {
+        "name": "The Two Lines Rule",
+        "body": "Everything in a frame starts on the inset or on the keyline, so times and tags run down one line and names down another. A page's groups are parted by `--section-gap`; a quieter column sets that token rather than a gap of its own.",
+        "section": "layout"
+      },
+      {
+        "name": "The Own Width Rule",
+        "body": "A list folds by its own width, not by the screen's, so it reads the same in a side column as on a phone. The screen's width decides the shell, the margins and what a phone leaves out.",
+        "section": "layout"
+      },
+      {
         "name": "The Grounded Page Rule",
-        "body": "Panels, boards and grids never cast a shadow at rest. Anything that does not float is separated by a hairline or a tone.",
+        "body": "Frames, boards and grids never cast a shadow. Anything that does not float is separated by a hairline or a tone.",
         "section": "elevation"
+      },
+      {
+        "name": "The Slim Control Rule",
+        "body": "Controls are drawn slim and pressed wide: the drawn size says how much a control matters, and `.tap` gives the finger its 48px.",
+        "section": "components"
+      },
+      {
+        "name": "The No Stuck Hover Rule",
+        "body": "A hover style on something that stays on screen after a press sits behind `@media (hover: hover)`, because a finger leaves the hover behind. The press itself uses `:active`.",
+        "section": "components"
+      },
+      {
+        "name": "The One Frame Rule",
+        "body": "A list and a figure stand in the same frame, and a frame never holds another. What a frame parts, it parts with a hairline, a band or a strip.",
+        "section": "components"
       }
     ],
     "dos": [
-      "**Do** give every course mark (tag, bar, block, flag, swatch) its line through `.course-tone` and `lineStyle(name)`, and call `registerCourses` with the courses on screen.",
-      "**Do** use tokens through CSS variables or the Tailwind bridge (`bg-surface`, `text-fg-muted`), add each new colour pair to `check-design-tokens.mjs`, and keep `bun run check:design` passing.",
+      "**Do** give every course mark (tag, bar, block, flag, meeting mark) its line through `.course-tone` and `lineStyle(name)`, and call `registerCourses` with the courses on screen.",
+      "**Do** use tokens through CSS variables in the component's own style, add each new colour pair to `check-design-tokens.mjs`, and keep `bun run check:design` passing.",
+      "**Do** build a list from `.rows` and `.row` and a figure from `.panel`, and place what is in them on `--inset` and `--keyline`.",
+      "**Do** give a course, or anything with more than a peek of detail, a page of its own.",
+      "**Do** put `.tap` on a control that is drawn under 48px, and put its hover style behind `@media (hover: hover)`.",
       "**Do** set every time and figure in tabular numerals and every room in a mono plate.",
       "**Do** register an icon name and weight in `phosphor-icons.mjs` before using it.",
-      "**Do** draw one value per semester as straight segments with a point per semester, never a smoothed curve; mark a reference such as the IPK with a dashed line named in the legend, and label only the latest, best and lowest values.",
-      "**Do** pair every colour state with text or a glyph (the Next tag, the check box, the live dot with \"In progress\") so it survives forced colours.",
+      "**Do** draw one value per semester as straight segments with a point per semester, never a smoothed curve; mark a reference such as the IPK with a dashed line that is named, and label only the latest, best and lowest values.",
+      "**Do** pair every colour state with text or a glyph (the Next chip, the check box, the words beside the meeting marks) so it survives forced colours.",
       "**Do** label sample data as sample, call an elapsed deadline \"Passed\", and say when data is stale along with how to recover.",
       "**Do** multiply every motion distance by `--move`, so reduced motion keeps the fade and drops the movement."
     ],
     "donts": [
-      "**Don't** use the accent blue for decoration, categories, charts, navigation or primary buttons.",
+      "**Don't** use the accent blue for decoration, categories, navigation or primary buttons.",
+      "**Don't** tint a large box in a course colour, and don't use a colourful gradient or gradient text.",
       "**Don't** give a course a hue in the accent's blue range (240–275) or the warm range 20–70.",
       "**Don't** colour a course with a status colour or a status with a course hue.",
-      "**Don't** put a shadow on a resting panel, board or grid; use a hairline or a tone.",
-      "**Don't** add type sizes, radii or durations outside the scales and the motion grammar, or type that scales with the viewport.",
+      "**Don't** put a list beside a panel with the details of its rows, or a card inside a card.",
+      "**Don't** put a shadow on a resting frame, board or grid; use a hairline or a tone.",
+      "**Don't** set a small label over a heading, or a bar down one side of a box; the heading and the frame already say it.",
+      "**Don't** add utility classes, type sizes, radii or durations outside the scales, or type that scales with the viewport.",
+      "**Don't** stretch a button wider than its words on a page.",
       "**Don't** use icons from another set, an icon font or emoji.",
-      "**Don't** write \"Overdue\": Classroom does not report submissions, so MIA++ cannot know."
+      "**Don't** write \"Overdue\". Show \"Not submitted\" or \"Submitted\" only when Classroom reported the assignment's status; when it did not, show no status rather than a guess."
     ]
   }
 }
