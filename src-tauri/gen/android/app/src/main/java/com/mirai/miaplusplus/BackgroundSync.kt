@@ -3,7 +3,6 @@ package com.mirai.miaplusplus
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -237,7 +236,6 @@ object BackgroundSync {
 
   /** The app's reminder channel, as notifications.svelte.ts creates it. */
   private fun ensureChannel(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val system = context.getSystemService(NotificationManager::class.java) ?: return
     if (system.getNotificationChannel(CHANNEL) != null) return
     system.createNotificationChannel(

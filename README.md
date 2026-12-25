@@ -27,7 +27,7 @@ Download the file for your system from the [latest release](https://github.com/m
 | Windows 10, 11 | `MIA++_*_x64-setup.exe` | Installs for your user, without admin rights. There is also a portable `.zip`. |
 | macOS 13.3 or later | `MIA++_*_universal.dmg` | Runs on Apple Silicon and Intel. |
 | Linux | `MIA++_*_amd64.AppImage` or `.deb` | Needs WebKitGTK 4.1 and a keyring, such as GNOME Keyring or KWallet. The AppImage also needs FUSE 2. |
-| Android 7 or later | `MIA++_*_android.apk` | Allow installing from your browser when Android asks. |
+| Android 8 or later | `MIA++_*_android.apk` | Allow installing from your browser when Android asks. |
 
 The builds do not carry a paid Windows or Apple certificate, so both systems warn you the first time. Each release explains how to get past that, step by step.
 

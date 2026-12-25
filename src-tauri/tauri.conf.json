@@ -68,6 +68,9 @@
       "entitlements": "./Entitlements.plist",
       "minimumSystemVersion": "13.3"
     },
+    "android": {
+      "minSdkVersion": 26
+    },
     "createUpdaterArtifacts": true
   },
   "plugins": {

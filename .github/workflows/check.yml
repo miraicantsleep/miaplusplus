@@ -157,7 +157,7 @@ jobs:
       - name: Clippy for Android
         run: |
           ndk="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC_aarch64_linux_android="$ndk/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$ndk/aarch64-linux-android26-clang"
           export AR_aarch64_linux_android="$ndk/llvm-ar"
           cargo clippy --locked --manifest-path src-tauri/Cargo.toml \
             --target aarch64-linux-android --all-targets -- -D warnings

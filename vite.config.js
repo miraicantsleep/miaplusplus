@@ -25,6 +25,12 @@ export default defineConfig(() => ({
     ],
   },
 
+  build: {
+    // The oldest web engines MIA++ runs in: Android's WebView by
+    // static/engine-check.js, macOS by the version tauri.conf.json asks for.
+    target: ["chrome111", "safari16.4"],
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors
