@@ -1154,7 +1154,9 @@ export class Workspace {
     });
 
     // A desktop app can sit in the tray for days, and its reminders come from
-    // what it has loaded. On Android the background check covers that time.
+    // what it has loaded. macOS would put such a page to sleep, which
+    // backgroundThrottling in tauri.conf.json stops. On Android the background
+    // check covers that time.
     $effect(() => {
       if (android || this.demo || !this.signedIn) return;
       const timer = setInterval(() => {
