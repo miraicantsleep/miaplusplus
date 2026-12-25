@@ -161,14 +161,14 @@
           {#if auth.status.state === "signing_in"}
             <Button
               size="lg"
-              variant="ghost"
+              variant="secondary"
               onclick={() => auth.action("auth_cancel_login")}
               >{t("Cancel")}</Button
             >
           {:else if auth.status.state === "error" && auth.native}
             <Button
               size="lg"
-              variant="ghost"
+              variant="secondary"
               onclick={() => auth.action("auth_forget_session")}
               >{t("Clear saved sign-in")}</Button
             >
@@ -461,10 +461,6 @@
     h1 {
       font-size: var(--text-xl);
       line-height: 1.15;
-    }
-    /* The way in runs the width of the screen, under the thumb. */
-    .actions > :global(.btn) {
-      flex: 1 1 100%;
     }
     /* The credit takes a line more here. */
     :global(:root[data-theme="dark"]) .campus img.dark {
