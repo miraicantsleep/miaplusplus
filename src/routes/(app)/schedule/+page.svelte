@@ -466,7 +466,7 @@
 
 <style>
   .schedule {
-    --page-edge: var(--page-gutter);
+    --page-end: var(--page-gutter);
     container: schedule / inline-size;
     /* A period sliding in from the side makes nothing to scroll to. Not
        `overflow-x`: Safari 16 paints nothing in a box clipped one way. */

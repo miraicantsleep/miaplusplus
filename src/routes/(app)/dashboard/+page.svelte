@@ -162,6 +162,10 @@
 </div>
 
 <style>
+  /* The day beside its deadlines: wider than this they drift apart. */
+  .page-body {
+    --page-end: max(var(--page-gutter), calc(100% - 96rem));
+  }
   .section > .more {
     justify-self: start;
   }

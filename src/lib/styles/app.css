@@ -191,13 +191,13 @@
   text-decoration: line-through;
   text-decoration-color: color-mix(in oklab, currentColor 60%, transparent);
 }
-/* A page is one column, centred in what the sidebar leaves; the page's
-   header and toolbar keep to the same edges. */
+/* A page starts beside the sidebar; its header and toolbar keep to the same
+   edges. */
 .page-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--section-gap);
-  padding: var(--space-8) var(--page-edge) 0;
+  padding: var(--space-8) var(--page-end) 0 var(--page-edge);
 }
 @media (max-width: 47.99rem) {
   .page-body {

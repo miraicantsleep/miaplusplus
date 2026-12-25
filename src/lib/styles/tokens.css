@@ -169,7 +169,7 @@
   --section-gap: var(--space-8);
   --sidebar-width: 16.5rem;
   --sidebar-rail: 4.5rem;
-  --page-width: 70rem;
+  --page-width: 128rem;
   --topbar-height: 3.5rem;
   --tabbar-height: 4rem;
   /* Smallest target under a coarse pointer (Material's 48dp). */

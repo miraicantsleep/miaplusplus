@@ -383,7 +383,7 @@ Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced w
 
 ## Layout
 
-- **Page:** one column, at most `--page-width` (70rem), centred in what the sidebar leaves. The header, the toolbar and `.page-body` all pad by `--page-edge`, which is the gutter (`--page-gutter`, 32px, 16px on phones) or what centring leaves, so they share one left edge. Only Schedule uses the whole window, and a Classroom page is read in a 48rem column.
+- **Page:** starts beside the sidebar and is at most `--page-width` (128rem) wide, Today 96rem. The header, the toolbar and `.page-body` all pad by `--page-edge` (the gutter, `--page-gutter`: 32px, 16px on phones) and `--page-end` (the gutter, or what the width leaves), so they share both edges. Only Schedule always uses the whole window, and a Classroom page is read in a centred 48rem column.
 - **One thing per page:** a list never stands beside a panel with the details of its rows. A course has a page of its own in Materials and in Presensi, with a dropdown in its heading to switch course ([CourseSwitcher.svelte](src/lib/components/course/CourseSwitcher.svelte)), and one item is a peek in a sheet.
 - **Two columns** (`.split`): what the page is about, and what stands beside it, 19–21rem wide, where the split itself is at least 64rem wide; Today's stands beside from 58rem, so the window the app opens with shows both. Otherwise one follows the other.
 - **Groups:** `.page-body` and `.split` part their groups by `--section-gap` (32px, 40px on phones). Inside a `.section` the heading stands 12px above what it holds.
