@@ -903,6 +903,30 @@ describe("the Classroom course list", () => {
   });
 });
 
+describe("a downloaded update", () => {
+  it("is mentioned once the window is in front, and only once", async () => {
+    const { wait, focus, toasts } = await launch(
+      script,
+      ({ updates }) => updates.mount(),
+      {
+        answers: {
+          desktop_update_supported: true,
+          desktop_update_check: "1.0.0",
+        },
+      },
+    );
+    await wait(minute);
+    expect(toasts).toEqual([]);
+
+    await focus();
+    await focus();
+    await wait(2 * hour);
+    expect(toasts).toEqual([
+      "Update ready MIA++ 1.0.0 installs when you quit the app.",
+    ]);
+  });
+});
+
 describe("the rest of the store", () => {
   it("gives classes the first colours, before other Classroom courses", async () => {
     const names = ["Jaringan Komputer", "Basis Data Lanjut"];

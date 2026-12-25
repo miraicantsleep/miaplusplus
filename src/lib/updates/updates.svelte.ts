@@ -140,28 +140,36 @@ class AppUpdates {
         android &&
         (await invoke<boolean>("android_update_silent").catch(() => false));
       this.phase = { kind: "ready", version, restarting: false, silent };
-      if (background && this.#notifiedVersion !== version && !this.open) {
-        this.#notifiedVersion = version;
-        toast.info(t("Update ready"), {
-          description: android
-            ? silent
-              ? t("MIA++ {version} installs when you leave the app.", {
-                  version,
-                })
-              : t("MIA++ {version} is ready to install.", { version })
-            : t("MIA++ {version} installs when you quit the app.", {
-                version,
-              }),
-          action: {
-            label: android ? t("Update now") : t("Restart now"),
-            onClick: () => this.restart(),
-          },
+      if (!background) return;
+      // The notice stays for seconds, and the window may be in the tray.
+      if (android || document.hasFocus()) this.#announce();
+      else
+        window.addEventListener("focus", () => this.#announce(), {
+          once: true,
         });
-      }
     } catch {
       // A background check that fails stays quiet; the next one retries.
       this.phase = background ? before : { kind: "failed" };
     }
+  }
+
+  #announce() {
+    if (this.phase.kind !== "ready" || this.phase.restarting || this.open)
+      return;
+    const { version, silent } = this.phase;
+    if (this.#notifiedVersion === version) return;
+    this.#notifiedVersion = version;
+    toast.info(t("Update ready"), {
+      description: android
+        ? silent
+          ? t("MIA++ {version} installs when you leave the app.", { version })
+          : t("MIA++ {version} is ready to install.", { version })
+        : t("MIA++ {version} installs when you quit the app.", { version }),
+      action: {
+        label: android ? t("Update now") : t("Restart now"),
+        onClick: () => this.restart(),
+      },
+    });
   }
 
   async restart() {

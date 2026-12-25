@@ -4,6 +4,7 @@
  */
 export { AuthSession } from "$lib/auth.svelte";
 export { courseLine } from "$lib/components/course/courses.svelte";
+export { updates } from "$lib/updates/updates.svelte";
 export { DashboardSource } from "../source.svelte";
 export { Workspace } from "../workspace.svelte";
 

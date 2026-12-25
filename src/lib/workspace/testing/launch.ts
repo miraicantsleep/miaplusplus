@@ -129,6 +129,8 @@ export async function launch<T>(
   const calls: { command: string; args: Args }[] = [];
   const notified: string[] = [];
   const toasts: string[] = [];
+  const toast = (title: string, { description = "" } = {}) =>
+    toasts.push(`${title} ${description}`.trim());
   const replies = { ...quiet, ...answers };
   const storage = new Map(Object.entries(saved));
   const page = Object.assign(new EventTarget(), {
@@ -145,10 +147,11 @@ export async function launch<T>(
     "window",
     Object.assign(new EventTarget(), {
       crypto,
-      toast: {
-        error: (title: string, { description = "" } = {}) =>
-          toasts.push(`${title} ${description}`.trim()),
-      },
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+      toast: { error: toast, info: toast },
       Notification: class {
         static permission = "granted";
         constructor(title: string) {
