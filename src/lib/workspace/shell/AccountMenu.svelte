@@ -532,6 +532,12 @@
     width: 19rem;
     scroll-padding-bottom: 9rem;
   }
+  /* At the height the app opens with, slimmer rows let the whole menu fit. */
+  @media (max-height: 56rem) and (pointer: fine) {
+    :global(.account-menu .ui-menu-item) {
+      min-height: var(--control-md);
+    }
+  }
   .menu-end {
     position: sticky;
     bottom: calc(var(--space-1-5) * -1);
