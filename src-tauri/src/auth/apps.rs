@@ -42,6 +42,15 @@ const NETWORK_ERROR: &str = "Check your connection and retry.";
 const RETRY_WAITS: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(1500)];
 /// The longest `Retry-After` a busy server can ask for before we give up.
 const RETRY_AFTER_CAP: Duration = Duration::from_secs(5);
+const TIMED_OUT: &str = "ITS took too long to answer. Please try again.";
+const TOO_LARGE: &str = "ITS sent an answer that is too large to read.";
+const UNREADABLE: &str = "ITS sent an answer that could not be read.";
+/// How long one download may take. The largest file allowed needs minutes
+/// on a phone connection, so what ends a download early is
+/// `DOWNLOAD_STALL` without a single byte, not its total time.
+const DOWNLOAD_TIME: Duration = Duration::from_secs(15 * 60);
+const DOWNLOAD_STALL: Duration = Duration::from_secs(30);
+const DOWNLOAD_TIMED_OUT: &str = "The download timed out. Check your connection and try again.";
 /// Edge on Windows, used until the webview reports its own user agent.
 const FALLBACK_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0";
 /// The app webview's own user agent, so requests read as its browser.
@@ -75,6 +84,11 @@ fn browser_agent() -> String {
         .unwrap_or_else(|| FALLBACK_AGENT.to_owned())
 }
 pub(super) const LOGIN_REQUIRED: &str = "ITS sign-in is required. Please sign in again.";
+/// Sign-in stopped where ITS normally goes on. The student reads one plain
+/// sentence; the step in it tells whoever gets the report where to look.
+pub(super) fn unfinished(step: impl std::fmt::Display) -> String {
+    format!("ITS sign-in did not finish ({step}). Try again.")
+}
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -148,6 +162,10 @@ impl Handoff {
 pub(super) struct Context {
     cancel: CancellationToken,
     deadline: tokio::time::Instant,
+    /// The longest any single wait may take, when that is limited too.
+    stall: Option<Duration>,
+    /// What the student reads when the time is up.
+    timed_out: &'static str,
 }
 #[derive(Default)]
 struct ScopedJar(Jar);
@@ -184,6 +202,18 @@ impl Context {
         Self {
             cancel,
             deadline: tokio::time::Instant::now() + Duration::from_secs(90),
+            stall: None,
+            timed_out: TIMED_OUT,
+        }
+    }
+    /// The same work with the time a file download needs. Signing out still
+    /// cancels it.
+    pub(super) fn for_download(&self) -> Self {
+        Self {
+            cancel: self.cancel.clone(),
+            deadline: tokio::time::Instant::now() + DOWNLOAD_TIME,
+            stall: Some(DOWNLOAD_STALL),
+            timed_out: DOWNLOAD_TIMED_OUT,
         }
     }
     fn check(&self) -> AuthResult<()> {
@@ -191,15 +221,29 @@ impl Context {
             return Err("Connection cancelled.".into());
         }
         if tokio::time::Instant::now() >= self.deadline {
-            return Err("ITS authentication timed out. Please retry.".into());
+            return Err(self.timed_out.into());
         }
         Ok(())
+    }
+    /// The time that is left in total.
+    fn time_left(&self) -> Duration {
+        self.deadline
+            .saturating_duration_since(tokio::time::Instant::now())
     }
     async fn wait<T>(
         &self,
         future: impl Future<Output = Result<T, reqwest::Error>>,
     ) -> AuthResult<T> {
-        self.attempt(future).await?.map_err(network_error)
+        self.attempt(future)
+            .await?
+            .map_err(|error| self.network_error(error))
+    }
+    fn network_error(&self, error: reqwest::Error) -> String {
+        if error.is_timeout() {
+            self.timed_out.into()
+        } else {
+            NETWORK_ERROR.into()
+        }
     }
     /// Like `wait`, but hands back the request error itself so the caller
     /// can tell a dropped connection from anything else.
@@ -209,14 +253,18 @@ impl Context {
     ) -> AuthResult<Result<T, reqwest::Error>> {
         self.race(future).await
     }
-    /// Awaits `future`, stopping early if cancelled or past the deadline.
+    /// Awaits `future`, stopping early if cancelled, past the deadline, or
+    /// past the limit for a single wait.
     pub(super) async fn race<T>(&self, future: impl Future<Output = T>) -> AuthResult<T> {
         self.check()?;
+        let until = self.stall.map_or(self.deadline, |stall| {
+            self.deadline.min(tokio::time::Instant::now() + stall)
+        });
         tokio::select! {
             biased;
             _ = self.cancel.cancelled() => Err("Connection cancelled.".into()),
-            result = tokio::time::timeout_at(self.deadline, future) => result
-                .map_err(|_| "ITS authentication timed out. Please retry.".into()),
+            result = tokio::time::timeout_at(until, future) => result
+                .map_err(|_| self.timed_out.into()),
         }
     }
     /// Sleeps for `delay`, unless cancelled or past the deadline first.
@@ -225,17 +273,9 @@ impl Context {
         tokio::select! {
             biased;
             _ = self.cancel.cancelled() => Err("Connection cancelled.".into()),
-            _ = tokio::time::sleep_until(self.deadline) => Err("ITS authentication timed out. Please retry.".into()),
+            _ = tokio::time::sleep_until(self.deadline) => Err(self.timed_out.into()),
             _ = tokio::time::sleep(delay) => Ok(()),
         }
-    }
-}
-
-fn network_error(error: reqwest::Error) -> String {
-    if error.is_timeout() {
-        "ITS authentication timed out. Please retry.".into()
-    } else {
-        NETWORK_ERROR.into()
     }
 }
 
@@ -292,6 +332,9 @@ pub struct Connection {
     /// one request per session at a time, and the calendars take seconds,
     /// so on their own session they no longer hold up page reads.
     pub(super) calendar: Option<CalendarSession>,
+    /// A server on this machine that gets the requests instead of ITS.
+    #[cfg(test)]
+    stand_in: Option<Url>,
 }
 
 /// The calendar session, signing in alongside the main one; `None` when
@@ -332,12 +375,13 @@ pub(super) struct Memo {
 
 impl Memo {
     /// Clears Classroom snapshots on an explicit refresh while keeping `forums`,
-    /// which are incrementally revalidated via Moodle's `core_course_get_updates_since`.
+    /// which are incrementally revalidated via Moodle's `core_course_get_updates_since`,
+    /// and work already submitted, whose page would only say so again.
     pub(super) fn clear_classroom_refresh(&mut self) {
         self.courses = None;
         self.pages.clear();
         self.states.clear();
-        self.statuses.clear();
+        self.statuses.retain(|_, (_, fact)| fact.submitted());
         self.materials = None;
         self.months = None;
     }
@@ -380,6 +424,8 @@ impl Connection {
             inflight_months: tokio::sync::Mutex::new(()),
             inflight_dashboard: tokio::sync::Mutex::new(()),
             calendar: None,
+            #[cfg(test)]
+            stand_in: None,
         })
     }
     fn url(&self, path: &str) -> Url {
@@ -407,10 +453,15 @@ impl Connection {
         let request = request
             .header(USER_AGENT, browser_agent())
             .build()
-            .map_err(|_| "Invalid authentication request.")?;
+            .map_err(|_| "Could not complete this action. Please retry.")?;
         if !trusted_redirect(request.url(), &self.origin) {
-            return Err("Unexpected authentication endpoint.".into());
+            return Err("Could not complete this action. Please retry.".into());
         }
+        #[cfg(test)]
+        let request = match &self.stand_in {
+            Some(server) => stand_in::divert(request, server),
+            None => request,
+        };
         let retry = reads_only || request.method() == Method::GET;
         send_with_retries(&self.client, request, context, retry).await
     }
@@ -473,9 +524,9 @@ impl Connection {
                     .headers()
                     .get(LOCATION)
                     .and_then(|h| h.to_str().ok())
-                    .ok_or("ITS did not return a sign-in redirect.")?;
+                    .ok_or_else(|| unfinished("redirect"))?;
                 (
-                    source.join(location).map_err(|_| "Invalid ITS redirect.")?,
+                    source.join(location).map_err(|_| unfinished("redirect"))?,
                     None,
                 )
             } else if response.status().is_success()
@@ -486,13 +537,13 @@ impl Connection {
                 let (target, fields) = oidc_form(&body, &source, &self.origin)?;
                 (target, Some(fields))
             } else {
-                return Err("The app did not complete ITS sign-in.".into());
+                return Err(unfinished(response.status().as_u16()));
             };
             if provider_authorize(&next) {
                 return Ok(Handoff::SignInRequired);
             }
             if !trusted_redirect(&next, &self.origin) {
-                return Err("Unexpected ITS sign-in redirect.".into());
+                return Err(unfinished("redirect target"));
             }
             if next.origin() == self.origin.origin()
                 && next.path() == landing
@@ -518,16 +569,32 @@ impl Connection {
             return Err("ITS account verification failed. Please retry.".into());
         }
         serde_json::from_slice(&read_bytes_with_limit(response, context, 128 * 1024).await?)
-            .map_err(|_| "ITS returned an invalid account response.".into())
+            .map_err(|_| unfinished("account"))
+    }
+    /// Who is signed in, from a portal that has just taken the sign-in. It
+    /// often needs a moment before it knows the account and answers 401 until
+    /// then, which says nothing against the sign-in itself.
+    async fn portal_account(&self, context: &Context) -> AuthResult<serde_json::Value> {
+        let mut pauses = [250, 1_000].into_iter();
+        loop {
+            match self.identity("/api/api/sso/get/user-info", context).await {
+                Err(error) if error == LOGIN_REQUIRED => {}
+                result => return result,
+            }
+            let Some(pause) = pauses.next() else {
+                return Err(unfinished("account"));
+            };
+            context.pause(Duration::from_millis(pause)).await?;
+        }
     }
     async fn classroom_session(&self, context: &Context) -> AuthResult<String> {
         // Read Moodle session metadata without rendering the dashboard.
         let response = self.get(self.url("/login/index.php"), context).await?;
         if response.status().as_u16() != 200 {
-            return Err(LOGIN_REQUIRED.into());
+            return Err("Classroom is unavailable. Please try again.".into());
         }
         let sesskey = moodle_sesskey(&read_body(response, context).await?)
-            .ok_or("Classroom did not return its session verification key.")?;
+            .ok_or_else(|| unfinished("session key"))?;
         // Verify the session and pre-warm the enrolled course list in one POST.
         let replies = self
             .classroom_ajax_batch(
@@ -566,7 +633,7 @@ impl Connection {
                 let _ = connection.api("/api/auth/user", context).await?;
                 let csrf = connection
                     .cookie("CSRF-TOKEN")
-                    .ok_or("MIA did not issue a CSRF token.")?;
+                    .ok_or_else(|| unfinished("token"))?;
                 let csrf = decode_cookie(&csrf)?;
                 let response = connection
                     .request(
@@ -582,17 +649,17 @@ impl Connection {
                     )
                     .await?;
                 if !response.status().is_success() {
-                    return Err("Could not start MIA sign-in.".into());
+                    return Err(unfinished(response.status().as_u16()));
                 }
                 let body: serde_json::Value =
                     serde_json::from_str(&read_body(response, context).await?)
-                        .map_err(|_| "Invalid MIA sign-in response.")?;
+                        .map_err(|_| unfinished("start"))?;
                 let next = body
                     .get("data")
                     .and_then(|v| v.as_str())
                     .and_then(|v| Url::parse(v).ok())
                     .filter(|url| trusted_redirect(url, &connection.origin))
-                    .ok_or("Invalid MIA sign-in redirect.")?;
+                    .ok_or_else(|| unfinished("start"))?;
                 connection.get(next, context).await?
             }
             App::Classroom => {
@@ -607,7 +674,7 @@ impl Connection {
             .await?
             .authenticated()?;
         if connection.cookie(app.cookie()).is_none() {
-            return Err("The app did not issue a session cookie.".into());
+            return Err(unfinished("cookie"));
         }
         if app == App::Mia {
             // Confirm identity and pre-warm the active semester id concurrently
@@ -638,7 +705,7 @@ impl Connection {
                 probe.status().as_u16(),
                 probe.headers().contains_key(LOCATION),
             ) {
-                return Err("The app still requires sign-in.".into());
+                return Err("This service still asks you to sign in.".into());
             }
             if let Ok(body) = read_body_with_limit(probe, context, 1024 * 1024).await {
                 connection.memo.lock().unwrap().skem_home = Some((std::time::Instant::now(), body));
@@ -659,12 +726,15 @@ pub async fn portal_identity(
         .follow(first, "/", context)
         .await?
         .authenticated()?;
-    connection
-        .identity("/api/api/sso/get/user-info", context)
-        .await
+    connection.portal_account(context).await
 }
+/// Whether ITS no longer takes the saved sign-in. One past its own end date
+/// needs no question.
 pub(super) async fn central_rejected(session: &Session, context: &Context) -> AuthResult<bool> {
-    let connection = Connection::new(session, PORTAL)?;
+    let connection = match Connection::new(session, PORTAL) {
+        Err(error) if error == LOGIN_REQUIRED => return Ok(true),
+        connection => connection?,
+    };
     let first = connection.get(connection.url("/api/auth"), context).await?;
     Ok(connection.follow(first, "/", context).await? == Handoff::SignInRequired)
 }
@@ -807,7 +877,7 @@ pub(super) async fn read_bytes_with_limit(
         .content_length()
         .is_some_and(|length| length > max_body as u64)
     {
-        return Err("Authentication response is too large.".into());
+        return Err(TOO_LARGE.into());
     }
     let initial_cap = response
         .content_length()
@@ -815,7 +885,7 @@ pub(super) async fn read_bytes_with_limit(
     let mut body = Vec::with_capacity(initial_cap);
     while let Some(chunk) = context.wait(response.chunk()).await? {
         if body.len() + chunk.len() > max_body {
-            return Err("Authentication response is too large.".into());
+            return Err(TOO_LARGE.into());
         }
         body.extend_from_slice(&chunk);
     }
@@ -827,7 +897,7 @@ async fn read_body_with_limit(
     max_body: usize,
 ) -> AuthResult<String> {
     let body = read_bytes_with_limit(response, context, max_body).await?;
-    String::from_utf8(body).map_err(|_| "Authentication response is not UTF-8.".into())
+    String::from_utf8(body).map_err(|_| UNREADABLE.into())
 }
 /// Sends `request`, and when `retry` allows, tries again up to twice after a
 /// dropped connection or a busy reply. The last answer or error is returned.
@@ -852,7 +922,7 @@ async fn send_with_retries(
             }
             Ok(response) => return Ok(response),
             Err(error) if spare.is_some() && transient(&error) => context.pause(wait).await?,
-            Err(error) => return Err(network_error(error)),
+            Err(error) => return Err(context.network_error(error)),
         }
         request = spare;
     }
@@ -865,7 +935,7 @@ fn decode_cookie(raw: &str) -> AuthResult<String> {
     Url::parse(&format!("https://localhost/?{encoded}"))
         .ok()
         .and_then(|url| url.query_pairs().next().map(|(_, v)| v.into_owned()))
-        .ok_or("Invalid CSRF cookie.".into())
+        .ok_or_else(|| unfinished("token"))
 }
 fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(String, String)>)> {
     let document = Html::parse_document(body);
@@ -874,12 +944,12 @@ fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(St
     let form = document
         .select(forms)
         .next()
-        .ok_or("ITS did not return an OIDC callback.")?;
+        .ok_or_else(|| unfinished("callback"))?;
     let target = form
         .value()
         .attr("action")
         .and_then(|a| source.join(a).ok())
-        .ok_or("Invalid OIDC callback.")?;
+        .ok_or_else(|| unfinished("callback"))?;
     if !form
         .value()
         .attr("method")
@@ -889,7 +959,7 @@ fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(St
         || target.query().is_some()
         || !trusted_redirect(&target, origin)
     {
-        return Err("Unexpected OIDC callback target.".into());
+        return Err(unfinished("callback target"));
     }
     let fields: Vec<_> = form
         .select(inputs)
@@ -909,9 +979,95 @@ fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(St
                 != 1
         })
     {
-        return Err("Invalid OIDC callback fields.".into());
+        return Err(unfinished("callback fields"));
     }
     Ok((target, fields))
+}
+
+/// A server on this machine that answers in place of ITS, so tests can make
+/// the app's real requests without any of them leaving it.
+#[cfg(test)]
+mod stand_in {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    /// Starts a server that hands each request, as its path with the query
+    /// and its body, to `answer`, which writes the whole response.
+    pub(super) fn serve(
+        answer: impl Fn(&str, &str, &mut TcpStream) + Send + Sync + 'static,
+    ) -> Url {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let answer = Arc::new(answer);
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let answer = Arc::clone(&answer);
+                std::thread::spawn(move || {
+                    if let Some((path, body)) = request(&stream) {
+                        answer(&path, &body, &mut stream);
+                    }
+                });
+            }
+        });
+        url
+    }
+    fn request(stream: &TcpStream) -> Option<(String, String)> {
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).ok()?;
+        let path = line.split(' ').nth(1)?.to_owned();
+        let mut length = 0;
+        loop {
+            line.clear();
+            reader.read_line(&mut line).ok()?;
+            match line.trim_end().split_once(':') {
+                Some((name, value)) if name.eq_ignore_ascii_case("content-length") => {
+                    length = value.trim().parse().ok()?;
+                }
+                Some(_) => {}
+                None => break,
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).ok()?;
+        Some((path, String::from_utf8(body).ok()?))
+    }
+    /// Sends `head`, a status with any extra headers, then the body.
+    pub(super) fn reply(stream: &mut TcpStream, head: &str, body: &str) {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+    }
+    /// A signed-in Classroom connection that sends its requests to `server`.
+    /// Its client ends a request after `limit`, as the app's does after 20
+    /// seconds.
+    pub(super) fn classroom(server: Url, limit: Duration) -> Connection {
+        let session = Session {
+            version: 1,
+            cookies: vec![(SSO.into(), "session=test-only; Path=/; Secure".into())],
+        };
+        let mut connection = Connection::new(&session, App::Classroom.origin()).unwrap();
+        connection.client = Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .timeout(limit)
+            .build()
+            .unwrap();
+        connection.classroom_key = Some("key".into());
+        connection.stand_in = Some(server);
+        connection
+    }
+    /// The same request, for the stand-in instead of ITS.
+    pub(super) fn divert(mut request: Request, server: &Url) -> Request {
+        let url = request.url_mut();
+        url.set_scheme(server.scheme()).unwrap();
+        url.set_host(server.host_str()).unwrap();
+        url.set_port(server.port()).unwrap();
+        request
+    }
 }
 
 #[cfg(test)]
@@ -1012,8 +1168,8 @@ mod tests {
     }
     fn test_context() -> Context {
         Context {
-            cancel: CancellationToken::new(),
             deadline: tokio::time::Instant::now() + Duration::from_secs(20),
+            ..Context::new(CancellationToken::new())
         }
     }
     fn plain_client() -> Client {
@@ -1088,15 +1244,10 @@ mod tests {
             .await
             .unwrap();
         let context = Context {
-            cancel: CancellationToken::new(),
             deadline: tokio::time::Instant::now() + Duration::from_millis(10),
+            ..Context::new(CancellationToken::new())
         };
-        assert!(
-            read_body(response, &context)
-                .await
-                .unwrap_err()
-                .contains("timed out")
-        );
+        assert_eq!(read_body(response, &context).await.unwrap_err(), TIMED_OUT);
         server.join().unwrap();
     }
     #[tokio::test]
@@ -1110,11 +1261,11 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert!(
+        assert_eq!(
             read_body(response, &Context::new(CancellationToken::new()))
                 .await
-                .unwrap_err()
-                .contains("too large")
+                .unwrap_err(),
+            TOO_LARGE
         );
         server.join().unwrap();
     }
@@ -1149,19 +1300,71 @@ mod tests {
             .unwrap();
         assert_eq!(result.unwrap_err(), "Connection cancelled.");
     }
+    #[test]
+    fn downloads_get_minutes_but_not_without_receiving_anything() {
+        let context = Context::new(CancellationToken::new());
+        let download = context.for_download();
+        assert!(download.time_left() > Duration::from_secs(14 * 60));
+        assert_eq!(download.stall, Some(Duration::from_secs(30)));
+        assert!(context.time_left() <= Duration::from_secs(90));
+        assert_eq!(context.stall, None);
+    }
     #[tokio::test]
     async fn expired_deadlines_never_start_io() {
         let context = Context {
-            cancel: CancellationToken::new(),
             deadline: tokio::time::Instant::now() - Duration::from_secs(1),
+            ..Context::new(CancellationToken::new())
         };
-        assert!(
+        assert_eq!(
             context
                 .wait(std::future::pending::<Result<(), reqwest::Error>>())
                 .await
-                .unwrap_err()
-                .contains("timed out")
+                .unwrap_err(),
+            TIMED_OUT
         );
+    }
+    #[tokio::test]
+    async fn the_portal_gets_a_moment_before_it_knows_the_account() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        // How often it answers 401 before it knows who signed in.
+        for (unready, known) in [(2, true), (9, false)] {
+            let asked = Arc::new(AtomicUsize::new(0));
+            let count = Arc::clone(&asked);
+            let server = stand_in::serve(move |path, _, stream| {
+                assert_eq!(path, "/api/api/sso/get/user-info");
+                if count.fetch_add(1, SeqCst) < unready {
+                    stand_in::reply(stream, "401 Unauthorized", "");
+                } else {
+                    stand_in::reply(stream, "200 OK", r#"{"preferred_username":"student"}"#);
+                }
+            });
+            let account = stand_in::classroom(server, Duration::from_secs(20))
+                .portal_account(&test_context())
+                .await;
+            assert_eq!(asked.load(SeqCst), 3);
+            if known {
+                assert_eq!(account.unwrap()["preferred_username"], "student");
+            } else {
+                // Not `LOGIN_REQUIRED`, which would end the sign-in.
+                assert_eq!(account.unwrap_err(), unfinished("account"));
+            }
+        }
+    }
+    #[tokio::test]
+    async fn a_sign_in_past_its_own_end_date_is_over_without_asking_its() {
+        let session = Session {
+            version: 1,
+            cookies: vec![(SSO.into(), "session=test; Max-Age=0".into())],
+        };
+        // The time is up already, so a request would end in an error.
+        let mut context = test_context();
+        context.deadline = tokio::time::Instant::now();
+        assert_eq!(central_rejected(&session, &context).await, Ok(true));
+        let signed_out =
+            super::super::logout::invalidate(Arc::new(session.clone()), CancellationToken::new());
+        assert_eq!(signed_out.await, Ok(()));
+        let service = Connection::connect(App::Mia, &session, "student", CancellationToken::new());
+        assert_eq!(service.await.err().as_deref(), Some(LOGIN_REQUIRED));
     }
     #[test]
     fn only_the_expected_microsoft_handoff_proves_rejection() {

@@ -1,4 +1,6 @@
-use crate::release_feed::{self, CHECK_ERROR, MAX_RELEASES_TO_PROBE};
+use crate::release_feed::{
+    self, CHECK_ERROR, DOWNLOAD_TIMEOUT, MAX_RELEASES_TO_PROBE, STALL_TIMEOUT,
+};
 use semver::Version;
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow, ipc::Channel};
@@ -55,7 +57,13 @@ async fn check_release(
     let Ok(builder) = app.updater_builder().endpoints(vec![manifest]) else {
         return ReleaseCheck::Failed;
     };
-    let Ok(updater) = builder.timeout(Duration::from_secs(20)).build() else {
+    // The timeout covers this check only; the client setup is used again for
+    // the download, which is where a stall matters.
+    let Ok(updater) = builder
+        .timeout(Duration::from_secs(20))
+        .configure_client(|client| client.read_timeout(STALL_TIMEOUT))
+        .build()
+    else {
         return ReleaseCheck::Failed;
     };
     match updater.check().await {
@@ -194,7 +202,7 @@ pub async fn desktop_update_check(
         };
     };
     let _ = progress.send(());
-    update.timeout = Some(Duration::from_secs(300));
+    update.timeout = Some(DOWNLOAD_TIMEOUT);
     let bytes = update
         .download(|_, _| {}, || {})
         .await
@@ -204,19 +212,31 @@ pub async fn desktop_update_check(
     Ok(Some(version))
 }
 
+/// Installs the downloaded update, once. A failed install keeps it, so the
+/// user can try again without another download, but not while the app is
+/// quitting: on macOS one quit can get here twice, and the second try would
+/// ask for the admin password again.
+fn install_ready<T>(
+    ready: &mut Option<T>,
+    quitting: bool,
+    install: impl FnOnce(&T) -> tauri_plugin_updater::Result<()>,
+) -> Result<(), String> {
+    let result = install(ready.as_ref().ok_or(INSTALL_ERROR)?);
+    if result.is_ok() || quitting {
+        *ready = None;
+    }
+    result.map_err(|_| INSTALL_ERROR.into())
+}
+
 fn install(state: &UpdateState, restart: bool) -> Result<(), String> {
     let mut ready = state.ready.lock().map_err(|_| INSTALL_ERROR)?;
-    let prepared = ready.as_ref().ok_or(INSTALL_ERROR)?;
-    // Take the prepared update only once. Reuse the validated download after a
-    // launch failure, without running the installer twice from competing events.
-    prepared
-        .update
-        .clone()
-        .restart_after_install(restart)
-        .install(&prepared.bytes)
-        .map_err(|_| INSTALL_ERROR)?;
-    *ready = None;
-    Ok(())
+    install_ready(&mut ready, !restart, |prepared| {
+        prepared
+            .update
+            .clone()
+            .restart_after_install(restart)
+            .install(&prepared.bytes)
+    })
 }
 
 pub fn install_on_exit(app: &AppHandle) {
@@ -262,6 +282,30 @@ mod tests {
         assert!(!is_missing_target(
             &tauri_plugin_updater::Error::EmptyEndpoints
         ));
+    }
+
+    #[test]
+    fn a_slow_but_steady_download_has_time_to_finish() {
+        // The Linux AppImage, the largest update, at 0.5 Mbit/s.
+        let seconds = 86_071_800 * 8 / 500_000;
+        assert!(DOWNLOAD_TIMEOUT.as_secs() > seconds);
+    }
+
+    #[test]
+    fn a_failed_install_is_kept_for_another_try_unless_the_app_is_quitting() {
+        let fails = |_: &&str| Err(tauri_plugin_updater::Error::EmptyEndpoints);
+        let mut ready = Some("update");
+        assert!(install_ready(&mut ready, false, fails).is_err());
+        assert_eq!(ready, Some("update"));
+        assert!(install_ready(&mut ready, true, fails).is_err());
+        assert_eq!(ready, None);
+    }
+
+    #[test]
+    fn an_update_installs_only_once() {
+        let mut ready = Some("update");
+        assert!(install_ready(&mut ready, false, |_| Ok(())).is_ok());
+        assert!(install_ready(&mut ready, true, |_| panic!("installed twice")).is_err());
     }
 
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]

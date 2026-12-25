@@ -1,8 +1,15 @@
 package com.mirai.miaplusplus
 
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -14,6 +21,10 @@ class MainActivity : TauriActivity() {
     @Volatile
     var visible = false
       private set
+
+    /** Whether the page is dark, once it has said so. It outlasts the activity,
+     *  which Android replaces after a change of font size, for example. */
+    private var darkPage: Boolean? = null
   }
 
   override fun onResume() {
@@ -27,7 +38,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
+    drawAroundPage()
     super.onCreate(savedInstanceState)
     // The app pads itself with CSS env(safe-area-inset-*), which WebView
     // reports for the system bars and cutouts from version 136. An older
@@ -50,6 +61,47 @@ class MainActivity : TauriActivity() {
       }
       passed.build()
     }
+  }
+
+  /** The page has this theme now, whatever mode the phone is in. */
+  fun showTheme(dark: Boolean) {
+    darkPage = dark
+    drawAroundPage()
+  }
+
+  /**
+   * Lets the page reach under the system bars, with icons in them that show on
+   * its theme, and gives the window behind it the same background. Until the
+   * page has said which theme that is, the phone's mode decides.
+   */
+  private fun drawAroundPage() {
+    val dark = { resources: Resources ->
+      darkPage
+        ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+          Configuration.UI_MODE_NIGHT_YES)
+    }
+    enableEdgeToEdge(
+      SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT, dark),
+      // The library's own two colours. Android 9 and older put them behind the
+      // Back and Home buttons, which would be lost on a bar in the other theme.
+      SystemBarStyle.auto(Color.argb(230, 255, 255, 255), Color.argb(128, 27, 27, 27), dark),
+    )
+    darkPage?.let { window.setBackgroundDrawable(ColorDrawable(background(it))) }
+  }
+
+  /** The app's background colour in that theme, whatever mode the phone is in. */
+  private fun background(dark: Boolean): Int {
+    val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    val themed = Configuration(resources.configuration).apply {
+      uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+    }
+    return ContextCompat.getColor(createConfigurationContext(themed), R.color.app_background)
+  }
+
+  /** Until the page is drawn, the window behind it shows instead of white. */
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.setBackgroundColor(Color.TRANSPARENT)
   }
 
   private fun webViewMajor(): Int =

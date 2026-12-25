@@ -817,6 +817,7 @@ async fn check(config: &Config) -> Report {
     let session = match super::storage::load() {
         Ok(Some(session)) => session,
         Ok(None) => return quiet("signedOut"),
+        Err(error) if error == apps::LOGIN_REQUIRED => return quiet("signedOut"),
         Err(_) => return quiet("failed"),
     };
     let cancel = CancellationToken::new();

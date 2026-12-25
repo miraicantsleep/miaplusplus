@@ -1,4 +1,6 @@
 #[cfg(target_os = "android")]
+mod android_appearance;
+#[cfg(target_os = "android")]
 mod android_background;
 #[cfg(target_os = "android")]
 mod android_downloads;
@@ -52,9 +54,10 @@ pub fn run() {
         .plugin(location::android::init())
         .plugin(android_downloads::init())
         .plugin(android_background::init())
+        .plugin(android_appearance::init())
         .manage(android_update::UpdateState::default());
     // Check-in reads the device's position. WebView2 asks Windows itself, and
-    // on Android wry asks for the location permission declared in the manifest;
+    // on Android LocationPlugin.kt asks for the permission before the page does;
     // WebKitGTK passes the request to the app and denies it when nothing
     // answers, so on Linux the main window allows geolocation on the local app
     // origin only, and nothing else.
@@ -100,6 +103,8 @@ pub fn run() {
             auth::snapshot_save,
             opener::desktop_open_url,
             #[cfg(desktop)]
+            tray::desktop_set_language,
+            #[cfg(desktop)]
             tray::desktop_set_minimize_to_tray,
             #[cfg(desktop)]
             tray::desktop_quit,
@@ -125,6 +130,8 @@ pub fn run() {
             android_background::android_background_configure,
             #[cfg(target_os = "android")]
             android_background::android_background_take,
+            #[cfg(target_os = "android")]
+            android_appearance::android_set_dark,
         ])
         .build(context)
         .expect("error while building tauri application");
@@ -138,6 +145,11 @@ pub fn run() {
                 updates::install_on_exit(_app);
             }
             tauri::RunEvent::Exit => {
+                // On macOS, Cmd+Q, the Dock, the app menu and logging out quit
+                // without the exit request above, so a downloaded update
+                // installs here instead.
+                #[cfg(target_os = "macos")]
+                updates::install_on_exit(_app);
                 tray::cleanup(_app);
             }
             #[cfg(target_os = "macos")]
@@ -150,4 +162,22 @@ pub fn run() {
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn packages_say_the_app_is_independent_and_keep_their_publisher() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let bundle = &config["bundle"];
+        let text = |key: &str| bundle[key].as_str().unwrap_or_default();
+        assert!(text("shortDescription").starts_with("Unofficial"));
+        assert!(
+            text("longDescription")
+                .contains("independent student project, not an official ITS product")
+        );
+        // The Windows installer finds an installed copy under its publisher.
+        assert!(bundle.get("publisher").is_none());
+    }
 }

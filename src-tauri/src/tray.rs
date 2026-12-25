@@ -1,7 +1,7 @@
 //! Desktop system tray icon and close-to-tray lifecycle (Discord-style).
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, Emitter, Manager, Window, WindowEvent,
+    AppHandle, Emitter, Manager, Window, WindowEvent, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -62,21 +62,29 @@ fn alt_f4_pressed() -> bool {
     false
 }
 
-pub fn setup(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open MIA++", true, None::<&str>)?;
-    let check_updates = MenuItem::with_id(
+/// The icon's menu in one of the app's two languages.
+fn menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<Wry>> {
+    let [open, check_updates, quit] = if language == "id" {
+        ["Buka MIA++", "Cek update", "Tutup MIA++"]
+    } else {
+        ["Open MIA++", "Check for updates", "Quit MIA++"]
+    };
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    Menu::with_items(
         app,
-        "check_updates",
-        "Check for Updates",
-        true,
-        None::<&str>,
-    )?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit MIA++", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &check_updates, &separator, &quit_item])?;
+        &[
+            &item("open", open)?,
+            &item("check_updates", check_updates)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("quit", quit)?,
+        ],
+    )
+}
 
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    // The page says which language it is in as soon as it has loaded.
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .menu(&menu)
+        .menu(&menu(app.handle(), "en")?)
         .tooltip("MIA++")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -132,6 +140,21 @@ pub fn desktop_quit(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), 
     crate::auth::authorize(&window)?;
     quit(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn desktop_set_language(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    language: String,
+) -> Result<(), String> {
+    crate::auth::authorize(&window)?;
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return Ok(());
+    };
+    menu(&app, &language)
+        .and_then(|menu| tray.set_menu(Some(menu)))
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

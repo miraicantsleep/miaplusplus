@@ -57,8 +57,8 @@ impl StudyTerm {
     }
 }
 
-/// MIA's transcript rows (the counted grade of each course). Only the fields needed to
-/// group semesters are read; identity fields are ignored.
+/// MIA's transcript rows (the counted grade of each course). Only the fields needed for
+/// a semester's IPS are read; identity fields are ignored.
 #[derive(Deserialize)]
 struct GradeList {
     #[serde(default)]
@@ -69,8 +69,6 @@ struct GradeList {
 struct GradeRow {
     id_smt: Option<SemesterId>,
     #[serde(deserialize_with = "optional_number", default)]
-    id_tahap_kuliah: Option<f64>,
-    #[serde(deserialize_with = "optional_number", default)]
     sks: Option<f64>,
     #[serde(deserialize_with = "optional_number", default)]
     sxn: Option<f64>,
@@ -79,10 +77,12 @@ struct GradeRow {
 }
 
 impl GradeList {
-    /// Rows grouped by (semester, study stage) as MIA's grades page does:
-    /// IPS = total grade points / total SKS, numbered in semester order.
+    /// The IPS of each semester, total grade points / total SKS, numbered in order.
+    /// MIA's grades page also splits a semester by study stage; here a first-year course
+    /// taken again counts in its own semester, as on the app's transcript page
+    /// (`bySemester` in transcript.ts), or every later semester would be numbered one up.
     fn semesters(&self) -> Vec<StudyTerm> {
-        let mut groups: Vec<((String, i64), f64, f64)> = Vec::new();
+        let mut groups: Vec<(String, f64, f64)> = Vec::new();
         for row in &self.transkrip {
             let (Some(semester), Some(sks)) = (&row.id_smt, row.sks) else {
                 continue;
@@ -94,10 +94,7 @@ impl GradeList {
             if sks <= 0.0 || !graded {
                 continue;
             }
-            let key = (
-                semester.query_value(),
-                row.id_tahap_kuliah.unwrap_or_default() as i64,
-            );
+            let key = semester.query_value();
             let sxn = row.sxn.unwrap_or_default();
             match groups.iter_mut().find(|(k, _, _)| *k == key) {
                 Some((_, total_sks, total_sxn)) => {
@@ -107,7 +104,7 @@ impl GradeList {
                 None => groups.push((key, sks, sxn)),
             }
         }
-        groups.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.cmp(&b.0.1)));
+        groups.sort_by(|a, b| a.0.cmp(&b.0));
         groups
             .into_iter()
             .enumerate()
@@ -472,7 +469,7 @@ fn check_in_body(
     longitude: f64,
 ) -> AuthResult<Value> {
     if !valid_class_id(meeting_id) {
-        return Err("This meeting cannot be checked in to.".into());
+        return Err("You can't check in to this meeting.".into());
     }
     if !matches!(mode, "L" | "D") {
         return Err("Choose offline or online attendance.".into());
@@ -533,7 +530,9 @@ fn friendly_mia_error(raw: &str) -> String {
         | "lokasi_diluar_radius"
         | "outside_radius"
         | "invalid_location"
-        | "lokasi_tidak_valid" => Some("Your location is outside the allowed area for this class."),
+        | "lokasi_tidak_valid" => Some(
+            "Your location is outside this class's area. Wait until it's found again, then try once more.",
+        ),
         "mahasiswa_tidak_terdaftar" | "tidak_terdaftar" | "mahasiswa_bukan_peserta" => {
             Some("You're not listed as a student in this class.")
         }
@@ -1118,7 +1117,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn grade_list_groups_semesters_like_mia() {
+    fn a_semester_has_one_ips_whatever_its_courses_belong_to() {
         let list: GradeList = serde_json::from_value(serde_json::json!({
             "nama": "Student", "nrp": "5025", "tgl_lahir": "2004-01-01",
             "transkrip": [
@@ -1127,6 +1126,7 @@ mod tests {
                 {"id_smt": "20231", "id_tahap_kuliah": 2, "sks": 2, "sxn": 4, "nilai_huruf": "C"},
                 {"id_smt": "20232", "id_tahap_kuliah": 2, "sks": 4, "sxn": 16, "nilai_huruf": "A"},
                 {"id_smt": 20241, "id_tahap_kuliah": 2, "sks": "3", "sxn": "9", "nilai_huruf": "B"},
+                {"id_smt": "20241", "id_tahap_kuliah": 1, "sks": 3, "sxn": 12, "nilai_huruf": "A"},
                 {"id_smt": "20241", "id_tahap_kuliah": 2, "sks": 0, "sxn": 0, "nilai_huruf": "A"},
                 {"id_smt": "20251", "id_tahap_kuliah": 2, "sks": 3, "sxn": 0, "nilai_huruf": null},
                 {"id_smt": "20251", "id_tahap_kuliah": 2, "sks": 3, "sxn": 0, "nilai_huruf": " "},
@@ -1139,8 +1139,9 @@ mod tests {
             .iter()
             .map(|t| (t.semester_tempuh.unwrap(), t.ips.unwrap()))
             .collect();
-        // 20231: 20/6 = 3.33; 20232: 23.5/7 = 3.36; 20241: 9/3 = 3.0
-        assert_eq!(out, vec![(1.0, 3.33), (2.0, 3.36), (3.0, 3.0)]);
+        // 20231: 20/6 = 3.33; 20232: 23.5/7 = 3.36; 20241: 21/6 = 3.5, with a
+        // first-year course taken again.
+        assert_eq!(out, vec![(1.0, 3.33), (2.0, 3.36), (3.0, 3.5)]);
     }
 
     #[test]
