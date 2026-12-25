@@ -19,21 +19,29 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    min-width: 2.25rem;
-    height: 1.125rem;
-    padding-inline: 0.25rem;
+    /* What stands before a name fills the column up to it. */
+    min-width: calc(var(--keyline) - var(--space-3));
+    height: 1.75rem;
+    padding-inline: var(--space-1-5);
     border-radius: var(--radius-xs);
     background: var(--course-solid);
     color: var(--cs-on);
-    font: 600 var(--text-3xs) / 1 var(--font-mono);
+    font: 600 var(--text-xs) / 1 var(--font-mono);
     letter-spacing: 0.02em;
   }
   /* Wide enough for a four-letter code (MPPL), so titles beside small tags
      share one column instead of stepping right on the longer codes. */
   .sm {
-    min-width: 2.0625rem;
-    height: 1rem;
+    min-width: 2.625rem;
+    height: 1.375rem;
+    padding-inline: var(--space-1);
     font-size: var(--text-3xs);
+  }
+  @media (max-width: 47.99rem) {
+    .md {
+      padding-inline: var(--space-1);
+      font-size: var(--text-2xs);
+    }
   }
   @media (forced-colors: active) {
     .tag {

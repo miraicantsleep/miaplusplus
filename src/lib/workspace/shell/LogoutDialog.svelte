@@ -1,48 +1,59 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/locale.svelte";
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Dialog from "$lib/components/ui/Dialog.svelte";
+  import Notice from "$lib/components/ui/Notice.svelte";
   import { getWorkspace } from "../workspace.svelte";
 
   const ws = getWorkspace();
+  /** Asked for in this dialog, so what comes of it is said here too. */
+  let asked = $state(false);
+  /** ITS ends the session a moment later. Until then the dialog stays: the
+   *  sign-in page takes its place, or it says why the session goes on. */
+  const leaving = $derived(
+    asked && (ws.auth.busy || ws.auth.status.state === "signed_out"),
+  );
+  const error = $derived(
+    asked && !leaving ? ws.auth.message || (ws.auth.status.message ?? "") : "",
+  );
+
+  // The button is off while ITS is asked, which drops the focus.
+  let confirm = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (error) confirm?.focus();
+  });
 </script>
+
+{#snippet problem()}
+  <Notice tone="danger">{serviceMessage(error)}</Notice>
+{/snippet}
 
 <Dialog
   bind:open={ws.logoutOpen}
   title={t("Log out of MIA++?")}
   description={t(
-    "Ends your myITS session and clears the saved sign-in on this device.",
+    "Ends your myITS session and removes your sign-in and saved data from this device.",
   )}
-  width="26rem"
+  width="30rem"
+  onclosed={() => (asked = leaving)}
+  children={error ? problem : undefined}
 >
   {#snippet footer()}
-    {#if ws.auth.message}<p class="error" role="alert">
-        {ws.auth.message}
-      </p>{/if}
-    <Button variant="ghost" onclick={() => (ws.logoutOpen = false)}
-      >{t("Cancel")}</Button
+    <Button
+      variant="ghost"
+      disabled={leaving}
+      onclick={() => (ws.logoutOpen = false)}>{t("Cancel")}</Button
     >
     <Button
+      bind:ref={confirm}
       variant="danger"
       icon="sign-out"
-      loading={ws.auth.status.state === "signing_out"}
+      loading={leaving}
       disabled={ws.auth.busy}
-      onclick={async () => {
-        await ws.auth.action("auth_logout");
-        if (!ws.auth.message) ws.logoutOpen = false;
-      }}
-      >{ws.auth.status.state === "signing_out"
-        ? t("Logging out…")
-        : t("Log out")}</Button
+      onclick={() => {
+        asked = true;
+        void ws.auth.action("auth_logout");
+      }}>{leaving ? t("Logging out…") : t("Log out")}</Button
     >
   {/snippet}
 </Dialog>
-
-<style>
-  .error {
-    margin: 0 auto 0 0;
-    align-self: center;
-    color: var(--danger);
-    font-size: var(--text-sm);
-  }
-</style>

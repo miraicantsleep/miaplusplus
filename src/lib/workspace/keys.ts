@@ -9,6 +9,26 @@ export function isTyping(event: KeyboardEvent): boolean {
   );
 }
 
+/**
+ * Whether a page's own shortcut may act on this key: nothing is open over
+ * the page, nobody is typing, and neither a browser shortcut nor a go-to
+ * shortcut ("G", then a letter) is under way.
+ */
+export function pageShortcut(
+  event: KeyboardEvent,
+  workspace: { overlayOpen: boolean; keyLeader: boolean },
+): boolean {
+  return !(
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    workspace.overlayOpen ||
+    workspace.keyLeader ||
+    isTyping(event)
+  );
+}
+
 export function isMac(): boolean {
   return (
     typeof navigator !== "undefined" &&

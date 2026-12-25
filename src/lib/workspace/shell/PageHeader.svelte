@@ -1,190 +1,222 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { goto } from "$app/navigation";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { pageShortcut } from "../keys";
+  import { getWorkspace } from "../workspace.svelte";
 
   /**
-   * The page's title row: a modest title, its context, and the actions that
-   * act on the whole page. Sticky so actions stay in reach while scrolling.
+   * The top of every page: its name in the display serif, one line of
+   * context, and the actions for the whole page. A page inside another one
+   * leads with the way back. The name scrolls away; a toolbar stays.
    */
   let {
     title,
+    back,
+    heading,
     context,
     actions,
     toolbar,
-    stickyToolbar = false,
   }: {
     title: string;
+    /** The page this one sits in. */
+    back?: { href: string; label: string };
+    /** Drawn as the name when it does more, such as switching course. */
+    heading?: Snippet;
     context?: Snippet;
     actions?: Snippet;
-    /** A second row for view controls, still inside the sticky header. */
+    /** Controls that stay in reach while the page scrolls under them. */
     toolbar?: Snippet;
-    /** On a phone, keep the toolbar in reach under the top bar while the
-     *  title scrolls away. */
-    stickyToolbar?: boolean;
   } = $props();
 
-  /** The title row's height: how far the header rides up before it sticks. */
-  let titleHeight = $state(0);
-  /** Whether the title has gone under the top bar, so the toolbar floats. */
+  const ws = getWorkspace();
+  let header = $state<HTMLElement>();
+  /** Whether the name has gone under the top bar, so the toolbar floats. */
   let stuck = $state(false);
-  let titleRow = $state<HTMLElement>();
 
   $effect(() => {
-    if (!stickyToolbar || !titleRow) return;
+    if (!toolbar || !header) return;
     const topBar = document.querySelector<HTMLElement>(".topbar");
     const observer = new IntersectionObserver(
       ([entry]) => (stuck = !entry.isIntersecting),
       { rootMargin: `-${topBar?.offsetHeight ?? 0}px 0px 0px 0px` },
     );
-    observer.observe(titleRow);
+    observer.observe(header);
     return () => observer.disconnect();
   });
+
+  /** The page before this one in history, where the webview can tell. */
+  function previousPath(): string | undefined {
+    const history = (
+      window as {
+        navigation?: {
+          currentEntry: { index: number } | null;
+          entries(): { url: string | null }[];
+        };
+      }
+    ).navigation;
+    const index = history?.currentEntry?.index ?? 0;
+    const url = index > 0 ? history?.entries()[index - 1]?.url : null;
+    return url ? new URL(url).pathname : undefined;
+  }
+
+  /**
+   * Steps back when the page above is the one we came from, so it opens
+   * where it was left and Android's back button never returns here.
+   */
+  function goBack(event: Event) {
+    if (!back) return;
+    event.preventDefault();
+    if (previousPath() === back.href) history.back();
+    else void goto(back.href);
+  }
+  function onclick(event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    goBack(event);
+  }
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key === "Escape" && pageShortcut(event, ws)) goBack(event);
+  }
 </script>
 
 <svelte:head><title>{title} · MIA++</title></svelte:head>
+<svelte:window {onkeydown} />
 
-<header
-  class="page-header"
-  class:sticky-toolbar={stickyToolbar && !!toolbar}
-  class:stuck
-  style:--title-height={stickyToolbar ? `${titleHeight}px` : undefined}
->
-  <div class="row" bind:this={titleRow} bind:offsetHeight={titleHeight}>
-    <div class="heading">
-      <h1 id="page-title" tabindex="-1">{title}</h1>
-      {#if context}<p class="context">{@render context()}</p>{/if}
+<header class="page-header" bind:this={header}>
+  {#if back}
+    <a class="back tap" href={back.href} {onclick}>
+      <Icon name="arrow-left" size={18} class="nudge-back" />
+      {back.label}
+    </a>
+  {/if}
+  <div class="line">
+    <div class="name">
+      <h1 id="page-title" tabindex="-1">
+        {#if heading}{@render heading()}{:else}{title}{/if}
+      </h1>
+      {#if context}<p class="context facts">{@render context()}</p>{/if}
     </div>
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
   </div>
-  {#if toolbar}<div class="toolbar">{@render toolbar()}</div>{/if}
 </header>
+{#if toolbar}
+  <div class="page-toolbar" class:stuck>{@render toolbar()}</div>
+{/if}
 
 <style>
   .page-header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    padding-inline: var(--page-gutter);
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-5) var(--page-edge);
     border-bottom: 1px solid var(--line);
-    background: color-mix(
-      in oklch,
-      var(--bg) var(--bar-fill, 92%),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--bar-blur);
-    backdrop-filter: var(--bar-blur);
   }
-  .row {
+  .back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-2);
+    min-height: var(--control-sm);
+    margin-inline-start: calc(var(--space-2) * -1);
+    padding-inline: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
+  }
+  .back:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-    min-height: var(--header-height);
+    gap: var(--space-3) var(--space-6);
   }
-  .heading {
+  .name {
     display: flex;
-    align-items: baseline;
+    flex: 1 1 18rem;
     flex-wrap: wrap;
-    gap: 0 var(--space-3);
+    align-items: baseline;
+    gap: var(--space-1) var(--space-4);
     min-width: 0;
   }
-  /* The page's name is set in the display serif; its context stays in Geist. */
   h1 {
+    min-width: 0;
     margin: 0;
     font-family: var(--font-display);
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     font-weight: 400;
     line-height: 1.2;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
   }
   h1:focus {
     outline: none;
   }
   .context {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0 var(--space-2);
+    row-gap: 0;
     margin: 0;
     color: var(--fg-muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
   /* A context with nothing to say takes no line and no gap. */
   .context:empty {
     display: none;
   }
+  /* Side by side where they fit; a small phone puts one under the other. */
   .actions {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex: none;
-  }
-  .toolbar {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
-    padding-bottom: var(--space-2);
   }
+  .page-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--page-edge) var(--space-4);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  /* The page shows through a little as it passes under. A phone would have to
+     repaint that blur on every scrolled frame, so there the bar is solid. */
+  @media (min-width: 48rem) {
+    .page-toolbar {
+      background: color-mix(in oklch, var(--bg) 92%, transparent);
+      -webkit-backdrop-filter: saturate(1.4) blur(12px);
+      backdrop-filter: saturate(1.4) blur(12px);
+    }
+  }
+  .page-header:has(+ .page-toolbar) {
+    padding-bottom: var(--space-1);
+    border-bottom: 0;
+  }
+  /* A phone already has a line under its top bar: the name stands over its
+     context on the page itself, and only a toolbar that sticks draws one. */
   @media (max-width: 47.99rem) {
     .page-header {
-      position: static;
-      background: transparent;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
+      padding-block: var(--space-5) 0;
       border-bottom: 0;
     }
-    .row {
-      flex-wrap: wrap;
-      align-items: flex-start;
-      row-gap: var(--space-2);
-      padding-top: var(--space-4);
-      min-height: 0;
-    }
-    .heading {
+    .name {
       display: grid;
-      gap: var(--space-0-5);
     }
-    /* As tall as the title's first line, so the actions centre on it
-       rather than hugging the top of the title block. */
-    .actions {
-      flex-wrap: wrap;
-      min-height: calc(var(--text-xl) * 1.2);
-    }
-    h1 {
-      font-size: var(--text-xl);
-      white-space: normal;
-    }
-    .context {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .context :global(.sep) {
-      display: none;
-    }
-    /* Controls sit clear of the title block, not against it. */
-    .toolbar {
-      padding-top: var(--space-3);
-    }
-    /* The header rides up until only its toolbar shows, a --space-2 under
-       the top bar, and stays there; a hairline parts it from the page
-       once the page runs under it. */
-    .sticky-toolbar {
-      position: sticky;
-      top: calc(
-        3rem + env(safe-area-inset-top) - var(--title-height) - var(--space-1)
-      );
-      background: color-mix(
-        in oklch,
-        var(--bg) var(--bar-fill, 92%),
-        transparent
-      );
-      -webkit-backdrop-filter: var(--bar-blur);
-      backdrop-filter: var(--bar-blur);
-      border-bottom: 1px solid transparent;
+    .page-toolbar {
+      top: calc(var(--topbar-height) + env(safe-area-inset-top));
+      padding-block: var(--space-3);
+      border-bottom-color: transparent;
       transition: border-color var(--dur-1) var(--ease-out);
     }
-    .sticky-toolbar.stuck {
+    .page-toolbar.stuck {
       border-bottom-color: var(--line);
     }
   }

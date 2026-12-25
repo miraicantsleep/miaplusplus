@@ -8,7 +8,6 @@
   import { untrack } from "svelte";
   import { android } from "$lib/platform";
   import { isTyping } from "$lib/workspace/keys";
-  import { updates } from "$lib/updates/updates.svelte";
   import CommandMenu from "$lib/workspace/shell/CommandMenu.svelte";
   import EventSheet from "$lib/workspace/shell/EventSheet.svelte";
   import CheckInDialog from "$lib/workspace/presensi/CheckInDialog.svelte";
@@ -32,14 +31,6 @@
     ws.railOnly = tablet.current;
   });
 
-  const overlayOpen = $derived(
-    ws.commandOpen ||
-      ws.sheetOpen ||
-      ws.shortcutsOpen ||
-      updates.open ||
-      ws.logoutOpen ||
-      ws.checkInOpen,
-  );
   let leader: number | undefined;
 
   // Android's back button closes an open sheet or dialog before it leaves
@@ -47,23 +38,22 @@
   let pushed = false;
   $effect(() => {
     if (!android) return;
-    const open = overlayOpen;
+    const open = ws.overlayOpen;
     const marked = !!page.state.overlay;
     untrack(() => {
       if (open && !marked) {
         if (pushed) {
-          ws.commandOpen =
-            ws.sheetOpen =
-            ws.shortcutsOpen =
-            ws.logoutOpen =
-              false;
+          ws.closeOverlay();
           pushed = false;
         } else {
           pushState("", { overlay: true });
           pushed = true;
         }
-      } else if (!open && marked) history.back();
-      else if (!open) pushed = false;
+      } else if (!open && marked) {
+        // This also undoes a page that is already on its way, so go to one
+        // only after the overlay has closed.
+        history.back();
+      } else if (!open) pushed = false;
     });
   });
 
@@ -72,18 +62,11 @@
     const key = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
       event.preventDefault();
-      if (
-        !ws.sheetOpen &&
-        !ws.logoutOpen &&
-        !ws.shortcutsOpen &&
-        !updates.open &&
-        !ws.checkInOpen
-      )
-        ws.commandOpen = !ws.commandOpen;
+      if (ws.commandOpen || !ws.overlayOpen) ws.commandOpen = !ws.commandOpen;
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (overlayOpen || isTyping(event)) return;
+    if (ws.overlayOpen || isTyping(event)) return;
 
     if (leader !== undefined) {
       window.clearTimeout(leader);
@@ -133,7 +116,7 @@
         {/key}
       {:else}
         <div class="waiting" role="status">
-          <Spinner size={20} />
+          <Spinner size={28} />
           <p>
             {ws.auth.status.state === "signing_in"
               ? t("Finishing sign-in…")
@@ -153,11 +136,6 @@
 
 <style>
   .app {
-    /* Shared layout rhythm: the page's side margin, the inset of list rows
-       under a section heading, and the inner padding of a panel. */
-    --page-gutter: var(--space-6);
-    --row-inset: var(--space-3);
-    --panel-pad: var(--space-5);
     display: flex;
     min-height: 100dvh;
   }
@@ -171,9 +149,13 @@
   main:focus {
     outline: none;
   }
+  /* A page is a column of --page-width in the middle; its header, toolbar
+     and body all pad by --page-edge, so their backgrounds still reach the
+     window's edges. */
   .page {
+    --page-edge: max(var(--page-gutter), calc((100% - var(--page-width)) / 2));
     min-height: 100%;
-    padding-bottom: var(--space-12);
+    padding-bottom: var(--space-16);
   }
   .waiting {
     display: grid;
@@ -182,7 +164,7 @@
     gap: var(--space-3);
     min-height: 70dvh;
     color: var(--fg-muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
   .skip {
     position: fixed;
@@ -207,10 +189,6 @@
     display: none;
   }
   @media (max-width: 47.99rem) {
-    .app {
-      --page-gutter: var(--space-4);
-      --panel-pad: var(--space-4);
-    }
     .app > :global(.sidebar) {
       display: none;
     }
@@ -221,7 +199,7 @@
       display: grid;
     }
     main {
-      min-height: calc(100dvh - 3rem);
+      min-height: calc(100dvh - var(--topbar-height));
     }
     .page {
       padding-bottom: calc(var(--tabbar-height) + var(--space-10));

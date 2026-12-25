@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaEvent } from "../data";
 import {
-  alreadyCheckedInError,
   checkedIn,
   checkInModes,
+  checkInReasons,
   cleanCode,
-  friendlyCheckInError,
   isLiveEvent,
   openForCheckIn,
   shouldPollLiveClass,
@@ -41,6 +40,16 @@ describe("check-in", () => {
     expect(checkedIn(live({ hadir_mhs: "H", status: "selesai" }))).toBe(false);
   });
 
+  it("never calls a student marked excused, sick or absent checked in", () => {
+    for (const mark of ["I", "S", "A", " a "]) {
+      expect(checkedIn(live({ hadir_mhs: mark }))).toBe(false);
+      expect(openForCheckIn(live({ hadir_mhs: mark }))).toBe(false);
+    }
+    // MIA may record a presence as something other than "H".
+    expect(checkedIn(live({ hadir_mhs: true }))).toBe(true);
+    expect(checkedIn(live({ hadir_mhs: { jenis: "H" } }))).toBe(true);
+  });
+
   it("offers the modes MIA's form allows", () => {
     expect(checkInModes("L")).toEqual(["L"]);
     expect(checkInModes("D")).toEqual(["D"]);
@@ -63,23 +72,16 @@ describe("check-in", () => {
     expect(startedAt(live({ tm_mulai: null }))).toBeNull();
   });
 
-  it("maps raw MIA Presensi snake_case errors to readable messages", () => {
-    expect(friendlyCheckInError("invalid_kode_akses")).toBe(
-      "Wrong attendance code. Check the 6-digit code and try again.",
+  it("knows MIA's reasons by the sentences native code writes", () => {
+    const [native] = Object.values(
+      import.meta.glob<string>("/src-tauri/src/auth/apps/mia.rs", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }),
     );
-    expect(friendlyCheckInError("kehadiran_mahasiswa_sudah_ditandai")).toBe(
-      "You've already checked in to this class.",
-    );
-    expect(alreadyCheckedInError("kehadiran_mahasiswa_sudah_ditandai")).toBe(
-      true,
-    );
-    expect(alreadyCheckedInError("invalid_kode_akses")).toBe(false);
-    expect(friendlyCheckInError("some_new_mia_error")).toBe(
-      "Some new mia error.",
-    );
-    expect(friendlyCheckInError("Plain sentence from MIA.")).toBe(
-      "Plain sentence from MIA.",
-    );
+    for (const sentence of Object.values(checkInReasons))
+      expect(native).toContain(`"${sentence}"`);
   });
 
   it("finds the timetable class by code and letter, else by name", () => {
@@ -103,6 +105,24 @@ describe("check-in", () => {
       isLiveEvent(
         { ...event, title: "Jaringan Komputer ", courseCode: undefined },
         live({ kode_mk: null }),
+      ),
+    ).toBe(true);
+  });
+
+  it("finds the class by MIA's own name when its title is translated", () => {
+    const event: AgendaEvent = {
+      id: "translated",
+      kind: "class",
+      title: "Digital Forensic (T)",
+      course: "Digital Forensic (T)",
+      courseIdentity: "Forensik Digital",
+      date: "2026-12-02",
+      time: "07:00",
+    };
+    expect(
+      isLiveEvent(
+        event,
+        live({ kode_mk: null, nama_mk: "Forensik Digital", nama_mk_en: null }),
       ),
     ).toBe(true);
   });
@@ -143,6 +163,10 @@ describe("check-in", () => {
     expect(shouldPollLiveClass(events, today, at("09:10"), checkedInA)).toBe(
       false,
     );
+    // Marked sick by the lecturer: nothing left to ask MIA either.
+    expect(
+      shouldPollLiveClass(events, today, at("09:10"), live({ hadir_mhs: "S" })),
+    ).toBe(false);
     // 10 minutes before back-to-back class B -> resume polling even though live still shows class A.
     expect(shouldPollLiveClass(events, today, at("10:50"), checkedInA)).toBe(
       true,

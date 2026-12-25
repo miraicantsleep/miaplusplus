@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Language } from "$lib/i18n/messages";
 
 const key = "mia-tray";
 
@@ -13,7 +14,8 @@ function readPref(): boolean {
   return true;
 }
 
-/** Desktop close-to-tray preference synced with the Rust window handler. */
+/** The desktop's tray icon: what its menu says, and whether closing the
+ *  window leaves the app there. Native code acts on both. */
 class TrayPref {
   enabled = $state(true);
   #loaded = false;
@@ -25,6 +27,10 @@ class TrayPref {
     void invoke("desktop_set_minimize_to_tray", {
       enabled: this.enabled,
     }).catch(() => {});
+  }
+
+  speak(language: Language) {
+    void invoke("desktop_set_language", { language }).catch(() => {});
   }
 
   set(value: boolean) {

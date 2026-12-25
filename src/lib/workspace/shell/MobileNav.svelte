@@ -4,30 +4,13 @@
   import Brand from "$lib/components/Brand.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import IconButton from "$lib/components/ui/IconButton.svelte";
-  import { formatJakartaTime } from "../data";
-  import { relativeTime } from "$lib/workspace/display-format.svelte";
   import { getWorkspace, sections } from "../workspace.svelte";
   import AccountMenu from "./AccountMenu.svelte";
+  import SyncButton from "./SyncButton.svelte";
 
   /** Phone chrome: a slim top bar and a bottom tab bar for the workspace places. */
   const ws = getWorkspace();
   const dueThisWeek = $derived(ws.dueThisWeek);
-  /** The sidebar's sync line, folded into one button's name and state. */
-  const refreshLabel = $derived(
-    ws.refreshing
-      ? t("Refreshing…")
-      : ws.syncFailing
-        ? ws.staleSince
-          ? t("Some data is from {value1}. Refresh", {
-              value1: formatJakartaTime(new Date(ws.staleSince)),
-            })
-          : t("Some data didn't load. Refresh")
-        : ws.updatedAt
-          ? t("Refresh. Updated {value1}", {
-              value1: relativeTime(ws.updatedAt, ws.now),
-            })
-          : t("Refresh"),
-  );
   const current = $derived(
     sections.find((section) => page.url.pathname.startsWith(section.href))?.id,
   );
@@ -35,29 +18,11 @@
 
 <header class="topbar">
   <a href="/dashboard" class="brand" aria-label={t("MIA++, go to Today")}
-    ><Brand /></a
+    ><Brand />{#if ws.demo}<span class="sample">{t("Sample data")}</span
+      >{/if}</a
   >
   <div class="tools">
-    {#if ws.failedApps.length}
-      <IconButton
-        icon="warning-circle"
-        weight="fill"
-        label={t("Reconnect services")}
-        class="warn"
-        onclick={() => ws.reconnect()}
-      />
-    {:else if !ws.demo && ws.signedIn}
-      <IconButton
-        icon={ws.syncFailing ? "warning-circle" : "arrows-clockwise"}
-        weight={ws.syncFailing ? "fill" : "regular"}
-        label={refreshLabel}
-        class={[ws.syncFailing && "warn", ws.refreshing && "refreshing"]
-          .filter(Boolean)
-          .join(" ")}
-        disabled={!ws.canRefresh}
-        onclick={() => ws.refresh()}
-      />
-    {/if}
+    {#if !ws.demo && ws.signedIn}<SyncButton />{/if}
     <IconButton
       icon="magnifying-glass"
       label={t("Search")}
@@ -82,7 +47,7 @@
       <span class="tab-icon" aria-hidden="true">
         <Icon
           name={section.icon}
-          size={20}
+          size={24}
           weight={active ? "fill" : "regular"}
         />
         {#if section.id === "assignments" && dueThisWeek}
@@ -102,62 +67,55 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: calc(3rem + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) var(--space-2) 0 var(--space-4);
+    height: calc(var(--topbar-height) + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--space-3) 0 var(--space-4);
     border-bottom: 1px solid var(--line);
-    background: color-mix(
-      in oklch,
-      var(--bg) var(--bar-fill, 92%),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--bar-blur);
-    backdrop-filter: var(--bar-blur);
+    background: var(--bg);
   }
   /* A flex box, not a line box: an inline line would sit the mark on the
      text baseline, a few pixels above the search and account buttons. */
   .brand {
     display: flex;
     align-items: center;
-    min-height: 2.5rem;
+    min-height: var(--target-touch);
+    gap: var(--space-3);
     padding-inline-end: var(--space-2);
     border-radius: var(--radius-sm);
+  }
+  .sample {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
   }
   .tools {
     display: flex;
     align-items: center;
     gap: var(--space-1);
   }
-  .tools :global(.warn) {
-    color: var(--warning);
-  }
   .tabbar {
     position: fixed;
     inset: auto 0 0;
     z-index: 30;
     display: grid;
-    grid-auto-columns: minmax(0, 1fr);
+    /* As wide as its word and an equal share of the rest, so the words keep
+       even gaps also when large text leaves little. */
+    grid-auto-columns: auto;
     grid-auto-flow: column;
     padding: var(--space-1) var(--space-1)
       calc(var(--space-1) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
-    background: color-mix(
-      in oklch,
-      var(--bg-sidebar) var(--bar-fill, 94%),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--bar-blur);
-    backdrop-filter: var(--bar-blur);
+    background: var(--bg-sidebar);
   }
   .tabbar a {
     position: relative;
     display: grid;
     justify-items: center;
     align-content: center;
-    gap: 0.1875rem;
-    min-height: 3rem;
+    gap: 0.25rem;
+    min-height: calc(var(--tabbar-height) - var(--space-2));
     border-radius: var(--radius-sm);
     color: var(--fg-muted);
-    font-size: var(--text-2xs);
+    /* 11px, so that six words keep apart on the narrowest phones. */
+    font-size: 0.6875rem;
     font-weight: 500;
     transition:
       color var(--dur-1) var(--ease-out),
@@ -168,8 +126,8 @@
     position: absolute;
     top: calc(var(--space-1) * -1);
     left: 50%;
-    width: 1.5rem;
-    height: 2px;
+    width: 2rem;
+    height: 3px;
     border-radius: var(--radius-2xs);
     background: var(--fg);
     opacity: 0;
@@ -190,10 +148,10 @@
   /* The sidebar's count, pinned to the icon's corner as in the rail. */
   .count {
     position: absolute;
-    top: -0.25rem;
-    right: -0.625rem;
-    min-width: 1rem;
-    height: 1rem;
+    top: -0.375rem;
+    right: -0.75rem;
+    min-width: 1.1875rem;
+    height: 1.1875rem;
     padding: 0 0.25rem;
     font-size: var(--text-3xs);
     box-shadow:
@@ -203,18 +161,9 @@
   /* Six labels share 320px: each clips rather than running into the next. */
   .tabbar span:not(.tab-icon):not(.count) {
     max-width: 100%;
-    padding-inline: 0.125rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .tools :global(.refreshing .icon) {
-    animation: spin 900ms linear infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .tools :global(.refreshing .icon) {
-      animation: none;
-    }
   }
   .tabbar a[aria-current="page"] {
     color: var(--fg);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgendaEvent } from "../data";
+import { classEvents, type AgendaEvent, type MiaCourse } from "../data";
 import type { ClassroomMaterials } from "../materials/materials";
 import {
   checkInNotices,
@@ -10,8 +10,12 @@ import {
   newMaterialNotices,
   noticeId,
   noticeKey,
+  notificationText,
   plannedNotices,
   remindersToArm,
+  savedMaterialIds,
+  savedPrefs,
+  savedSent,
 } from "./notify";
 
 const minute = 60_000;
@@ -89,6 +93,46 @@ describe("dueNotices", () => {
     expect(dueNotices([lesson(10)], now, sent, prefs)).toEqual([]);
   });
 
+  it("does not repeat a class reminder planned the week before", () => {
+    const course: MiaCourse = {
+      nama_mk: "Kalkulus",
+      kode_mk: "SM1",
+      kelas: "A",
+      jadwal_berulang: [
+        {
+          nama_hari_en: "Monday",
+          nama_hari: "Senin",
+          tanggal: null,
+          jam_mulai: "07:00",
+          jam_selesai: "09:30",
+          kode_ruang: "IF-1",
+        },
+      ],
+      jadwal_khusus: [],
+    };
+    // Sunday evening: Android is handed Monday's class, still next week's.
+    const planned = plannedNotices(
+      classEvents([course], "2026-10-11", 2),
+      Date.parse("2026-10-11T20:00:00+07:00"),
+      prefs,
+    );
+    expect(planned.map((item) => item.key)).toEqual([
+      "mia-SM1-A-recurring-0-1@1791763200000#1800000",
+    ]);
+    const sent = new Set(planned.map((item) => item.key));
+    const dueOn = (day: string, sent: ReadonlySet<string>) =>
+      dueNotices(
+        classEvents([course], day),
+        Date.parse(`${day}T06:45:00+07:00`),
+        sent,
+        prefs,
+      );
+    expect(dueOn("2026-10-12", new Set())).toHaveLength(1);
+    expect(dueOn("2026-10-12", sent)).toEqual([]);
+    // A week later it is another class, with a reminder of its own.
+    expect(dueOn("2026-10-19", sent)).toHaveLength(1);
+  });
+
   it("keys each week of a recurring class separately", () => {
     expect(noticeKey(lesson(10), classLead)).not.toBe(
       noticeKey(lesson(10 + 7 * 24 * 60), classLead),
@@ -134,7 +178,7 @@ describe("checkInNotices", () => {
   it("prompts once when check-in opens", () => {
     const [notice] = checkInNotices(live, ends(90), now, new Set(), prefs);
     expect(notice.key).toBe("checkin-9123");
-    expect(notice.title).toBe("Check in to Jaringan Komputer");
+    expect(notice.title).toBe("Check in to Computer Networks (A)");
     expect(
       checkInNotices(live, ends(90), now, new Set(["checkin-9123"]), prefs),
     ).toEqual([]);
@@ -145,7 +189,7 @@ describe("checkInNotices", () => {
     expect(checkInNotices(live, ends(31), now, sent, prefs)).toEqual([]);
     const [notice] = checkInNotices(live, ends(29), now, sent, prefs);
     expect(notice.key).toBe("checkin-last-9123");
-    expect(notice.title).toBe("Presensi still waiting: Jaringan Komputer");
+    expect(notice.title).toBe("Presensi still waiting: Computer Networks (A)");
     expect(notice.body).toBe("You haven't checked in. Class ends at 08:29.");
     sent.add(notice.key);
     expect(checkInNotices(live, ends(10), now, sent, prefs)).toEqual([]);
@@ -192,6 +236,13 @@ describe("checkInNotices", () => {
       keys(checkInNotices(live, undefined, now, new Set(), prefs)),
     ).toEqual(["checkin-9123"]);
   });
+
+  it("does not open again after the last call", () => {
+    // Once the class is over its end time is no longer passed in, while MIA
+    // can report the meeting as running for a few minutes more.
+    const sent = new Set(["checkin-last-9123"]);
+    expect(checkInNotices(live, undefined, now, sent, prefs)).toEqual([]);
+  });
 });
 
 describe("plannedNotices", () => {
@@ -230,6 +281,17 @@ describe("noticeId", () => {
     expect(noticeId(key)).toBeGreaterThan(0);
     expect(noticeId(key)).toBeLessThan(2 ** 31);
     expect(noticeId(key)).not.toBe(noticeId(`${key}x`));
+  });
+});
+
+describe("notificationText", () => {
+  it("gives Android the whole text to expand to", () => {
+    const [notice] = dueNotices([deadline(30)], now, new Set(), prefs);
+    expect(notificationText(notice)).toEqual({
+      title: "Assignment due in 30 min",
+      body: "Report, IF2. Due at 08:30 WIB.",
+      largeBody: "Report, IF2. Due at 08:30 WIB.",
+    });
   });
 });
 
@@ -399,5 +461,68 @@ describe("remindersToArm", () => {
     expect(remindersToArm(plan, [1, 2], true).map((item) => item.id)).toEqual([
       3,
     ]);
+  });
+
+  it("from outdated data, brings back none that a background check dropped", () => {
+    // Android holds 1, held 2 until a check dropped it, and never had 3.
+    const sent = new Set(["k1", "k2"]);
+    const armed = (before: boolean) =>
+      remindersToArm(plan, [1], before, sent).map((item) => item.id);
+    expect(armed(false)).toEqual([1, 3]);
+    expect(armed(true)).toEqual([3]);
+  });
+
+  it("from outdated data, leaves a class with the reminder armed last week", () => {
+    const key = "mia-SM1-A-recurring-0@1791763200000#1800000";
+    const sent = new Set([key.replace("@", "-1@")]);
+    expect(remindersToArm([{ ...plan[0], key }], [9], false, sent)).toEqual([]);
+  });
+});
+
+describe("saved reminder data", () => {
+  const nothing = [null, undefined, 7, "text", ["x"], {}];
+
+  it("starts with every switch on and keeps each saved choice", () => {
+    const on = {
+      enabled: true,
+      classes: true,
+      deadlines: true,
+      materials: true,
+      background: true,
+    };
+    for (const saved of nothing) expect(savedPrefs(saved)).toEqual(on);
+    expect(
+      savedPrefs({
+        classes: false,
+        deadlines: "no",
+        background: false,
+        other: false,
+      }),
+    ).toEqual({ ...on, classes: false, background: false });
+  });
+
+  it("forgets a sent reminder two days after its event", () => {
+    const twoDays = 2 * 24 * 60 * minute;
+    const saved = {
+      old: now - twoDays,
+      recent: now - twoDays + 1,
+      later: now + minute,
+      damaged: "soon",
+    };
+    expect([...savedSent(saved, now).keys()]).toEqual(["recent", "later"]);
+    expect(savedSent(saved, now).get("later")).toBe(now + minute);
+    for (const saved of nothing) expect(savedSent(saved, now).size).toBe(0);
+  });
+
+  it("reads the seen materials of each account, even when it has none", () => {
+    const seen = savedMaterialIds({
+      student: [3, 1, 3, "2", null],
+      fresh: [],
+      damaged: "x",
+    });
+    expect([...seen.keys()]).toEqual(["student", "fresh"]);
+    expect([...seen.get("student")!]).toEqual([3, 1]);
+    expect(seen.get("fresh")!.size).toBe(0);
+    for (const saved of nothing) expect(savedMaterialIds(saved).size).toBe(0);
   });
 });

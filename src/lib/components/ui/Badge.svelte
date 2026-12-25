@@ -6,23 +6,17 @@
     tone = "neutral",
     size = "md",
     icon,
-    dot = false,
     children,
   }: {
     tone?: "neutral" | "accent" | "danger" | "warning" | "success";
     size?: "sm" | "md";
     icon?: IconName;
-    /** A leading status dot instead of an icon. */
-    dot?: boolean;
     children: Snippet;
   } = $props();
 </script>
 
 <span class={["badge", tone, size]}>
-  {#if dot}<span class="dot" aria-hidden="true"></span>{:else if icon}<Icon
-      name={icon}
-      size={size === "sm" ? 11 : 12}
-    />{/if}
+  {#if icon}<Icon name={icon} size={size === "sm" ? 14 : 16} />{/if}
   {@render children()}
 </span>
 
@@ -30,22 +24,18 @@
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.3125rem;
-    height: 1.25rem;
-    padding-inline: 0.4375rem;
+    gap: var(--space-1-5);
+    height: 1.75rem;
+    padding-inline: var(--space-2);
     border-radius: var(--radius-xs);
     font: 500 var(--text-xs) / 1 var(--font-sans);
     white-space: nowrap;
   }
   .badge.sm {
-    gap: 0.25rem;
-    height: 1.125rem;
-    padding-inline: 0.375rem;
+    gap: 0.3125rem;
+    height: 1.5rem;
+    padding-inline: var(--space-1-5);
     font-size: var(--text-2xs);
-  }
-  .badge.sm .dot {
-    width: 0.3125rem;
-    height: 0.3125rem;
   }
   .neutral {
     background: var(--hover);
@@ -66,12 +56,6 @@
   .success {
     background: var(--success-soft);
     color: var(--success);
-  }
-  .dot {
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 50%;
-    background: currentColor;
   }
   @media (forced-colors: active) {
     .badge {

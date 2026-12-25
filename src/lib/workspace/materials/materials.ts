@@ -171,6 +171,22 @@ export function rowUpdatedAt(row: MaterialRow): number | null {
   return row.kind === "set" ? row.updatedAt : row.material.updatedAt;
 }
 
+/** A key for the row in a list, stable while its materials are. */
+export function rowKey(row: MaterialRow): string {
+  return row.kind === "set"
+    ? `set-${row.variants[0].material.id}`
+    : String(row.material.id);
+}
+
+/** The section's title, or "" when it only repeats its one material. */
+export function sectionTitle(section: MaterialSection): string {
+  const title = section.title.trim();
+  const [only, ...rest] = section.materials;
+  return !rest.length && fold(only?.name.trim() ?? "") === fold(title)
+    ? ""
+    : title;
+}
+
 export type MaterialSort = "oldest" | "newest";
 
 export type OrderedSection = {
@@ -399,7 +415,114 @@ export function sampleMaterials(): ClassroomMaterials {
       },
       {
         id: 3,
-        name: "Probabilitas dan Statistika (C)",
+        name: "Interaksi Manusia dan Komputer (B)",
+        url: "",
+        sections: [
+          {
+            title: "Week 10: Prototyping",
+            url: null,
+            materials: [
+              item(301, "Paper prototypes", "file", "powerpoint", 13),
+              item(302, "Interview consent form", "file", "document", 13),
+            ],
+          },
+          {
+            title: "Week 11: Usability testing",
+            url: null,
+            materials: [
+              item(303, "Planning a usability test", "file", "powerpoint", 2),
+              item(304, "Observation sheet", "file", "spreadsheet", 2),
+            ],
+          },
+        ],
+        dated: true,
+      },
+      {
+        id: 4,
+        name: "Basis Data Lanjut (C)",
+        url: "",
+        sections: [
+          {
+            title: "Query optimisation",
+            url: null,
+            materials: [
+              item(401, "Reading query plans", "file", "pdf", 9),
+              item(402, "Index lab", "page", null, 9),
+              item(403, "Sample database", "file", "archive", 16),
+            ],
+          },
+        ],
+        dated: true,
+      },
+      {
+        id: 5,
+        name: "Manajemen Proyek Perangkat Lunak (A)",
+        url: "",
+        sections: [
+          {
+            title: "Planning",
+            url: null,
+            materials: [
+              item(501, "Estimation and scheduling", "file", "powerpoint", 22),
+              item(502, "Risk register template", "file", "spreadsheet", 11),
+            ],
+          },
+        ],
+        dated: true,
+      },
+      {
+        id: 6,
+        name: "Kecerdasan Buatan (B)",
+        url: "",
+        sections: [
+          {
+            title: "Search",
+            url: null,
+            materials: [
+              item(601, "Informed search and A*", "file", "powerpoint", 18),
+              item(602, "Search exercises", "file", "pdf", 18),
+              item(603, "Maze solver starter code", "file", "sourcecode", 11),
+            ],
+          },
+        ],
+        dated: true,
+      },
+      {
+        id: 7,
+        name: "Keamanan Informasi (A)",
+        url: "",
+        sections: [
+          {
+            title: "Network security",
+            url: null,
+            materials: [
+              item(701, "TLS, step by step", "file", "pdf", 7),
+              item(702, "Recorded lecture", "link", null, 14),
+              item(703, "Firewall lab", "page", null, 21),
+            ],
+          },
+        ],
+        dated: true,
+      },
+      {
+        id: 8,
+        name: "Bahasa Inggris (F)",
+        url: "",
+        sections: [
+          {
+            title: "Academic writing",
+            url: null,
+            materials: [
+              item(801, "Paraphrasing and citing", "file", "pdf", 25),
+              item(802, "Essay outline", "file", "document", 32),
+            ],
+          },
+        ],
+        dated: true,
+      },
+      {
+        id: 9,
+        name: "Probabilitas dan Statistika (B)",
         url: "",
         sections: [],
         dated: true,

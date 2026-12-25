@@ -23,6 +23,9 @@
   import Sheet from "$lib/components/ui/Sheet.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import ToggleChip from "$lib/components/ui/ToggleChip.svelte";
+  import MeetingKey from "$lib/workspace/presensi/MeetingKey.svelte";
+  import MeetingMarks from "$lib/workspace/presensi/MeetingMarks.svelte";
+  import type { MeetingStatus } from "$lib/workspace/presensi/meetings";
 
   const surfaces = $derived([
     ["--bg", t("Window")],
@@ -46,14 +49,15 @@
     ["--success", t("Success")],
   ]);
   const type = $derived([
-    ["--text-2xl", t("32 / Sign-in headline")],
-    ["--text-xl", t("24 / Figures")],
-    ["--text-lg", t("20 / Lead, sheet title")],
-    ["--text-md", t("16 / Page and panel titles")],
-    ["--text-base", t("14 / Body, list titles")],
-    ["--text-sm", t("13 / Controls, secondary")],
-    ["--text-xs", t("12 / Meta")],
-    ["--text-2xs", t("11 / Axis labels")],
+    ["--text-2xl", t("40 / What a page leads with")],
+    ["--text-xl", t("30 / Page title")],
+    ["--text-lg", t("24 / Figures, panel titles")],
+    ["--text-md", t("18 / Section headings")],
+    ["--text-base", t("16 / Body, names in a list")],
+    ["--text-sm", t("15 / Controls, second line")],
+    ["--text-xs", t("14 / Room plates, quiet facts")],
+    ["--text-2xs", t("13 / Badges, chart labels")],
+    ["--text-3xs", t("12 / Keycaps, counts, smallest tags")],
   ]);
   const courses = [
     "Rekayasa Perangkat Lunak",
@@ -65,6 +69,16 @@
     "Keamanan Informasi",
     "Bahasa Inggris",
   ];
+  const codes: Record<string, MeetingStatus> = {
+    H: "present",
+    I: "excused",
+    A: "absent",
+    "-": "upcoming",
+  };
+  const semester = [..."HHHAHHIHHAH-----"].map((code, index) => ({
+    number: index + 1,
+    status: codes[code],
+  }));
   const names = Object.keys(registry) as IconName[];
   $effect.pre(() => registerCourses(courses));
 
@@ -117,7 +131,7 @@
           <div class="line-row course-tone" style={lineStyle(course)}>
             <CourseTag name={course} />
             <span class="block">{course}</span>
-            <span class="pin"><Icon name="flag" weight="fill" size={12} /></span
+            <span class="pin"><Icon name="flag" weight="fill" size={16} /></span
             >
           </div>
         {/each}
@@ -128,13 +142,15 @@
       <h2>{t("Type")}</h2>
       <p class="lead">
         {t(
-          "Geist for everything, Geist Mono for room codes and keys, tabular figures for times.",
+          "Geist for everything, Geist Serif for page titles and the one item a page is about, Geist Mono for room codes and keys, tabular figures for times.",
         )}
       </p>
       <div class="type">
         {#each type as [token, label] (token)}
           <div class="type-row">
-            <span style:font-size={`var(${token})`}
+            <span
+              class:serif={token === "--text-2xl" || token === "--text-xl"}
+              style:font-size={`var(${token})`}
               >Rekayasa Perangkat Lunak 07:30</span
             >
             <code>{label}</code>
@@ -147,40 +163,88 @@
       <h2>{t("Icons")}</h2>
       <p class="lead">
         {t(
-          "Phosphor only. Regular for controls, fill for the current place and live status, duotone for empty states, bold for the check mark. 16 compact, 20 navigation, 24 prominent.",
+          "Phosphor only. Regular for controls, fill for the current place and live status, duotone for empty states, bold for the check mark. 20 beside text, 24 in navigation, 26 in front of a name.",
         )}
       </p>
       <div class="icons">
         {#each names as name (name)}
-          <span class="glyph" title={name}><Icon {name} size={20} /></span>
+          <span class="glyph" title={name}><Icon {name} size={24} /></span>
         {/each}
       </div>
       <div class="weights">
-        <span><Icon name="calendar-dots" size={24} /> {t("Regular")}</span>
+        <span><Icon name="calendar-dots" size={28} /> {t("Regular")}</span>
         <span
-          ><Icon name="calendar-dots" size={24} weight="fill" />
+          ><Icon name="calendar-dots" size={28} weight="fill" />
           {t("Fill")}</span
         >
         <span
-          ><Icon name="calendar-dots" size={24} weight="duotone" />
+          ><Icon name="calendar-dots" size={28} weight="duotone" />
           {t("Duotone")}</span
         >
-        <span><Icon name="check" size={24} weight="bold" /> {t("Bold")}</span>
+        <span><Icon name="check" size={28} weight="bold" /> {t("Bold")}</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>{t("Lists and panels")}</h2>
+      <p class="lead">
+        {t(
+          "One frame, hairlines between, and two vertical lines: times, tags and icons stand on the first, names on the second.",
+        )}
+      </p>
+      <div class="rows">
+        <section>
+          <h3 class="band">{t("Later today")}<span class="n num">2</span></h3>
+          <ul>
+            <li>
+              <div class="row">
+                <span class="row-lead"><CourseTag name={courses[0]} /></span>
+                <span class="row-main">
+                  <span class="row-title">{courses[0]}</span>
+                  <span class="row-sub facts num">
+                    <span>07:30–10:00</span>
+                    <span><span class="plate small">IF-101</span></span>
+                  </span>
+                </span>
+                <span class="row-end">{t("Today")}</span>
+              </div>
+            </li>
+            <li>
+              <div class="row">
+                <span class="row-lead"><Icon name="article" size={26} /></span>
+                <span class="row-main">
+                  <span class="row-title">{courses[2]}</span>
+                  <span class="row-sub">{t("Page")}</span>
+                </span>
+                <Icon name="caret-right" size={20} class="chev" />
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <p class="lead">
+        {t(
+          "A semester, meeting by meeting: filled in the course's colour once attended, grey when excused, hollow when missed, faint while still to come.",
+        )}
+      </p>
+      <div class="panel semester">
+        <MeetingMarks name={courses[2]} marks={semester} card />
+        <MeetingKey name={courses[2]} />
+        <MeetingMarks name={courses[2]} marks={semester} />
       </div>
     </section>
 
     <section>
       <h2>{t("Actions")}</h2>
-      <div class="row">
+      <div class="demo">
         <Button variant="primary">{t("Primary")}</Button>
         <Button>{t("Secondary")}</Button>
         <Button variant="ghost">{t("Ghost")}</Button>
-        <Button variant="accent">{t("Accent")}</Button>
         <Button variant="danger" icon="sign-out">{t("Log out")}</Button>
         <Button loading>{t("Loading")}</Button>
         <Button disabled>{t("Disabled")}</Button>
       </div>
-      <div class="row">
+      <div class="demo">
         <Button size="sm" icon="arrows-clockwise">{t("Small")}</Button>
         <Button size="lg" variant="primary" iconRight="arrow-right"
           >{t("Large")}</Button
@@ -202,7 +266,7 @@
 
     <section>
       <h2>{t("Selection and filters")}</h2>
-      <div class="row">
+      <div class="demo">
         <Segmented
           bind:value={view}
           label={t("View")}
@@ -215,7 +279,7 @@
         <ToggleChip bind:pressed={classes}>{t("Classes")}</ToggleChip>
         <ToggleChip bind:pressed={deadlines}>{t("Deadlines")}</ToggleChip>
       </div>
-      <div class="row">
+      <div class="demo">
         <Segmented
           bind:value={filter}
           variant="tabs"
@@ -239,16 +303,18 @@
 
     <section>
       <h2>{t("Status")}</h2>
-      <div class="row">
+      <div class="demo">
         <Badge>{t("Neutral")}</Badge>
-        <Badge tone="accent" dot>{t("Due in 3 h")}</Badge>
+        <Badge tone="accent">{t("Due in 3 h")}</Badge>
         <Badge tone="success" icon="seal-check">{t("Approved")}</Badge>
-        <Badge tone="warning" dot>{t("Not started")}</Badge>
-        <Badge tone="danger" dot>{t("Needs revision")}</Badge>
+        <Badge tone="warning">{t("Not started")}</Badge>
+        <Badge tone="danger">{t("Needs revision")}</Badge>
       </div>
       <div class="stack">
         <Notice tone="warning">
-          {t("Classroom needs to reconnect before deadlines can load.")}
+          {t("{service} needs to reconnect before this page can update.", {
+            service: "Classroom",
+          })}
           {#snippet action()}<Button size="sm" icon="arrows-clockwise"
               >{t("Reconnect")}</Button
             >{/snippet}
@@ -278,7 +344,7 @@
 
     <section>
       <h2>{t("Overlays")}</h2>
-      <div class="row">
+      <div class="demo">
         <Button onclick={() => (dialog = true)}>{t("Open dialog")}</Button>
         <Button onclick={() => (sheet = true)}>{t("Open sheet")}</Button>
         <Button onclick={() => toast.success("Data refreshed.")}
@@ -328,8 +394,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    height: 3.25rem;
-    padding: 0 var(--space-6);
+    height: var(--topbar-height);
+    padding: 0 var(--page-gutter);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
@@ -342,12 +408,15 @@
   }
   main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-10);
     max-width: 64rem;
-    padding: var(--space-8) var(--space-6) var(--space-12);
+    margin-inline: auto;
+    padding: var(--space-8) var(--page-gutter) var(--space-12);
   }
-  section {
+  main > section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
   h2 {
@@ -379,6 +448,7 @@
     font-weight: 500;
   }
   code {
+    flex: none;
     color: var(--fg-muted);
     font-size: var(--text-2xs);
   }
@@ -421,17 +491,21 @@
   }
   .type-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: var(--space-1) var(--space-4);
     padding: var(--space-2) 0;
     border-bottom: 1px solid var(--line);
   }
   .type-row span {
-    overflow: hidden;
     font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
+  }
+  .type-row .serif {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.015em;
   }
   .icons {
     display: grid;
@@ -450,7 +524,15 @@
     color: var(--fg);
   }
   .weights,
-  .row {
+  .semester {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-5);
+  }
+  .semester > :global(.card) {
+    width: 100%;
+  }
+  .demo {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

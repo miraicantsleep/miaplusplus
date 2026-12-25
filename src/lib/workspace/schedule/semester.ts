@@ -1,8 +1,10 @@
 import { courseKey } from "../../components/course/key";
-import { translate, type Language, type Message } from "../../i18n/messages";
+import { translate, type Language } from "../../i18n/messages";
 import { localizedName } from "../classroom/course-names";
 import {
   addDays,
+  classEvents,
+  classUrl,
   miaDate,
   miaTime,
   mondayOf,
@@ -11,6 +13,7 @@ import {
   type Meeting,
   type MiaCourse,
 } from "../data";
+import { meetingStatus, statusLabels } from "../presensi/meetings";
 
 /** One class's Presensi entry: its meetings and the lecturers' plan. */
 export type CoursePresensi = {
@@ -19,15 +22,8 @@ export type CoursePresensi = {
   planned?: number;
 };
 
-/** Lecture weeks in an ITS semester, used only when MIA gives no plan. */
+/** Lecture weeks in an ITS semester. */
 const semesterWeeks = 16;
-
-const attendanceText: Record<string, Message> = {
-  H: "Present",
-  I: "Excused",
-  S: "Sick",
-  A: "Absent",
-};
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
@@ -48,6 +44,19 @@ export function matchPresensi(
   );
 }
 
+/** The timetable course for a Presensi class, by the same rule. */
+export function matchCourse(
+  presensi: AttendanceCourse,
+  courses: MiaCourse[],
+): MiaCourse | undefined {
+  const key = courseKey(presensi.nama_mk);
+  const named = courses.filter((course) => courseKey(course.nama_mk) === key);
+  return (
+    named.find((course) => sameName(course.kelas, presensi.nama_kelas)) ??
+    (named.length === 1 ? named[0] : undefined)
+  );
+}
+
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 /**
@@ -56,8 +65,9 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
  *
  * Earlier weeks come from Presensi, as the meetings really happened (moved
  * classes, missed weeks, attendance). Later weeks repeat the weekly
- * timetable for the meetings still planned. A course Presensi does not
- * know repeats its timetable over the semester instead.
+ * timetable for the meetings still planned, up to the last lecture week. A
+ * course Presensi does not know repeats its timetable over the semester
+ * instead.
  *
  * `presensi` is null until Presensi has loaded; earlier weeks stay empty
  * until then rather than showing a guess that changes.
@@ -94,11 +104,9 @@ export function semesterClasses({
 
   for (const course of courses) {
     const prefix = `mia-${course.kode_mk}-${course.kelas}-`;
-    const slots = current.filter(
-      (event) =>
-        event.id.startsWith(`${prefix}recurring-`) &&
-        mondayOf(event.date) === monday,
-    );
+    // This week's timetable before its dated changes: a room change replaces
+    // the class in `current`, but every other week keeps the usual one.
+    const slots = classEvents([{ ...course, jadwal_khusus: [] }], today);
     const sample = current.find((event) => event.id.startsWith(prefix));
     const match = presensi ? matchPresensi(course, presensi) : undefined;
     const meetings = match?.meetings ?? null;
@@ -113,9 +121,6 @@ export function semesterClasses({
         if (!time) return;
         const endTime = miaTime(meeting.jam_selesai) ?? slot?.endTime;
         const number = meeting.pertemuan_ke ?? index + 1;
-        const status = meeting.jenis_hadir
-          ? attendanceText[meeting.jenis_hadir]
-          : undefined;
         const topic = localizedName(
           language ?? "id",
           meeting.topik_kuliah,
@@ -135,13 +140,14 @@ export function semesterClasses({
           lecturers: meeting.dosen?.trim()
             ? [meeting.dosen.trim()]
             : sample?.lecturers,
-          url: match
-            ? `https://mia.its.ac.id/presensi/detail?id_kelas=${encodeURIComponent(String(match.course.id_kelas))}&is_riwayat=1`
-            : sample?.url,
+          url: match ? classUrl(match.course) : sample?.url,
           description:
             translate(language ?? "en", "Meeting {number}: {status}.", {
               number,
-              status: translate(language ?? "en", status ?? "Not recorded"),
+              status: translate(
+                language ?? "en",
+                statusLabels[meetingStatus(meeting, today)],
+              ),
             }) + (topic ? ` ${topic}` : ""),
         });
       });
@@ -156,14 +162,25 @@ export function semesterClasses({
     }
 
     // Later weeks: the meetings still planned, or the rest of the semester.
+    // The plan counts meetings, not weeks, so it can end a class early but
+    // not extend it: the class may meet twice a week or be behind its plan.
     let remaining = weeksAfter;
     if (meetings) {
-      const planned = Math.max(match?.planned ?? 0, meetings.length);
+      const plan = match?.planned ?? 0;
+      const planned = Math.max(plan, meetings.length);
       const held = meetings.filter((meeting) => {
         const date = miaDate(meeting.tanggal);
         return date ? date < nextMonday : !!meeting.jenis_hadir;
       }).length;
-      if (planned) remaining = Math.max(0, planned - held);
+      const left = Math.max(0, planned - held);
+      // A plan of 16 or less for two classes a week counts weeks instead,
+      // so it cannot say how many are left.
+      const countsWeeks = slots.length > 1 && plan > 0 && plan <= semesterWeeks;
+      // Without a plan, and with no meeting still ahead in MIA, the lecture
+      // weeks that are left are all there is to go by.
+      const known = plan > 0 || left > 0;
+      if (known && teachingWeek == null) remaining = left;
+      else if (known && !countsWeeks) remaining = Math.min(left, weeksAfter);
     }
     for (let week = 1; week <= remaining; week++)
       for (const slot of slots)

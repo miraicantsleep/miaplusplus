@@ -9,13 +9,14 @@
 
   let {
     name,
-    size = 16,
+    size = 20,
     weight = "regular",
     class: className,
     ...attributes
   }: Omit<SVGAttributes<SVGSVGElement>, "name"> & {
     name: IconName;
-    /** 16 compact, 20 navigation, 24 prominent; larger for empty states. */
+    /** 18 beside small text, 20 in controls, 24 in navigation, menus and
+     *  sheets, 26 in front of a name; larger for empty states. */
     size?: number;
     weight?: IconWeight;
   } = $props();

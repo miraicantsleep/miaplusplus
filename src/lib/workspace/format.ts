@@ -1,5 +1,14 @@
-import { addDays, eventTimestamp, formatDay, type AgendaEvent } from "./data";
-import { translate, type Language } from "../i18n/messages";
+import {
+  addDays,
+  daysBetween,
+  eventTimestamp,
+  formatDay,
+  formatJakartaTime,
+  jakartaToday,
+  type AgendaEvent,
+} from "./data";
+import { translate, type Language, type Message } from "../i18n/messages";
+import { stillOpen } from "./assignments/status";
 
 const minute = 60_000;
 
@@ -28,7 +37,10 @@ export function relativeTime(
         ? formatMinutes(hours * 60 + minutes, language)
         : translate(language, "{count} h", { count: Math.min(rounded, 24) });
   } else {
-    const days = Math.round(total / (24 * 60));
+    // By the calendar, as "Tomorrow" counts, not by how many hours it is.
+    const [from, to] = [now, target].map((at) => jakartaToday(new Date(at)));
+    // A day at least: what rounds up to 24 hours can stay within one date.
+    const days = Math.max(1, Math.abs(daysBetween(from, to)));
     duration = translate(
       language,
       days === 1 ? "{count} day" : "{count} days",
@@ -42,6 +54,40 @@ export function relativeTime(
   });
 }
 
+/**
+ * How long ago something was read or posted. The clock on screen ticks once a
+ * minute, so what happened since its last tick is "just now", never "in
+ * 1 min".
+ */
+export function timeAgo(
+  at: number,
+  now: number,
+  language: Language = "en",
+): string {
+  return now - at < minute / 2
+    ? translate(language, "just now")
+    : relativeTime(at, now, language);
+}
+
+/** When data was read: "08:15", or "Thu 3 Dec, 21:40" on an earlier day. */
+export function readAt(
+  at: number,
+  today: string,
+  language: Language = "en",
+): string {
+  const time = formatJakartaTime(new Date(at));
+  const date = jakartaToday(new Date(at));
+  return date === today ? time : `${shortDay(date, language)}, ${time}`;
+}
+
+function shortDay(date: string, language: Language): string {
+  return formatDay(
+    date,
+    { weekday: "short", day: "numeric", month: "short" },
+    language === "id" ? "id-ID" : "en-GB",
+  );
+}
+
 /** "Today", "Tomorrow", "Yesterday", or "Thu 3 Dec". */
 export function dayLabel(
   date: string,
@@ -51,11 +97,7 @@ export function dayLabel(
   if (date === today) return translate(language, "Today");
   if (date === addDays(today, 1)) return translate(language, "Tomorrow");
   if (date === addDays(today, -1)) return translate(language, "Yesterday");
-  return formatDay(
-    date,
-    { weekday: "short", day: "numeric", month: "short" },
-    language === "id" ? "id-ID" : "en-GB",
-  );
+  return shortDay(date, language);
 }
 
 export const longDate = {
@@ -96,24 +138,46 @@ export function formatMinutes(
     .join(" ");
 }
 
-/** Class count and time in class for a set of events, e.g. a day or week. */
-export function classLoad(
-  events: { kind: string; time: string; endTime?: string }[],
-) {
-  let count = 0;
-  let minutes = 0;
-  for (const event of events) {
-    if (event.kind !== "class") continue;
-    count++;
-    if (event.endTime)
-      minutes += Math.max(0, minutesBetween(event.time, event.endTime));
-  }
-  return { count, minutes, deadlines: events.length - count };
+/** "2 classes (4 h 10 min) · 1 deadline": what a day asks of the student.
+ *  Work that is handed in no longer counts. */
+export function dayLoad(
+  events: AgendaEvent[],
+  language: Language = "en",
+): string {
+  const classes = events.filter((event) => event.kind === "class");
+  const due = events.filter(
+    (event) => event.kind === "deadline" && stillOpen(event),
+  );
+  const time = formatMinutes(
+    classes.reduce(
+      (sum, { time, endTime }) =>
+        sum + (endTime ? Math.max(0, minutesBetween(time, endTime)) : 0),
+      0,
+    ),
+    language,
+  );
+  const count = (n: number, one: Message, many: Message) =>
+    `${n} ${translate(language, n === 1 ? one : many)}`;
+  return [
+    classes.length &&
+      count(classes.length, "class", "classes") + (time && ` (${time})`),
+    due.length && count(due.length, "deadline", "deadlines"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function endTimestamp(event: AgendaEvent): number {
   if (!event.endTime) return eventTimestamp(event);
   return Date.parse(`${event.date}T${event.endTime}:00+07:00`);
+}
+
+/** Whether the item still asks something of the student: a class that is not
+ *  over, or an open deadline. Whatever is called next is picked from these. */
+export function isAhead(event: AgendaEvent, now: number): boolean {
+  return event.kind === "class"
+    ? endTimestamp(event) > now
+    : eventTimestamp(event) > now && stillOpen(event);
 }
 
 /** Where a schedule item stands relative to now. */

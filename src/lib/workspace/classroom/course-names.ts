@@ -136,6 +136,12 @@ export class CourseNames {
       : original;
   }
 
+  /** What tags know the course by: MIA's name, as its classes have,
+   *  so one course keeps one colour and code wherever it comes from. */
+  classroomIdentity(original: string): string {
+    return this.#moodle(original)?.nama_mk ?? original;
+  }
+
   attendance(language: Language, course: AttendanceCourse) {
     const match = this.#byName(course.nama_mk, course.nama_kelas);
     return {

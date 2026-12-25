@@ -4,13 +4,7 @@ export const indonesian = {
   "{count} absences left": "Boleh absen {count}x lagi",
   "{count} absence over the limit": "Lewat batas {count}x absen",
   "{count} absences over the limit": "Lewat batas {count}x absen",
-  "Nothing in this view matches “{query}” among {type}.":
-    "Tidak ada {type} yang cocok dengan “{query}”.",
-  "Below minimum": "Di bawah batas",
   "No absences left": "Jatah absen habis",
-  "On track": "Aman",
-  Best: "Tertinggi",
-  Lowest: "Terendah",
   "MIA returned an unexpected response.": "Respons MIA tidak sesuai.",
   "MIA could not load your data. Check access in MIA and try again.":
     "Gagal memuat data MIA. Cek akses di MIA lalu coba lagi.",
@@ -26,8 +20,107 @@ export const indonesian = {
   "Could not verify your myITS session. Please try again.":
     "Gagal memverifikasi sesi myITS. Coba lagi.",
   "Sign-in was cancelled.": "Login dibatalkan.",
-  "It is only approximate; turn on Wi-Fi for a precise one.":
-    "Lokasi masih perkiraan; nyalakan Wi-Fi biar lebih akurat.",
+  "The MIA session expired. Reconnect MIA and try again.":
+    "Sesi MIA sudah habis. Hubungkan ulang MIA lalu coba lagi.",
+  "The Classroom session expired. Reconnect Classroom and try again.":
+    "Sesi Classroom sudah habis. Hubungkan ulang Classroom lalu coba lagi.",
+  "The Kemahasiswaan session expired. Reconnect and try again.":
+    "Sesi Kemahasiswaan sudah habis. Hubungkan ulang lalu coba lagi.",
+  "MIA did not identify an active semester.":
+    "Semester aktif tidak ditemukan di MIA.",
+  "MIA returned an unexpected transcript.":
+    "Data transkrip dari MIA tidak bisa dibaca.",
+  "MIA returned too many courses. Open MIA to see your full timetable.":
+    "Matkul dari MIA terlalu banyak. Buka MIA buat lihat jadwal lengkap.",
+  "MIA repeated a page of your timetable. Please try again.":
+    "MIA mengirim halaman jadwal yang sama dua kali. Coba lagi.",
+  "Kemahasiswaan could not load SKEM. Please try again.":
+    "Kemahasiswaan gagal memuat SKEM. Coba lagi.",
+  "SKEM figures are unavailable here. View them in Kemahasiswaan.":
+    "Data SKEM tidak tersedia di sini. Cek langsung di Kemahasiswaan.",
+  "Classroom repeated a page of deadlines. Please retry.":
+    "Classroom mengirim halaman deadline yang sama dua kali. Coba lagi.",
+  "Classroom returned too many timeline entries. Open Classroom to see all deadlines.":
+    "Deadline dari Classroom terlalu banyak. Buka Classroom buat lihat semuanya.",
+  "Classroom returned an invalid deadline timeline.":
+    "Data deadline dari Classroom tidak bisa dibaca.",
+  "Classroom returned an invalid month calendar.":
+    "Data kalender dari Classroom tidak bisa dibaca.",
+  "Check your device clock and retry.":
+    "Cek tanggal dan jam di perangkat lalu coba lagi.",
+  "Could not reach ITS. Check your connection and retry.":
+    "ITS tidak bisa diakses. Cek koneksi lalu coba lagi.",
+  "ITS verification was cancelled or timed out. Please retry.":
+    "Verifikasi ITS dibatalkan atau terlalu lama. Coba lagi.",
+  "ITS did not confirm the signed-in account. Please retry.":
+    "Akun yang masuk belum dikonfirmasi ITS. Coba lagi.",
+  "Sign-in was cancelled or timed out. Please try again.":
+    "Login dibatalkan atau terlalu lama. Coba lagi.",
+  "The sign-in window closed.": "Jendela login ditutup.",
+  "Authentication was interrupted. Please sign in again.":
+    "Autentikasi terputus. Login ulang dulu.",
+  "Connect the ITS service and retry.": "Hubungkan layanan ITS lalu coba lagi.",
+  "The ITS connection changed. Please try again.":
+    "Koneksi ke ITS berubah. Coba lagi.",
+  "Please sign in first.": "Login dulu.",
+  "ITS sign-out is in progress. Please wait.":
+    "Masih proses keluar dari ITS. Tunggu sebentar.",
+  "ITS sign-out could not be confirmed. Your saved session was kept so you can retry Log out.":
+    "ITS belum mengonfirmasi proses keluar. Sesi tersimpan tetap ada supaya bisa coba Keluar lagi.",
+  "ITS still accepts the saved session. Please retry Log out.":
+    "Sesi tersimpan masih aktif di ITS. Coba Keluar lagi.",
+  "Open the MIA++ app to sign in with your ITS account.":
+    "Buka aplikasi MIA++ buat masuk dengan akun ITS.",
+  "Could not complete this action. Please retry.":
+    "Aksi ini gagal diproses. Coba lagi.",
+  "Could not connect to MIA++. Please restart the app.":
+    "Gagal terhubung ke MIA++. Tutup lalu buka lagi aplikasinya.",
+  "Choose offline or online attendance.": "Pilih hadir offline atau online.",
+  "The attendance code is 6 digits.": "Kode presensi harus 6 digit.",
+  "Your location could not be read.": "Lokasi tidak bisa dibaca.",
+  "This class is not on your current Presensi list.":
+    "Kelas ini tidak ada di daftar Presensi sekarang.",
+  "Could not load attendance totals. Please try again.":
+    "Gagal memuat rekap presensi. Coba lagi.",
+  "Invalid Classroom page link.": "Link halaman Classroom tidak valid.",
+  "Invalid Classroom file link.": "Link file Classroom tidak valid.",
+  "Classroom could not open this page. Please try again.":
+    "Classroom gagal membuka halaman ini. Coba lagi.",
+  "Classroom could not download this file. Please try again.":
+    "Classroom gagal mengirim file ini. Coba lagi.",
+  "Classroom redirected too many times.":
+    "Classroom terlalu sering mengalihkan halaman.",
+  "This material cannot be downloaded directly. Open it in Classroom.":
+    "Materi ini tidak bisa di-download langsung. Buka di Classroom.",
+  "This material opens as a web page. Use Open in Classroom instead.":
+    "Materi ini berupa halaman web. Pakai Buka di Classroom.",
+  "File is larger than the 50 MB direct download limit.":
+    "Ukuran file melebihi batas download langsung, yaitu 50 MB.",
+  "Could not download file. Open it in Classroom.":
+    "Gagal download file. Buka di Classroom.",
+  "Could not locate your Downloads folder.":
+    "Folder Downloads tidak ditemukan.",
+  "Could not access the Downloads folder.":
+    "Folder Downloads tidak bisa diakses.",
+  "Could not create the file in Downloads.":
+    "Gagal membuat file di folder Downloads.",
+  "Could not save the downloaded file.": "Gagal menyimpan hasil download.",
+  "Could not finish saving the downloaded file.":
+    "Hasil download gagal disimpan sampai selesai.",
+  "Could not move the downloaded file into Downloads.":
+    "Gagal memindahkan hasil download ke folder Downloads.",
+  "Could not save the file to Downloads.":
+    "Gagal menyimpan file ke folder Downloads.",
+  "Too many copies of this file already exist in Downloads.":
+    "Salinan file ini di folder Downloads sudah terlalu banyak.",
+  "MIA++ is not allowed to save files. Allow storage access in Settings › Apps › MIA++ › Permissions.":
+    "MIA++ belum diizinkan menyimpan file. Izinkan akses penyimpanan di Pengaturan › Aplikasi › MIA++ › Izin.",
+  "This file cannot be opened.": "File ini tidak bisa dibuka.",
+  "No app on this phone can open this file.":
+    "Belum ada aplikasi di HP ini yang bisa membuka file ini.",
+  "Could not open the link in your browser.": "Gagal membuka link di browser.",
+  "Check that a default browser is set, then try again.":
+    "Pastikan browser default sudah diatur, lalu coba lagi.",
   "This device has no Wi-Fi to locate it with.":
     "Perangkat ini tidak punya Wi-Fi untuk deteksi lokasi.",
   "Not enough nearby Wi-Fi networks were found to estimate your location.":
@@ -43,13 +136,12 @@ export const indonesian = {
   "MIA++ is not allowed to use your location. Allow it in Settings › Apps › MIA++ › Permissions, and turn on Location.":
     "Akses lokasi belum diizinkan. Izinkan di Pengaturan › Aplikasi › MIA++ › Izin, lalu nyalakan Lokasi.",
   "Your location could not be found. Check that Location is on in quick settings.":
-    "Lokasi tidak ditemukan. Pastikan Lokasi aktif di setelan cepat.",
+    "Lokasi tidak ditemukan. Pastikan Lokasi aktif di pengaturan cepat.",
   "Your location could not be found. Turn on Wi-Fi: your Mac finds its location from nearby Wi-Fi networks.":
     "Lokasi tidak ditemukan. Nyalakan Wi-Fi: Mac mencari lokasi dari jaringan Wi-Fi di sekitar.",
   "Your location could not be found from nearby Wi-Fi.":
     "Lokasi tidak ditemukan dari jaringan Wi-Fi di sekitar.",
   "Internal Error": "Error internal",
-  "Not Found": "Tidak ditemukan",
   "Kode presensi tidak valid. (Sample data: any other code works.)":
     "Kode presensi salah. (Di data contoh, kode lain bisa dipakai.)",
   "Started {time}": "Mulai {time}",
@@ -57,7 +149,6 @@ export const indonesian = {
   Activities: "Aktivitas",
   Agenda: "Agenda",
   Assignment: "Tugas",
-  "At risk": "Mepet",
   Day: "Hari",
   "Draft, not submitted": "Draf, belum dikumpul",
   Forum: "Forum",
@@ -66,11 +157,10 @@ export const indonesian = {
   Lessons: "Materi",
   Month: "Bulan",
   "Not submitted": "Belum dikumpul",
-  "Nothing to submit": "Tidak perlu kumpul",
+  "Nothing to submit": "Tidak perlu dikumpul",
   Quiz: "Kuis",
   Quizzes: "Kuis",
   Timeline: "Timeline",
-  Watch: "Waspada",
   Week: "Minggu",
   Workshop: "Workshop",
   Workshops: "Workshop",
@@ -79,19 +169,13 @@ export const indonesian = {
   week: "minggu",
   class: "kelas",
   classes: "kelas",
-  "No classes, deadlines or actions match “{query}”.":
-    "Tidak ada hasil untuk “{query}”.",
-  "Nothing in this view matches “{query}”.":
-    "Tidak ada yang cocok dengan “{query}”.",
-  "For {course} in Presensi": "Untuk {course}",
-  "Checked in to {course}": "Sudah absen {course}",
+  "Checked in to {course}": "Sudah presensi {course}",
   "{title} starts at {time}": "{title} mulai jam {time}",
   "Room {room}, {course}.": "Ruang {room}, {course}.",
-  "Room {room}.": "Ruang {room}.",
   "{activity} due {when}": "{activity} deadline {when}",
   "{title}, {course}. Due at {time} WIB.":
     "{title}, {course}. Deadline jam {time} WIB.",
-  "Presensi still waiting: {course}": "Belum absen: {course}",
+  "Presensi still waiting: {course}": "Belum presensi: {course}",
   "You haven't checked in. Class ends at {time}.":
     "Belum isi presensi. Kelas selesai jam {time}.",
   "Check in to {course}": "Isi presensi {course}",
@@ -102,68 +186,39 @@ export const indonesian = {
   "{count} new materials in {course}": "{count} materi baru di {course}",
   "{first} and {second}": "{first} dan {second}",
   "{first} and {rest} more": "{first} dan {rest} lainnya",
-  "Sample on-campus class. Check MIA for your actual schedule and room information.":
-    "Contoh kelas tatap muka. Cek MIA untuk jadwal dan ruang asli.",
-  " · {value1} attempted": " · {value1} diambil",
-  " · Attendance optional": " · Presensi opsional",
-  " · Started {started}": " · Mulai {started}",
-  " among {value1}": " di {value1}",
   " of {planned} planned": " dari {planned} pertemuan",
   " Showing the last successful announcements.":
     " Menampilkan pengumuman terakhir yang tersimpan.",
-  ", open in day view": ", buka tampilan hari",
   ", room {value1}": ", ruang {value1}",
   ", with an IPK of {value1}": ", IPK {value1}",
   "{count} day": "{count} hari",
   "{count} days": "{count} hari",
   "{count} h": "{count} jam",
   "{count} min": "{count} mnt",
-  "{doneCount} submitted": "{doneCount} selesai",
-  "{dueThisWeek} to do in the next 7 days": "{dueThisWeek} tugas minggu ini",
+  "{dueThisWeek} to do in the next 7 days":
+    "{dueThisWeek} tugas dalam 7 hari ke depan",
   "{duration} ago": "{duration} lalu",
-  "{error} Showing data from {time}.": "{error} Menampilkan data jam {time}.",
-  "{error} Showing older data.": "{error} Menampilkan data sebelumnya.",
+  "{error} Showing data from {time}.": "{error} Menampilkan data dari {time}.",
   "{many} deadlines": "{many} deadline",
   "{many} deadlines due {value2} WIB, open in day view":
     "{many} deadline jam {value2} WIB, buka tampilan hari",
-  "{many} deadlines, due {value2}": "{many} deadline, {value2}",
   "{text}, the same as semester {before}":
     "{text}, sama seperti semester {before}",
-  "{value1} {value2} your IPK": "{value1} {value2} IPK",
   "{value1} credits to go": "Kurang {value1} kredit",
   "{value1} left": "Sisa {value1}",
   "{value1} needs attention": "{value1} bermasalah",
   "{value1} services need attention": "{value1} layanan bermasalah",
   "{value1} SKS to go": "Kurang {value1} SKS",
-  "{value1} WIB. No due date in Classroom: due at the end of the week it opened.":
-    "{value1} WIB · Tanpa tanggal di Classroom, jatuh tempo di akhir minggu dibuka.",
   "{value1}, due {value2}": "{value1}, deadline {value2}",
   "{value1}, due {value2} WIB": "{value1}, deadline {value2} WIB",
   "{value1}, open in day view": "{value1}, buka tampilan hari",
   "{value1}. Next class {value2}": "{value1}. Kelas berikutnya {value2}",
-  "% after this semester": "% setelah semester ini",
   "% attended": "% hadir",
   "% earned": "% tercapai",
-  "% of planned meetings. Excused and sick count as attended.":
-    "% dari total pertemuan. Izin dan sakit dihitung hadir.",
-  "11 / Axis labels": "11 / Label sumbu",
-  "12 / Meta": "12 / Info tambahan",
-  "13 / Controls, secondary": "13 / Kontrol & teks sekunder",
-  "14 / Body, list titles": "14 / Teks isi & judul daftar",
-  "16 / Page and panel titles": "16 / Judul halaman & panel",
-  "20 / Lead, sheet title": "20 / Judul utama & panel",
-  "24 / Figures": "24 / Angka",
-  "32 / Sign-in headline": "32 / Judul halaman login",
-  "A refresh failed. The page shows what to try again.":
-    "Sebagian data gagal di-refresh. Coba lagi di bagian yang bermasalah.",
   "A sheet peeks at one item without leaving the page.":
     "Panel samping menampilkan detail tanpa pindah halaman.",
-  above: "di atas",
   Absent: "Alpa",
   "academic progress": "progres akademik",
-  "Academic progress from MIA": "Progres akademik dari MIA",
-  "Academic progress from MIA and Kemahasiswaan":
-    "Progres akademik dari MIA & Kemahasiswaan",
   Accent: "Aksen",
   "Accent tint": "Aksen lembut",
   "Account and settings for {name}": "Akun dan pengaturan {name}",
@@ -178,33 +233,26 @@ export const indonesian = {
   "About MIA++": "Tentang MIA++",
   About: "Tentang",
   "Version {version} is ready": "Versi {version} siap dipasang",
-  "Installs when you close MIA++.": "Terpasang saat MIA++ ditutup.",
-  "Downloading update…": "Mengunduh update…",
+  "Installs when you quit MIA++.": "Terpasang saat MIA++ ditutup total.",
+  "Downloading update…": "Sedang download update…",
   "Checking for updates…": "Mengecek update…",
   "Up to date": "Sudah versi terbaru",
-  "Get newer versions on GitHub.": "Unduh versi terbaru di GitHub.",
+  "Get newer versions on GitHub.": "Download versi terbaru di GitHub.",
   Releases: "Rilis",
   Announcements: "Pengumuman",
   "Announcements from some courses could not be loaded.":
     "Sebagian pengumuman gagal dimuat.",
   Anywhere: "Di mana saja",
   Appearance: "Tampilan",
-  "Appearance: {value1}": "Tampilan: {value1}",
   Approved: "Disetujui",
-  "Assignment deadlines": "Deadline tugas",
   Assignments: "Tugas",
-  Attendance: "Presensi",
   "Attendance by course": "Presensi per matkul",
-  "Attendance code": "Kode presensi",
-  "Attendance from MIA": "Presensi dari MIA",
   "Attendance is unavailable": "Data presensi tidak tersedia",
   "Attendance optional": "Presensi opsional",
-  "Attendance required": "Presensi wajib",
   "Attendance totals are incomplete.": "Rekap presensi belum lengkap.",
   "Attendance totals are unavailable.": "Rekap presensi tidak tersedia.",
   attended: "hadir",
   Attending: "Mode hadir",
-  below: "di bawah",
   Bold: "Tebal",
   "Browser preview": "Preview browser",
   by: "oleh",
@@ -216,35 +264,23 @@ export const indonesian = {
   "Check your connection and retry.": "Cek koneksi lalu coba lagi.",
   "Check-in for this class is no longer open in MIA.":
     "Presensi kelas ini sudah ditutup di MIA.",
-  "Check-in is open": "Presensi dibuka",
-  "Checked in to": "Sudah absen",
-  "Checked in to {name}": "Sudah absen {name}",
+  "Checked in to {name}": "Sudah presensi {name}",
   "Checking Classroom for more deadlines…": "Cek deadline lain di Classroom…",
   "Checking Classroom…": "Mengecek Classroom…",
   "Checking for a saved sign-in…": "Cek login tersimpan…",
-  "Checking for an update…": "Cek update…",
   "Checking sign-in…": "Cek sesi…",
-  "Checking submission status in Classroom…": "Cek status tugas di Classroom…",
   Class: "Kelas",
   "Class this week": "Jadwal minggu ini",
   Classes: "Kelas",
   "Classes and deadlines by week": "Jadwal kelas & deadline",
   "Classes and deadlines on {value1}": "Jadwal pada {value1}",
-  "Classes starting soon": "Pengingat kelas",
   "Classes this semester run from": "Kuliah semester ini berlangsung",
   "Classroom announcements": "pengumuman Classroom",
   "Classroom courses": "matkul Classroom",
   "Classroom deadlines": "Deadline Classroom",
   "Classroom deadlines are loaded from": "Deadline Classroom dimuat dari",
   "Classroom deadlines are unavailable.": "Deadline Classroom tidak tersedia.",
-  "Classroom deadlines,": "Deadline Classroom,",
-  "Classroom has not loaded. Use the notice above to try again.":
-    "Classroom gagal dimuat. Coba lagi lewat tombol di atas.",
   "Classroom lists none this semester.": "Tidak ada di Classroom semester ini.",
-  "Classroom needs to reconnect before deadlines can load.":
-    "Hubungkan ulang Classroom buat muat deadline.",
-  "Classroom shows no due date or opening date.":
-    "Tidak ada tanggal di Classroom.",
   "Classroom submissions": "Status tugas Classroom",
   "Clear filters": "Reset filter",
   "Clear saved sign-in": "Hapus login tersimpan",
@@ -252,10 +288,6 @@ export const indonesian = {
   Code: "Kode",
   "Collapse or expand the sidebar": "Buka / tutup sidebar",
   "Collapse sidebar": "Tutup sidebar",
-  "Coming up": "Berikutnya",
-  "Command menu": "Menu cari",
-  "Connect Classroom to see course announcements.":
-    "Hubungkan Classroom buat lihat pengumuman.",
   "Connect MIA to load attendance totals.":
     "Hubungkan MIA buat muat rekap presensi.",
   "Connect MIA to load your transcript.": "Hubungkan MIA buat muat transkrip.",
@@ -274,21 +306,16 @@ export const indonesian = {
   "Course lines": "Warna matkul",
   courses: "matkul",
   Courses: "Mata kuliah",
-  Credits: "Kredit",
-  Current: "Saat ini",
   Danger: "Bahaya",
   Dark: "Gelap",
   "Day view": "Tampilan hari",
   Deadline: "Deadline",
-  "Deadline · {value1}": "Deadline · {value1}",
   "Deadline passed": "Sudah lewat",
   deadline: "deadline",
   deadlines: "deadline",
   Deadlines: "Deadline",
   "Deadlines are unavailable": "Deadline tidak tersedia",
   "Deadlines due soon": "Pengingat deadline",
-  "Deadlines from this semester appear here.":
-    "Deadline semester ini muncul di sini.",
   "Deadlines, announcements and attendance":
     "Deadline, pengumuman, dan presensi",
   "Design system": "Design system",
@@ -298,21 +325,15 @@ export const indonesian = {
   Disabled: "Nonaktif",
   Divider: "Pemisah",
   Done: "Selesai",
-  "Draft · due": "Draf · deadline",
-  Due: "Deadline",
-  "Due ": "Deadline ",
+  Due: "DL",
   "Due {value1}": "Deadline {value1}",
   "Due {value1} WIB": "Deadline {value1} WIB",
-  "Due by the end of its week (no date set)":
-    "Akhir minggu dibuka (tanpa tanggal)",
   "Due in 3 h": "Deadline 3 jam lagi",
-  "Due in the next 7 days": "Deadline 7 hari ke depan",
   Duotone: "Duotone",
   "Each course keeps one hue and one code on every surface: bars, blocks, deadlines and attendance. Hues are assigned in name order, so up to twelve courses never share a colour.":
     "Tiap matkul pakai satu warna dan kode yang sama di jadwal, deadline, materi, dan presensi.",
   "Ends {value1}": "Selesai {value1}",
   evening: "malam",
-  "Everything is filtered out": "Semua tersembunyi oleh filter",
   Excused: "Izin",
   "Expand sidebar": "Buka sidebar",
   "Explore the sample workspace": "Coba mode contoh",
@@ -329,17 +350,12 @@ export const indonesian = {
   "Finishing sign-in…": "Menyelesaikan login…",
   for: "untuk",
   "from semester": "dari semester",
-  "Full history in MIA": "Riwayat lengkap di MIA",
-  "Geist for everything, Geist Mono for room codes and keys, tabular figures for times.":
-    "Geist untuk teks, Geist Mono untuk kode ruang & tombol, angka tabular untuk jam.",
   Ghost: "Transparan",
   "Go to": "Buka",
-  "Go to {value1}": "Buka {value1}",
   "Go to a page, run an action, or find a class or deadline.":
     "Buka halaman, jalankan aksi, atau cari kelas dan deadline.",
-  "Go to class": "Buka kelas",
   "Go to this week": "Ke minggu ini",
-  "Go to Today": "Ke Hari Ini",
+  "Go to Today": "Ke Hari ini",
   "Good {part}, {first}": "Selamat {part}, {first}",
   Grade: "Nilai",
   "Grades by letter": "Sebaran nilai",
@@ -349,37 +365,23 @@ export const indonesian = {
   Hairline: "Garis tipis",
   Hover: "Hover",
   Icons: "Ikon",
-  "in ": "dalam ",
   "in {duration}": "{duration} lagi",
-  "in Presensi": "di Presensi",
   "In progress, ends {value1}": "Berlangsung · selesai {value1}",
-  "In progress.": "Berlangsung.",
-  "in semester": "di semester",
   "In the next 7 days": "7 hari ke depan",
   "In the room": "Tatap muka",
   IP: "IP",
   IPK: "IPK",
-  "IPK and IPS here are worked out from each course's counted grade, so they can differ from MIA's.":
-    "IPK dan IPS di sini dihitung dari nilai tiap matkul, bisa sedikit beda dari MIA.",
   "IPK from grades": "IPK dari nilai",
   "IPK SKEM": "IPK SKEM",
   "IPK, SKS and SKEM": "IPK, SKS, dan SKEM",
   IPS: "IPS",
   "IPS by semester": "IPS per semester",
-  "IPS here is worked out from each course's counted grade.":
-    "IPS di sini dihitung dari nilai tiap matkul.",
   item: "item",
   items: "item",
   "Items on {value1}": "Jadwal pada {value1}",
   "ITS account": "Akun ITS",
   "ITS Sukolilo, Surabaya": "ITS Sukolilo, Surabaya",
   "Jump to today": "Ke hari ini",
-  "Kemahasiswaan did not return SKEM progress.":
-    "Data SKEM dari Kemahasiswaan kosong.",
-  "Kemahasiswaan needs to reconnect before SKEM can load.":
-    "Hubungkan ulang Kemahasiswaan buat muat SKEM.",
-  "Kemahasiswaan only counts portfolios already submitted as SKEM.":
-    "Hanya portofolio yang sudah diajukan sebagai SKEM yang dihitung.",
   "Keyboard shortcuts": "Shortcut keyboard",
   Language: "Bahasa",
   Large: "Besar",
@@ -403,43 +405,32 @@ export const indonesian = {
   "Loading semester grades…": "Memuat nilai semester…",
   "Loading SKEM": "Memuat SKEM",
   "Loading the latest data.": "Memuat data terbaru.",
-  "Loading today's classes from MIA…": "Memuat kelas hari ini…",
   "Loading today's schedule": "Memuat jadwal hari ini",
   "Loading transcript": "Memuat transkrip",
   "Log out": "Keluar",
   "Log out of MIA++?": "Keluar dari MIA++?",
   "Logging out…": "Keluar…",
   "Match system appearance": "Ikuti tema sistem",
-  meeting: "pertemuan",
   "Meeting {number}: {status}.": "Pertemuan {number}: {status}.",
   meetings: "pertemuan",
   Meetings: "Pertemuan",
-  Meets: "Jadwal",
   "MIA and Classroom are connected.": "MIA dan Classroom terhubung.",
   "MIA could not be reached. Check your connection and try again.":
     "MIA tidak bisa diakses. Cek koneksi lalu coba lagi.",
   "MIA did not load. Use the notice above to try again.":
     "MIA gagal dimuat. Coba lagi lewat tombol di atas.",
   "MIA did not return your courses.": "Data matkul dari MIA kosong.",
-  "MIA needs to reconnect before your classes can load.":
-    "Hubungkan ulang MIA buat muat jadwal kelas.",
   "MIA returned no classes for the current semester.":
     "Belum ada kelas di MIA untuk semester ini.",
-  "MIA timetable": "Jadwal MIA",
   "MIA, Classroom and Kemahasiswaan are connected.":
     "MIA, Classroom, dan Kemahasiswaan terhubung.",
-  "MIA's timetable has no more classes this semester.":
-    "Tidak ada jadwal kelas lagi semester ini.",
   "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.":
     "Akses lokasi belum diizinkan. Aktifkan izin lokasi di pengaturan perangkat.",
   "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location.":
     "Akses lokasi belum diizinkan. Nyalakan di Windows Settings › Privacy & security › Location.",
-  "MIA++ {version} installs when you close the app.":
-    "MIA++ {version} bakal terpasang saat aplikasi ditutup.",
-  "MIA++ {version} is ready. Restart now, or it installs when you close the app.":
-    "MIA++ {version} siap. Restart sekarang, atau otomatis terpasang saat aplikasi ditutup.",
-  "MIA++, go to Today": "MIA++, buka Hari Ini",
-  Minimum: "Minimal",
+  "MIA++ {version} installs when you quit the app.":
+    "MIA++ {version} bakal terpasang saat aplikasinya ditutup total.",
+  "MIA++, go to Today": "MIA++, buka Hari ini",
   "Month view": "Tampilan bulan",
   more: "lainnya",
   morning: "pagi",
@@ -448,7 +439,7 @@ export const indonesian = {
   "Needs revision": "Perlu revisi",
   Neutral: "Netral",
   Next: "Berikutnya",
-  "Next {value1}": "{value1} berikutnya",
+  "Next {value1}": "Ke {value1} berikutnya",
   "Next class": "Kelas berikutnya",
   "Next class day": "Hari kuliah berikutnya",
   "Next deadline": "Deadline berikutnya",
@@ -458,38 +449,24 @@ export const indonesian = {
   "No attendance recorded yet this semester.":
     "Belum ada presensi tercatat semester ini.",
   "No classes left this semester": "Tidak ada kelas lagi semester ini",
-  "No classes or deadlines fall in this week.":
-    "Tidak ada kelas atau deadline minggu ini.",
-  "No classes or deadlines fall on today.":
-    "Tidak ada kelas atau deadline hari ini.",
   "No classes today": "Tidak ada kelas hari ini",
   "No courses this semester": "Belum ada matkul semester ini",
-  "No deadlines in the next 7 days.": "Tidak ada deadline 7 hari ke depan.",
-  "No deadlines passed recently": "Tidak ada deadline yang baru lewat",
   "No due date": "Tanpa deadline",
-  "No grades yet. They appear here once lecturers publish them in MIA.":
-    "Belum ada nilai. Nilai muncul setelah dosen input di MIA.",
-  "No meetings recorded yet.": "Belum ada pertemuan tercatat.",
   "No more classes today": "Kelas hari ini sudah selesai",
   "No upcoming Classroom deadlines in the next six weeks.":
     "Tidak ada deadline mendatang.",
-  "None are still to come.": "Tidak ada yang akan datang.",
+  "None are still to come.": "Belum ada yang mendatang.",
   "None passed this semester.": "Belum ada yang lewat semester ini.",
   "Not recorded": "Belum tercatat",
-  "Not reported by Classroom": "Tidak dilaporkan",
   "Not started": "Belum mulai",
   "Not yet": "Belum",
   "Nothing due": "Tidak ada deadline",
   "Nothing scheduled": "Tidak ada jadwal",
-  "Nothing scheduled this month.": "Tidak ada jadwal bulan ini.",
-  "Nothing scheduled this week": "Tidak ada jadwal minggu ini",
-  "Nothing scheduled today": "Tidak ada jadwal hari ini",
   "Nothing scheduled tomorrow.": "Tidak ada jadwal besok.",
   Notifications: "Notifikasi",
   now: "sekarang",
   of: "dari",
   "On now": "Berlangsung",
-  "on this day": "hari ini",
   Online: "Online",
   Open: "Buka",
   "Open {value1}": "Buka {value1}",
@@ -500,7 +477,6 @@ export const indonesian = {
   "Open Kemahasiswaan": "Buka Kemahasiswaan",
   "Open MIA": "Buka MIA",
   "Open sheet": "Buka panel",
-  "Open the command menu": "Buka pencarian cepat",
   "Open your courses in Classroom": "Buka daftar matkul di Classroom",
   "Open your workspace": "Masuk ke MIA++",
   "Opening your workspace…": "Membuka MIA++…",
@@ -509,15 +485,11 @@ export const indonesian = {
   Overlays: "Panel dan dialog",
   "Page not found": "Halaman tidak ditemukan",
   Passed: "Lewat",
-  "Passed ": "Lewat ",
   "Passed {value1}": "Lewat {value1}",
   Period: "Periode",
-  "Phosphor only. Regular for controls, fill for the current place and live status, duotone for empty states, bold for the check mark. 16 compact, 20 navigation, 24 prominent.":
-    "Pakai ikon Phosphor: regular untuk kontrol, fill untuk menu aktif & status live, duotone untuk empty state, bold untuk centang.",
-  "Plan the rest of the week in Schedule": "Lihat minggu ini di Jadwal",
   Presensi: "Presensi",
   Present: "Hadir",
-  "Previous {value1}": "{value1} sebelumnya",
+  "Previous {value1}": "Ke {value1} sebelumnya",
   "Previous or next period": "Periode sebelum / sesudah",
   Primary: "Utama",
   "Primary action": "Aksi utama",
@@ -538,25 +510,19 @@ export const indonesian = {
   "Refresh. Updated {value1}": "Refresh · Update {value1}",
   "Refreshing…": "Memuat ulang…",
   Regular: "Reguler",
-  "Regular timetable from MIA. Check MIA for changes.":
-    "Jadwal reguler dari MIA. Cek MIA jika ada perubahan.",
   "Rencana SKEM / Konversi:": "Rencana SKEM / Konversi:",
   "Requirement complete": "Syarat terpenuhi",
   "Requirement reached": "Target tercapai",
   Room: "Ruang",
-  Sample: "Contoh",
   "Sample data": "Data contoh",
   "Sample student": "Akun contoh",
   "Sample workspace in your browser": "Mode contoh di browser",
   Schedule: "Jadwal",
   Search: "Cari",
-  "Search classes, deadlines, pages and actions…":
-    "Cari kelas, deadline, halaman, aksi…",
   Secondary: "Sekunder",
   "Secondary text": "Teks sekunder",
   "See in Schedule": "Lihat di Jadwal",
   Selected: "Dipilih",
-  "Selected deadline": "Detail tugas",
   "Selection and filters": "Pilihan & filter",
   Semester: "Semester",
   "Semester {value1}, IPS {value2}": "Semester {value1}, IPS {value2}",
@@ -564,8 +530,6 @@ export const indonesian = {
   "Semester grades are unavailable.": "Nilai semester tidak tersedia.",
   "Semester statuses are unavailable. View your applications in Kemahasiswaan.":
     "Status semester tidak tersedia. Cek langsung di Kemahasiswaan.",
-  "Shortcuts work when you are not typing in a field.":
-    "Shortcut aktif saat tidak sedang mengetik.",
   Show: "Tampilkan",
   "Show all types": "Semua tipe",
   "Show error toast": "Tes toast error",
@@ -590,7 +554,6 @@ export const indonesian = {
   "SKEM is unavailable": "SKEM tidak tersedia",
   "Skip to content": "Langsung ke konten",
   "SKS earned": "SKS lulus",
-  "SKS graded": "SKS dinilai",
   "SKS toward graduation": "Progres SKS lulus",
   Small: "Kecil",
   "Some data didn't load": "Sebagian data gagal dimuat",
@@ -599,8 +562,6 @@ export const indonesian = {
   "Some data is from {value1}. Refresh": "Sebagian data dari {value1}. Refresh",
   "Some finished work or submission statuses could not be loaded.":
     "Sebagian status tugas gagal dimuat.",
-  "Some services did not load, so classes or deadlines may be missing.":
-    "Sebagian layanan gagal dimuat, jadwal mungkin belum lengkap.",
   "Some services have not loaded, so this week may be incomplete.":
     "Sebagian layanan belum dimuat, jadwal minggu ini mungkin belum lengkap.",
   "Some submission statuses and finished work could not be loaded.":
@@ -613,8 +574,6 @@ export const indonesian = {
   Source: "Sumber",
   "Starts {value1}": "Mulai {value1}",
   Status: "Status",
-  "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status.":
-    "Status tugas diambil dari halaman tugas Classroom.",
   Submitted: "Sudah dikumpul",
   Success: "Berhasil",
   Sunken: "Latar dalam",
@@ -622,7 +581,6 @@ export const indonesian = {
   System: "Sistem",
   "Target reached": "Target tercapai",
   Text: "Teks",
-  "The 6 digits your lecturer shares in class.": "Kode 6 digit dari dosen.",
   "The address may be mistyped or from an older version of MIA++.":
     "Alamat salah ketik atau dari versi MIA++ lama.",
   "The ITS library in Sukolilo, Surabaya, lit up at night":
@@ -639,31 +597,22 @@ export const indonesian = {
     "Preview browser ini pakai data contoh. Masuk lewat aplikasi MIA++ buat lihat datamu.",
   "This device cannot share its location.":
     "Perangkat ini tidak mendukung lokasi.",
-  "This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan.":
-    "Sesi myITS akan keluar dan login tersimpan di perangkat ini akan dihapus.",
   "This ends your myITS session on this device.":
     "Sesi myITS di perangkat ini akan keluar.",
   "This page could not load": "Halaman gagal dimuat",
   "This page does not exist": "Halaman tidak ada",
-  "this semester": "semester ini",
-  "this week": "minggu ini",
   "This week": "Minggu ini",
   Time: "Jam",
   "Timeline view": "Tampilan timeline",
-  "Timetable in Schedule": "Lihat Jadwal",
-  "Timetable, rooms, IPK and SKS": "Jadwal, ruang, IPK, dan SKS",
   to: "sampai",
-  "to do in the next 7 days": "tugas minggu ini",
-  Today: "Hari Ini",
+  "to do in the next 7 days": "tugas dalam 7 hari ke depan",
+  Today: "Hari ini",
   "Today drawn to scale": "Timeline hari ini",
-  "Today may be incomplete": "Jadwal hari ini mungkin belum lengkap",
   "Today's classes and deadlines": "Kelas dan deadline hari ini",
   "Today's schedule": "Jadwal hari ini",
   Tomorrow: "Besok",
   Transcript: "Transkrip",
   "Try again": "Coba lagi",
-  "Turn on Classes or Deadlines to fill the calendar.":
-    "Aktifkan Kelas atau Deadline untuk menampilkan jadwal.",
   Type: "Tipe",
   Upcoming: "Mendatang",
   "Update ready": "Update siap",
@@ -674,13 +623,12 @@ export const indonesian = {
   "Notifications are blocked. Allow them in Settings › Apps › MIA++ › Notifications, then turn them on again.":
     "Notifikasi diblokir. Izinkan di Pengaturan › Aplikasi › MIA++ › Notifikasi, lalu nyalakan lagi.",
   "MIA++ {version} installs when you leave the app.":
-    "MIA++ {version} bakal terpasang saat kamu keluar dari aplikasi.",
+    "MIA++ {version} bakal terpasang saat kamu tinggalkan aplikasinya.",
   "MIA++ {version} is ready to install.": "MIA++ {version} siap dipasang.",
-  "Installs when you leave MIA++.": "Terpasang saat kamu keluar dari MIA++.",
+  "Installs when you leave MIA++.": "Terpasang saat kamu tinggalkan MIA++.",
   "Installs when you tap Update now.":
     "Terpasang saat kamu ketuk Update sekarang.",
   "Restart to update": "Restart untuk update",
-  "Downloading the update…": "Mengunduh update…",
   "Couldn't install the update. Try again.":
     "Gagal memasang update. Coba lagi.",
   "Updated {value1}": "Update {value1}",
@@ -690,8 +638,6 @@ export const indonesian = {
   View: "Tampilan",
   "Waiting for myITS…": "Menunggu myITS…",
   Warning: "Peringatan",
-  "Week timeline. Scroll sideways to see every hour.":
-    "Timeline mingguan. Geser ke samping untuk melihat jam lainnya.",
   "Week view": "Tampilan minggu",
   "What's next and what's due": "Kelas berikutnya & deadline terdekat",
   When: "Waktu",
@@ -699,7 +645,6 @@ export const indonesian = {
   Window: "Jendela",
   Workspace: "Workspace",
   Yesterday: "Kemarin",
-  "You're on the latest version.": "Sudah versi terbaru.",
   "Your class": "Kelas",
   "Your classes, deadlines and record in one place.":
     "Jadwal, deadline, dan nilai kuliah dalam satu aplikasi.",
@@ -707,51 +652,28 @@ export const indonesian = {
     "Lokasi tidak ditemukan. Pastikan lokasi aktif di Windows Settings › Privacy & security › Location.",
   "Your location could not be found. Check that location is on in your system settings.":
     "Lokasi tidak ditemukan. Pastikan layanan lokasi sudah aktif.",
-  "Your location is sent to MIA with this check-in.":
-    "Lokasi dikirim ke MIA saat absen.",
   "Your regular MIA timetable is placed on the current week only.":
     "Jadwal reguler MIA hanya ditampilkan di minggu ini.",
-  "Your submission": "Status tugas",
   "Your timetable is unavailable": "Jadwal tidak tersedia",
   "late afternoon": "sore",
-  "{below} can no longer reach the {attendanceMinimum}% minimum, and {close} have one absence or none left.":
-    "{below} di bawah {attendanceMinimum}% · {close} jatah absen hampir habis.",
-  "{below} can no longer reach the {attendanceMinimum}% minimum.":
-    "{below} sudah di bawah batas {attendanceMinimum}%.",
-  "{close} have one absence or none left before the {attendanceMinimum}% minimum.":
-    "{close} jatah absen tinggal 1 atau habis.",
-  "Every course still allows at least {count} more absences.":
-    "Semua matkul masih sisa minimal {count}x absen.",
-  "From the totals available, every course still allows at least {count} more absences.":
-    "Dari data yang ada, semua matkul masih sisa minimal {count}x absen.",
   "{attended} of {recorded} recorded meeting":
     "{attended} dari {recorded} pertemuan",
   "{attended} of {recorded} recorded meetings":
     "{attended} dari {recorded} pertemuan",
-  "To reach the {minimum}% minimum, attend {required} of {planned} planned meetings.":
-    "Minimal hadir {required} dari {planned} pertemuan ({minimum}%).",
   "{text}, up {change} from semester {before}":
     "{text}, naik {change} dari semester {before}",
   "{text}, down {change} from semester {before}":
     "{text}, turun {change} dari semester {before}",
-  "{count} assignment has no due date in Classroom": "{count} tanpa deadline",
-  "{count} assignments have no due date in Classroom": "{count} tanpa deadline",
-  "{count} deadline passed in the last 14 days": "{count} baru lewat",
-  "{count} deadlines passed in the last 14 days": "{count} baru lewat",
   Materials: "Materi",
   "What lecturers posted in Classroom": "Materi kuliah dari Classroom",
   "Classroom materials": "materi Classroom",
   "Materials from some courses could not be loaded.":
     "Materi dari beberapa matkul gagal dimuat.",
-  "Course materials from Classroom": "Materi dari Classroom",
-  "{count} item, last changed {date}": "{count} materi · {date}",
-  "{count} items, last changed {date}": "{count} materi · {date}",
   "{count} item": "{count} materi",
   "{count} items": "{count} materi",
   "{count} match": "{count} hasil",
   "{count} matches": "{count} hasil",
   Earlier: "Sebelumnya",
-  "Last changed {date}": "Update {date}",
   "Before this semester": "Sebelum semester ini",
   "Last 7 days": "7 hari terakhir",
   "Materials appear here once your lecturer posts them on Classroom.":
@@ -767,22 +689,14 @@ export const indonesian = {
     "Data matkul dari Classroom kosong.",
   "No materials yet": "Belum ada materi",
   "Nothing posted yet": "Belum ada materi",
-  "None of your courses this semester has materials on Classroom.":
-    "Belum ada materi semester ini.",
   "Classroom lists no courses for this semester.":
     "Belum ada matkul di Classroom semester ini.",
   "No materials match": "Tidak ada materi yang cocok",
-  "All courses": "Semua matkul",
   Tasks: "Tugas",
   "End of week (no date)": "Akhir minggu (tanpa tanggal)",
   "Clear search": "Hapus pencarian",
-  "Search classes, deadlines, materials, pages and actions…":
-    "Cari kelas, tugas, materi, aksi…",
   "Filter assignments or materials": "Filter tugas atau materi",
-  "Clear filter or close dialog": "Reset filter / tutup dialog",
   "{count} to submit": "{count} belum diajukan",
-  "Hide met requirements": "Sembunyikan yang terpenuhi",
-  "Collapse earlier meetings": "Sembunyikan pertemuan lama",
   "{earned} SKS earned and {pending} this semester, of {target}":
     "{earned} SKS lulus + {pending} semester ini, dari {target}",
   "{credits} of {target} credits": "{credits} dari {target} kredit",
@@ -800,24 +714,24 @@ export const indonesian = {
   Link: "Link",
   Page: "Halaman",
   Book: "Buku",
-  "Show {count} met requirement": "Tampilkan {count} syarat terpenuhi",
-  "Show {count} met requirements": "Tampilkan {count} syarat terpenuhi",
   "{met} of {total} met": "{met} dari {total} terpenuhi",
   "Keep running in tray": "Tetap jalan di system tray",
-  "Check in background": "Cek di latar belakang",
   "Could not read page": "Gagal membaca halaman",
   "This page has no readable text. Open it in Classroom to view it.":
     "Halaman ini tidak punya teks untuk dibaca. Buka langsung di Classroom.",
   "Saved {file}": "{file} tersimpan",
   "Saved to Downloads.": "Tersimpan di folder Downloads.",
+  "The download timed out. Check your connection and try again.":
+    "Download terhenti karena terlalu lama. Cek koneksi lalu coba lagi.",
   "Show in folder": "Buka folder",
   "Upcoming exams": "Ujian mendatang",
-  "Exams & special sessions": "Ujian & jadwal khusus",
   Exam: "Ujian",
   "Special session": "Jadwal khusus",
   "In {count} days": "{count} hari lagi",
   "This material is not in your current Classroom list.":
     "Materi ini tidak ada di daftar Classroom sekarang.",
+  "This material is no longer available in Classroom. Your lecturer may have hidden or removed it.":
+    "Materi ini sudah tidak ada di Classroom. Mungkin disembunyikan atau dihapus dosen.",
   "Back to Materials": "Kembali ke Materi",
   "Other pages in this course": "Halaman lain di matkul ini",
   Previous: "Sebelumnya",
@@ -827,41 +741,23 @@ export const indonesian = {
   "Nothing due this week.": "Tidak ada deadline minggu ini.",
   "{count} recently passed": "{count} baru lewat",
   "{count} without a due date": "{count} tanpa deadline",
-  "{below} below {attendanceMinimum}% · {close} at limit":
-    "{below} di bawah {attendanceMinimum}% · {close} mepet batas",
-  "{below} below {attendanceMinimum}%": "{below} di bawah {attendanceMinimum}%",
-  "{close} near {attendanceMinimum}% limit":
-    "{close} mepet batas {attendanceMinimum}%",
   "At least {count} absences left in every course":
     "Semua matkul masih sisa minimal {count}x absen",
   "Checking submission status…": "Cek status tugas…",
   "Classroom didn't load.": "Classroom gagal dimuat.",
   "No upcoming deadlines.": "Tidak ada deadline mendatang.",
-  "Not reported": "Tidak dilaporkan",
   Submission: "Status tugas",
-  "{value1} WIB · End of opening week": "{value1} WIB · Akhir minggu dibuka",
-  "{count} item · {date}": "{count} materi · {date}",
-  "{count} items · {date}": "{count} materi · {date}",
-  "Newest first": "Urut dari yang paling baru",
   "Nothing posted this semester.": "Belum ada materi semester ini.",
   "Open in MIA": "Buka di MIA",
-  "{minimum}% minimum · Excused & sick count":
-    "Minimal {minimum}% · Izin & sakit dihitung hadir",
   "Need {required} of {planned} meetings for {minimum}%":
     "Minimal hadir {required} dari {planned} pertemuan ({minimum}%)",
   "6-digit code from your lecturer": "Kode 6 digit dari dosen",
-  "Location shared with MIA": "Lokasi dikirim ke MIA",
-  "Approximate — turn on Wi-Fi for better accuracy.":
-    "Masih perkiraan — nyalakan Wi-Fi biar lebih akurat.",
-  "Calculated from graded courses.": "Dihitung dari matkul yang sudah dinilai.",
   "Counts submitted SKEM portfolios only.":
     "Hanya portofolio SKEM yang sudah diajukan yang dihitung.",
   "No grades published yet.": "Belum ada nilai.",
   "All filters off": "Semua filter mati",
   "Enable Classes or Deadlines to view the schedule.":
     "Aktifkan Kelas atau Deadline untuk melihat jadwal.",
-  "Ends your myITS session and clears the saved sign-in on this device.":
-    "Sesi myITS akan keluar dan login tersimpan di perangkat ini akan dihapus.",
   "Search classes, tasks, materials…": "Cari kelas, tugas, materi…",
   "No results for “{query}”.": "Tidak ada hasil untuk “{query}”.",
   "Browser preview uses sample data. Use the MIA++ app to sign in.":
@@ -882,8 +778,6 @@ export const indonesian = {
     "Presensi untuk kelas ini belum dibuka.",
   "Check-in for this class is closed.":
     "Presensi untuk kelas ini sudah ditutup.",
-  "Your location is outside the allowed area for this class.":
-    "Lokasi di luar jangkauan kelas ini.",
   "You're not listed as a student in this class.":
     "Kamu tidak terdaftar di kelas ini.",
   "That attendance mode isn't allowed for this meeting.":
@@ -898,11 +792,179 @@ export const indonesian = {
   Unavailable: "Tidak tersedia",
   "In review": "Sedang ditinjau",
   "Requirements not met": "Syarat belum terpenuhi",
-  "Check in StudentConnect": "Cek di StudentConnect",
   "No plan yet": "Belum ada rencana",
   "Plan submitted": "Rencana diajukan",
   "Plan approved": "Rencana disetujui",
   "Plan status unclear": "Status rencana belum jelas",
+  Exams: "Ujian",
+  "Announcements are unavailable.": "Pengumuman tidak tersedia.",
+  "Loading…": "Memuat…",
+  "Switch course": "Ganti matkul",
+  "{count} new": "{count} baru",
+  "Course not found": "Matkul tidak ditemukan",
+  "This course is not in your current Classroom list.":
+    "Matkul ini tidak ada di daftar Classroom sekarang.",
+  "30 / Page title": "30 / Judul halaman",
+  "24 / Figures, panel titles": "24 / Angka, judul panel",
+  "18 / Section headings": "18 / Judul bagian",
+  "16 / Body, names in a list": "16 / Isi, nama di daftar",
+  "15 / Controls, second line": "15 / Kontrol, baris kedua",
+  "14 / Room plates, quiet facts": "14 / Plat ruang, info kecil",
+  "13 / Badges, chart labels": "13 / Lencana, label grafik",
+  "Lists and panels": "Daftar dan panel",
+  "One frame, hairlines between, and two vertical lines: times, tags and icons stand on the first, names on the second.":
+    "Satu bingkai, garis tipis di antaranya, dan dua garis tegak: jam, tag, dan ikon di garis pertama, nama di garis kedua.",
+  "Phosphor only. Regular for controls, fill for the current place and live status, duotone for empty states, bold for the check mark. 20 beside text, 24 in navigation, 26 in front of a name.":
+    "Cuma Phosphor. Regular buat kontrol, fill buat tempat yang lagi dibuka dan status langsung, duotone buat keadaan kosong, bold buat tanda centang. 20 di samping teks, 24 di navigasi, 26 di depan nama.",
+  "Geist for everything, Geist Serif for page titles and the one item a page is about, Geist Mono for room codes and keys, tabular figures for times.":
+    "Geist buat semuanya, Geist Serif buat judul halaman dan satu hal utama, Geist Mono buat kode ruang dan tombol, angka sejajar buat jam.",
+  Reminders: "Pengingat",
+  "Classes, deadlines, presensi and new materials.":
+    "Kelas, deadline, presensi, dan materi baru.",
+  "{count} course": "{count} matkul",
+  "{count} courses": "{count} matkul",
+  "{count} SKS graded": "{count} SKS dinilai",
+  "{count} credits": "{count} kredit",
+  "+{count} this semester": "+{count} semester ini",
+  "{difference} above your IPK": "{difference} di atas IPK",
+  "{difference} below your IPK": "{difference} di bawah IPK",
+  "Loading page": "Memuat halaman",
+  "{minimum}% minimum": "Minimal {minimum}%",
+  "Excused & sick count": "Izin & sakit dihitung hadir",
+  "Nothing recorded yet": "Belum ada yang tercatat",
+  "Totals unavailable": "Rekap tidak tersedia",
+  "{count} still to come": "{count} pertemuan lagi",
+  "About this class": "Tentang kelas ini",
+  "Back to Presensi": "Kembali ke Presensi",
+  "ITS account verification failed. Please retry.":
+    "Akun ITS gagal diverifikasi. Coba lagi.",
+  "Classroom did not confirm an active student session.":
+    "Classroom belum mengonfirmasi sesimu.",
+  "MIA did not confirm the signed-in ITS account.":
+    "MIA belum mengonfirmasi akun ITS-mu.",
+  "ITS sign-in redirected too many times.":
+    "Login ITS terlalu sering dialihkan. Coba lagi.",
+  "Unsupported saved session. Please sign in again.":
+    "Sesi tersimpan sudah tidak didukung. Login lagi, ya.",
+  "Could not load the saved ITS session.":
+    "Sesi ITS yang tersimpan tidak bisa dibuka.",
+  "No saved session is available to invalidate. Reset saved sign-in to remove local data.":
+    "Tidak ada sesi tersimpan untuk diakhiri. Hapus login tersimpan untuk membersihkan data di perangkat ini.",
+  "The ITS session exceeds the secure storage limit.":
+    "Sesi ITS terlalu besar untuk penyimpanan aman.",
+  "Secure session storage is unavailable on this platform.":
+    "Penyimpanan aman untuk sesi tidak tersedia di perangkat ini.",
+  "What lecturers announced in Classroom": "Info dari dosen di Classroom",
+  "UTS, UAS and special sessions": "UTS, UAS, dan jadwal khusus",
+  "Latest materials": "Materi terbaru",
+  "Every course and its grade": "Semua matkul dan nilainya",
+  SKEM: "SKEM",
+  "No passed deadlines": "Belum ada deadline yang lewat",
+  "Deadlines move here once they pass.":
+    "Deadline yang sudah lewat pindah ke sini.",
+  "Reached after this semester": "Tercapai setelah semester ini",
+  "Courses by semester": "Matkul per semester",
+  "No grades yet": "Belum ada nilai",
+  "Grades appear here once your lecturers publish them in MIA.":
+    "Nilai muncul di sini setelah dosen input di MIA.",
+  "IPK calculated from graded courses.":
+    "IPK dihitung dari matkul yang sudah dinilai.",
+  "{taken} SKS attempted, {earned} earned.":
+    "{taken} SKS diambil, {earned} lulus.",
+  Nothing: "Kosong",
+  "Checked in": "Sudah presensi",
+  "Current semester": "Semester saat ini",
+  "SKEM does not apply to you": "SKEM tidak berlaku buat kamu",
+  "Only S1 and D4 students need SKEM to graduate.":
+    "SKEM cuma jadi syarat lulus S1 dan D4.",
+  "Back to Record": "Kembali ke Akademik",
+  "{many} deadlines, open in day view": "{many} deadline, buka tampilan hari",
+  "{service} needs to reconnect before this page can update.":
+    "Hubungkan ulang {service} buat memperbarui halaman ini.",
+  "Some data from {service} could not be loaded.":
+    "Sebagian data dari {service} gagal dimuat.",
+  "Loading exams": "Memuat ujian",
+  "No exams coming up": "Belum ada ujian mendatang",
+  "Dated exams and special sessions from MIA, Presensi and Classroom show up here.":
+    "Ujian dan jadwal khusus yang sudah ada tanggalnya di MIA, Presensi, atau Classroom muncul di sini.",
+  "Some services have not loaded, so an exam may be missing here.":
+    "Sebagian layanan belum dimuat, jadi mungkin ada ujian yang belum muncul di sini.",
+  "Close or go back": "Tutup / kembali",
+  "Error {status}": "Error {status}",
+  "{attended} of {recorded}": "{attended} dari {recorded}",
+  "Latest meetings": "Pertemuan terakhir",
+  "of {target} credits": "dari {target} kredit",
+  "{met} of {total} requirements met": "{met} dari {total} syarat terpenuhi",
+  "Meeting {number}": "Pertemuan {number}",
+  "Semester {count} application": "Pengajuan semester {count}",
+  "Excused or sick": "Izin atau sakit",
+  "Still to come": "Belum mulai",
+  "A semester, meeting by meeting: filled in the course's colour once attended, grey when excused, hollow when missed, faint while still to come.":
+    "Satu semester, per pertemuan: warna matkul kalau hadir, abu-abu kalau izin, kosong kalau alpa, samar kalau belum mulai.",
+  "Draft · due {value1}": "Draf · deadline {value1}",
+  "ITS took too long to answer. Please try again.":
+    "ITS terlalu lama merespons. Coba lagi.",
+  "ITS sent an answer that is too large to read.":
+    "Respons ITS terlalu besar buat dibaca.",
+  "ITS sent an answer that could not be read.":
+    "Respons ITS tidak bisa dibaca.",
+  "Connection cancelled.": "Koneksi dibatalkan.",
+  "Could not open the sign-in window. Please try again.":
+    "Jendela login gagal dibuka. Coba lagi.",
+  "Sign in to load your dashboard.": "Login dulu buat memuat datamu.",
+  "Too many assignments to check at once.":
+    "Tugasnya terlalu banyak buat dicek sekaligus.",
+  "Too many deadlines to compare at once.":
+    "Deadline-nya terlalu banyak buat dibandingkan sekaligus.",
+  "Sign-in is currently supported on Windows, macOS, Linux and Android.":
+    "Login baru bisa di Windows, macOS, Linux, dan Android.",
+  "Sign in to MIA++ again": "Login ulang di MIA++",
+  "Your ITS sign-in has ended. Reminders start again once you sign in.":
+    "Login ITS-mu sudah berakhir. Pengingat jalan lagi setelah kamu login.",
+  "40 / What a page leads with": "40 / Hal utama di halaman",
+  "12 / Keycaps, counts, smallest tags":
+    "12 / Tombol keyboard, jumlah, label terkecil",
+  "Timetable, presensi and grades": "Jadwal, presensi, dan nilai",
+  "Deadlines and materials": "Deadline dan materi",
+  "just now": "baru saja",
+  "{below} over the limit · {close} near it":
+    "{below} lewat batas · {close} mepet batas",
+  "{below} over the absence limit": "{below} lewat batas absen",
+  "{close} near the absence limit": "{close} mepet batas absen",
+  "Location found. It goes to MIA when you check in.":
+    "Lokasi ketemu. Dikirim ke MIA waktu kamu isi presensi.",
+  "Approximate. Turn on precise location in Settings › Apps › MIA++ › Permissions.":
+    "Masih perkiraan. Nyalakan lokasi akurat di Pengaturan › Aplikasi › MIA++ › Izin.",
+  "Approximate. Turn on Wi-Fi for better accuracy.":
+    "Masih perkiraan. Nyalakan Wi-Fi biar lebih akurat.",
+  "Your location is outside this class's area. Wait until it's found again, then try once more.":
+    "Lokasimu di luar jangkauan kelas ini. Tunggu lokasinya dicari ulang, lalu coba lagi.",
+  "You can't check in to this meeting.":
+    "Presensi untuk pertemuan ini tidak bisa diisi.",
+  "Some data didn't refresh. The page shows where to try again.":
+    "Sebagian data gagal di-refresh. Coba lagi di bagian yang bermasalah.",
+  "Classroom shows no status": "Status tidak ada di Classroom",
+  "Ends your myITS session and removes your sign-in and saved data from this device.":
+    "Kamu akan keluar dari myITS. Login dan data yang tersimpan di perangkat ini dihapus.",
+  "Classes and check-in": "Kelas dan presensi",
+  "Look for changes in the background": "Cek perubahan di latar belakang",
+  "See Kemahasiswaan": "Cek di Kemahasiswaan",
+  "{count} item · updated {date}": "{count} materi · update {date}",
+  "{count} items · updated {date}": "{count} materi · update {date}",
+  "ITS sign-in did not finish ({step}). Try again.":
+    "Login ITS belum selesai ({step}). Coba lagi.",
+  "This service still asks you to sign in.": "Layanan ini masih minta login.",
+  "ITS answered with an error ({status}) while checking your session. Please try again.":
+    "ITS menjawab error {status} waktu mengecek sesimu. Coba lagi.",
+  "Reconnect to check this sign-in.":
+    "Hubungkan ulang buat cek login layanan ini.",
+  "Open search": "Buka pencarian",
+  "This class's meetings could not be loaded.":
+    "Daftar pertemuan kelas ini gagal dimuat.",
+  "{count} requirement met": "{count} syarat terpenuhi",
+  "{count} requirements met": "{count} syarat terpenuhi",
+  "Some services have not loaded, so something may be missing.":
+    "Sebagian layanan belum dimuat, jadi mungkin ada yang belum muncul.",
 } as const;
 
 export type Message = keyof typeof indonesian;
@@ -922,14 +984,29 @@ export function translate(
     : text;
 }
 
+/** Sentences with a part that changes, which native code sends filled in. */
+const varying = [
+  "Could not refresh {service}. Please try again.",
+  "ITS answered with an error ({status}) while checking your session. Please try again.",
+  "ITS sign-in did not finish ({step}). Try again.",
+] as const satisfies Message[];
+
+/**
+ * A sentence that arrived ready-made, such as an error from native code, in
+ * the reader's language. One without a translation shows as it came.
+ */
 export function localizeMessage(language: Language, message: string): string {
   if (language === "en") return message;
   if (Object.hasOwn(indonesian, message))
     return translate(language, message as Message);
-  const source = message.match(/^Could not refresh (.+)\. Please try again\.$/);
-  return source
-    ? translate(language, "Could not refresh {service}. Please try again.", {
-        service: localizeMessage(language, source[1]),
-      })
-    : message;
+  for (const sentence of varying) {
+    const [before, name, after] = sentence.split(/\{(\w+)\}/);
+    if (!message.startsWith(before) || !message.endsWith(after)) continue;
+    const part = message.slice(before.length, message.length - after.length);
+    if (part)
+      return translate(language, sentence, {
+        [name]: localizeMessage(language, part),
+      });
+  }
+  return message;
 }

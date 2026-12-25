@@ -26,6 +26,8 @@ type AuthStatus = {
   /** Degree level from MIA ("S1", "S2", "S3", "D3", "D4"), when it says. */
   degree?: string | null;
   message?: string | null;
+  /** The sign-in ran out; the student did not end it. */
+  expired?: boolean;
   apps: {
     app: keyof typeof appNames;
     state: "checking" | "connected" | "failed";
@@ -71,6 +73,11 @@ export class AuthSession {
       const next = await invoke<AuthStatus>(command);
       if (command === "auth_forget_session" && next.state === "signed_out") {
         notifications.clearAccountData();
+        // Android keeps its planned reminders and the background check's
+        // settings after a sign-out unless told. The workspace does that when
+        // it is open, but this runs from the login page.
+        void notifications.schedule([]);
+        void notifications.configureBackground(null);
       }
       this.#apply(next);
     } catch (error) {

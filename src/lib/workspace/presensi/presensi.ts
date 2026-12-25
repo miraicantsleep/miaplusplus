@@ -5,7 +5,13 @@ import { translate, type Language } from "../../i18n/messages";
 export const attendanceMinimum = 80;
 
 /** Meetings in a regular ITS semester, used when MIA gives no plan. */
-export const plannedMeetings = 16;
+const usualMeetings = 16;
+
+/** How many meetings a course is counted over: what its lecturers plan, and
+ *  never fewer than have been opened. */
+export function semesterMeetings(plan?: number, opened = 0): number {
+  return Math.max(plan || usualMeetings, opened);
+}
 
 export type RiskState = "safe" | "watch" | "risk" | "over";
 
@@ -35,6 +41,8 @@ export type AttendanceRisk = {
   attended: number;
   /** Attended share of recorded meetings, 0–100, or null with none. */
   rate: number | null;
+  /** Meetings the semester has in all. */
+  planned: number;
   /** Meetings the student must attend over the whole semester. */
   required: number;
   /** Further meetings the student can miss and still reach the minimum. */
@@ -55,7 +63,7 @@ export function attendanceRisk(
 ): AttendanceRisk {
   // Excused and sick meetings count as attended.
   const { attended, recorded, rate } = attendedShare(stats);
-  const planned = Math.max(options.planned ?? plannedMeetings, recorded);
+  const planned = semesterMeetings(options.planned, recorded);
   const required = Math.ceil(
     (planned * Math.min(100, Math.max(0, minimum))) / 100,
   );
@@ -73,18 +81,12 @@ export function attendanceRisk(
     recorded,
     attended,
     rate,
+    planned,
     required,
     allowance,
     state,
   };
 }
-
-export const riskLabels = {
-  safe: "On track",
-  watch: "Watch",
-  risk: "No absences left",
-  over: "Below minimum",
-} as const satisfies Record<RiskState, string>;
 
 /** "2 absences left", "1 absence left", "No absences left" or
  *  "1 absence over the limit" once the minimum is out of reach. */
@@ -107,6 +109,45 @@ export function allowanceText(
       : "{count} absences over the limit",
     { count },
   );
+}
+
+/**
+ * Every course's standing in one line: how many can no longer reach the
+ * minimum, how many have one absence or none left, or else the fewest
+ * absences any of them still allows. The minimum is a share of planned
+ * meetings, so this speaks in absences left, never a bare percentage.
+ * Null before any course has totals, and when the rest are fine but some are
+ * missing: a course without totals may be the one with nothing left.
+ */
+export function attendanceSummary(
+  items: { risk: AttendanceRisk }[],
+  language: Language = "en",
+  complete = true,
+): string | null {
+  if (!items.length) return null;
+  const courses = (count: number) =>
+    `${count} ${translate(language, count === 1 ? "course" : "courses")}`;
+  const below = items.filter(({ risk }) => risk.state === "over").length;
+  const close = items.filter(
+    ({ risk }) => risk.state === "watch" || risk.state === "risk",
+  ).length;
+  if (below && close)
+    return translate(language, "{below} over the limit · {close} near it", {
+      below: courses(below),
+      close,
+    });
+  if (below)
+    return translate(language, "{below} over the absence limit", {
+      below: courses(below),
+    });
+  if (close)
+    return translate(language, "{close} near the absence limit", {
+      close: courses(close),
+    });
+  if (!complete) return null;
+  return translate(language, "At least {count} absences left in every course", {
+    count: Math.min(...items.map(({ risk }) => risk.allowance)),
+  });
 }
 
 /** Courses ordered from the smallest allowance, for "closest to the limit". */

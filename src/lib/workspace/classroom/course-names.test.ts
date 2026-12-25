@@ -81,6 +81,16 @@ describe("course display names", () => {
     );
   });
 
+  it("gives a Classroom course the identity its classes have", () => {
+    const names = new CourseNames([course], [classroom]);
+    expect(names.classroomIdentity(classroom.name)).toBe(
+      names.event("en", scheduled).courseIdentity,
+    );
+    expect(names.classroomIdentity("Independent Study")).toBe(
+      "Independent Study",
+    );
+  });
+
   it("uses the Indonesian name when no English title was supplied", () => {
     const names = new CourseNames([{ ...course, nama_mk_en: null }], []);
     expect(names.event("en", scheduled).title).toBe("Penulisan Ilmiah (A)");

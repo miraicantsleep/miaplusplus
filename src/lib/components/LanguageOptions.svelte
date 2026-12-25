@@ -21,7 +21,7 @@
         <span lang={option.value}>{option.name}</span>
         {#if checked}<Icon
             name="check"
-            size={14}
+            size={18}
             weight="bold"
             class="trail"
           />{/if}

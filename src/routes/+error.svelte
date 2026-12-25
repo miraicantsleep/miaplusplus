@@ -1,4 +1,4 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { page } from "$app/state";
   import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
@@ -15,9 +15,11 @@
   >
 </svelte:head>
 
-<div class="error-page">
+<div class="error">
   <header>
-    <a href="/dashboard" aria-label={t("MIA++, go to Today")}><Brand /></a>
+    <a class="tap" href="/dashboard" aria-label={t("MIA++, go to Today")}
+      ><Brand /></a
+    >
     <AppearanceMenu />
   </header>
   <main>
@@ -25,10 +27,9 @@
       ><Icon
         name={missing ? "magnifying-glass" : "warning"}
         weight="duotone"
-        size={40}
+        size={48}
       /></span
     >
-    <p class="code num">{page.status}</p>
     <h1>
       {missing ? t("This page does not exist") : t("This page could not load")}
     </h1>
@@ -41,31 +42,42 @@
           )}
     </p>
     <div class="actions">
-      <Button variant="primary" href="/dashboard" icon="sun-horizon"
+      <Button size="lg" variant="primary" href="/dashboard" icon="sun-horizon"
         >{t("Go to Today")}</Button
       >
-      <Button variant="ghost" href="/login">{t("Sign-in screen")}</Button>
+      <Button size="lg" variant="ghost" href="/login"
+        >{t("Sign-in screen")}</Button
+      >
     </div>
+    <p class="code num">{t("Error {status}", { status: page.status })}</p>
   </main>
 </div>
 
 <style>
-  .error-page {
+  .error {
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
   }
+  /* Phones draw under the status bar; the inset is 0 elsewhere. */
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--space-4) var(--space-5);
+    padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--page-gutter)
+      var(--space-3);
+    /* The button is wider than its icon, which still ends on the page's
+       edge. */
+    padding-inline-end: calc(
+      var(--page-gutter) - (var(--control-md) - 1.25rem) / 2
+    );
   }
   /* A flex box, not a line box, so the mark centres with the menu button
      instead of sitting on the text baseline above it. */
   header > a {
     display: flex;
     align-items: center;
+    min-height: var(--control-md);
     border-radius: var(--radius-sm);
   }
   main {
@@ -74,28 +86,26 @@
     align-content: center;
     gap: var(--space-2);
     flex: 1;
-    padding: var(--space-6) var(--space-5) 20dvh;
+    padding: var(--space-6) var(--page-gutter) 20dvh;
     text-align: center;
   }
   .art {
     margin-bottom: var(--space-2);
     color: var(--fg-muted);
   }
-  .code {
-    margin: 0;
-    color: var(--fg-muted);
-    font: 500 var(--text-xs) / 1 var(--font-mono);
-  }
   h1 {
     margin: 0;
-    font-size: var(--text-lg);
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
   }
   /* Centred lines read best evened out, with no word stranded below. */
   .text {
-    max-width: 40ch;
+    max-width: 42ch;
     margin: 0;
     color: var(--fg-muted);
-    font-size: var(--text-sm);
     text-wrap: balance;
   }
   .actions {
@@ -104,5 +114,10 @@
     justify-content: center;
     gap: var(--space-2);
     margin-top: var(--space-4);
+  }
+  .code {
+    margin: var(--space-4) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
   }
 </style>

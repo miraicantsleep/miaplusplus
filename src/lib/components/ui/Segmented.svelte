@@ -9,7 +9,6 @@
     value = $bindable(),
     options,
     label,
-    size = "md",
     variant = "pill",
     onchange,
   }: {
@@ -22,7 +21,6 @@
       keys?: string;
     }[];
     label: string;
-    size?: "sm" | "md";
     /** pill: filled track; tabs: underline under the current choice. */
     variant?: "pill" | "tabs";
     onchange?: (value: T) => void;
@@ -98,7 +96,7 @@
 
 <div
   bind:this={track}
-  class={["segmented", size, variant]}
+  class={["segmented", variant]}
   role="radiogroup"
   aria-label={label}
 >
@@ -115,6 +113,7 @@
     <button
       bind:this={buttons[index]}
       type="button"
+      class="tap"
       role="radio"
       aria-checked={checked}
       tabindex={checked ? 0 : -1}
@@ -122,7 +121,7 @@
       onclick={() => choose(option.value)}
       onkeydown={(event) => keydown(event, index)}
     >
-      {#if option.icon}<Icon name={option.icon} size={14} />{/if}
+      {#if option.icon}<Icon name={option.icon} size={18} />{/if}
       <span>{option.label}</span>
       {#if option.count != null}<span class="count num">{option.count}</span
         >{/if}
@@ -139,13 +138,14 @@
     max-width: 100%;
   }
   .pill {
+    --edge: 0.1875rem;
     gap: 0.125rem;
-    padding: 0.1875rem;
+    padding: var(--edge);
     border-radius: var(--radius-md);
     background: var(--hover);
   }
   .tabs {
-    gap: var(--space-4);
+    gap: var(--space-6);
     border-bottom: 1px solid var(--line);
   }
   .indicator {
@@ -163,8 +163,8 @@
     opacity: 1;
   }
   .pill .indicator {
-    top: 0.1875rem;
-    bottom: 0.1875rem;
+    top: var(--edge);
+    bottom: var(--edge);
     border-radius: var(--radius-sm);
     background: var(--surface);
     box-shadow:
@@ -194,25 +194,21 @@
     color: var(--fg);
   }
   .pill button {
-    height: 1.625rem;
-    padding-inline: var(--space-2-5, 0.625rem);
+    height: calc(var(--control-md) - 2 * var(--edge));
+    padding-inline: var(--space-3);
     border-radius: var(--radius-sm);
   }
-  .pill.sm button {
-    height: 1.375rem;
-    padding-inline: var(--space-2);
-    font-size: var(--text-xs);
-  }
   .tabs button {
-    height: 2.25rem;
+    height: var(--control-lg);
     padding: 0;
+    font-size: var(--text-base);
   }
   .count {
     display: inline-grid;
     place-items: center;
-    min-width: 1.125rem;
-    height: 1.125rem;
-    padding: 0 0.3125rem;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 var(--space-1-5);
     border-radius: var(--radius-xs);
     background: var(--hover);
     color: var(--fg-muted);
@@ -227,13 +223,6 @@
   }
   button:focus-visible {
     outline-offset: 0;
-  }
-  @media (pointer: coarse) {
-    .pill button,
-    .pill.sm button {
-      min-height: var(--target-touch);
-      height: auto;
-    }
   }
   @media (forced-colors: active) {
     button[aria-checked="true"] {

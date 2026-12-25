@@ -8,7 +8,7 @@
   import Spinner from "./Spinner.svelte";
 
   type Props = {
-    variant?: "primary" | "secondary" | "ghost" | "danger" | "accent";
+    variant?: "primary" | "secondary" | "ghost" | "danger";
     size?: "sm" | "md" | "lg";
     icon?: IconName;
     iconRight?: IconName;
@@ -35,7 +35,7 @@
     ...rest
   }: Props = $props();
 
-  const iconSize = $derived(size === "lg" ? 18 : 16);
+  const iconSize = $derived(size === "lg" ? 20 : size === "sm" ? 16 : 18);
 </script>
 
 {#snippet content()}
@@ -52,14 +52,14 @@
   <a
     bind:this={ref}
     {href}
-    class={["btn", variant, size, className]}
+    class={["btn tap", variant, size, className]}
     {...rest as HTMLAnchorAttributes}>{@render content()}</a
   >
 {:else}
   <button
     bind:this={ref}
     {type}
-    class={["btn", variant, size, className]}
+    class={["btn tap", variant, size, className]}
     disabled={disabled || loading}
     aria-busy={loading || undefined}
     {...rest as HTMLButtonAttributes}>{@render content()}</button
@@ -68,14 +68,14 @@
 
 <style>
   .btn {
-    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-1-5);
+    gap: var(--space-2);
     flex: none;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
+    background: var(--face);
     font: 500 var(--text-sm) / 1 var(--font-sans);
     white-space: nowrap;
     user-select: none;
@@ -87,65 +87,59 @@
       transform var(--dur-1) var(--ease-out);
   }
   .btn:active:not(:disabled) {
+    background: var(--lit);
     transform: scale(calc(1 - 0.02 * var(--move)));
+  }
+  /* A finger leaves no hover behind on the button it pressed. */
+  @media (hover: hover) {
+    .btn:hover:not(:disabled) {
+      background: var(--lit);
+    }
+    .ghost:hover:not(:disabled) {
+      color: var(--fg);
+    }
   }
   .btn:disabled {
     opacity: 0.5;
   }
   .sm {
-    height: 1.75rem;
-    padding-inline: var(--space-2);
+    height: var(--control-sm);
+    padding-inline: var(--space-2-5);
     font-size: var(--text-xs);
   }
   .md {
-    height: 2rem;
+    height: var(--control-md);
     padding-inline: var(--space-3);
   }
   .lg {
-    height: 2.5rem;
-    padding-inline: var(--space-4);
+    height: var(--control-lg);
+    padding-inline: var(--space-5);
     font-size: var(--text-base);
     border-radius: var(--radius-md);
   }
+  /* Each kind: its face, and that while it is pointed at or pressed. */
   .primary {
-    background: var(--primary);
+    --face: var(--primary);
+    --lit: var(--primary-hover);
     color: var(--primary-on);
     box-shadow: var(--shadow-xs);
   }
-  .primary:hover:not(:disabled) {
-    background: var(--primary-hover);
-  }
-  .accent {
-    background: var(--accent);
-    color: var(--accent-on);
-    box-shadow: var(--shadow-xs);
-  }
-  .accent:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
   .secondary {
-    background: var(--surface);
+    --face: var(--surface);
+    --lit: var(--hover);
     border-color: var(--line-strong);
     color: var(--fg);
     box-shadow: var(--shadow-xs);
   }
-  .secondary:hover:not(:disabled) {
-    background: var(--hover);
-  }
   .ghost {
-    background: transparent;
+    --face: transparent;
+    --lit: var(--hover);
     color: var(--fg-muted);
   }
-  .ghost:hover:not(:disabled) {
-    background: var(--hover);
-    color: var(--fg);
-  }
   .danger {
-    background: var(--danger);
+    --face: var(--danger);
+    --lit: color-mix(in oklab, var(--danger) 94%, white);
     color: var(--danger-on);
-  }
-  .danger:hover:not(:disabled) {
-    filter: brightness(1.06);
   }
   .label {
     display: inline-flex;
@@ -155,15 +149,14 @@
     margin-inline-end: calc(var(--space-1) * -1);
     opacity: 0.8;
   }
-  @media (pointer: coarse) {
-    .sm,
-    .md {
-      min-height: var(--target-touch);
-    }
-  }
   @media (forced-colors: active) {
     .btn {
       border-color: ButtonText;
+    }
+    /* The tokens are the reader's own colours then. Without this, a plate
+       behind the label hides it on a filled button. */
+    :is(.primary, .danger) {
+      forced-color-adjust: none;
     }
   }
 </style>

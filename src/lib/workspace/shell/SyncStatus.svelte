@@ -4,9 +4,9 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
-  import { formatJakartaTime } from "../data";
-  import { relativeTime } from "$lib/workspace/display-format.svelte";
+  import { timeAgo } from "$lib/workspace/display-format.svelte";
   import { getWorkspace } from "../workspace.svelte";
+  import SyncButton from "./SyncButton.svelte";
 
   /** Honest data state in one line: sample, connecting, failing, or synced. */
   let { collapsed = false }: { collapsed?: boolean } = $props();
@@ -55,15 +55,17 @@
         tone: "warning",
         text: ws.staleSince
           ? t("Some data is from {value1}", {
-              value1: formatJakartaTime(new Date(ws.staleSince)),
+              value1: timeAgo(ws.staleSince, ws.now),
             })
           : t("Some data didn't load"),
-        detail: t("A refresh failed. The page shows what to try again."),
+        detail: t(
+          "Some data didn't refresh. The page shows where to try again.",
+        ),
       } as const;
     return {
       tone: "ok",
       text: ws.updatedAt
-        ? t("Updated {value1}", { value1: relativeTime(ws.updatedAt, ws.now) })
+        ? t("Updated {value1}", { value1: timeAgo(ws.updatedAt, ws.now) })
         : t("Connected"),
       detail:
         ws.skemRequired === false
@@ -85,45 +87,55 @@
   );
 </script>
 
-<Tooltip
-  label={collapsed ? `${state.text}. ${state.detail}` : state.detail}
-  side="right"
->
-  {#snippet trigger(props)}
-    <div class={["sync", state.tone]} class:collapsed {...props} role="status">
-      <span class="glyph">
-        {#if state.tone === "busy"}<Spinner size={14} />
-        {:else if state.tone === "warning"}<Icon
-            name="warning-circle"
-            weight="fill"
-            size={14}
-          />
-        {:else if state.tone === "neutral"}<Icon name="info" size={14} />
-        {:else}<Icon name="check-circle" weight="fill" size={14} />{/if}
-      </span>
-      <span class="text" class:sr-only={collapsed}>{state.text}</span>
-      {#if actionable && !collapsed}
-        <button
-          type="button"
-          class="act"
-          aria-label={actionLabel}
-          title={actionLabel}
-          onclick={act}
-        >
-          <Icon name="arrows-clockwise" size={14} />
-        </button>
-      {/if}
-    </div>
-  {/snippet}
-</Tooltip>
+{#if collapsed && !ws.demo && ws.signedIn && (ws.failedApps.length || !ws.connecting)}
+  <!-- Folded, the line is one button, as on a phone. -->
+  <div class="sync collapsed"><SyncButton tooltipSide="right" /></div>
+{:else}
+  <Tooltip
+    label={collapsed ? `${state.text}. ${state.detail}` : state.detail}
+    side="right"
+  >
+    {#snippet trigger(props)}
+      <div
+        class={["sync", state.tone]}
+        class:collapsed
+        {...props}
+        role="status"
+      >
+        <span class="glyph">
+          {#if state.tone === "busy"}<Spinner size={18} />
+          {:else if state.tone === "warning"}<Icon
+              name="warning-circle"
+              weight="fill"
+              size={18}
+            />
+          {:else if state.tone === "neutral"}<Icon name="info" size={18} />
+          {:else}<Icon name="check-circle" weight="fill" size={18} />{/if}
+        </span>
+        <span class="text" class:sr-only={collapsed}>{state.text}</span>
+        {#if actionable && !collapsed}
+          <button
+            type="button"
+            class="icon-btn act"
+            aria-label={actionLabel}
+            title={actionLabel}
+            onclick={act}
+          >
+            <Icon name="arrows-clockwise" size={18} />
+          </button>
+        {/if}
+      </div>
+    {/snippet}
+  </Tooltip>
+{/if}
 
 <style>
   .sync {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    height: 2rem;
-    padding: 0 var(--space-1) 0 var(--space-2);
+    min-height: var(--control-row);
+    padding: var(--space-1-5) var(--space-1) var(--space-1-5) var(--space-2-5);
     border-radius: var(--radius-sm);
     color: var(--fg-muted);
     font-size: var(--text-xs);
@@ -135,7 +147,7 @@
   .glyph {
     display: grid;
     place-items: center;
-    width: 1rem;
+    width: 1.25rem;
   }
   .ok .glyph {
     color: var(--success);
@@ -150,25 +162,10 @@
   .text {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.35;
   }
   .act {
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 0;
+    --size: var(--control-sm);
     border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--fg-muted);
-    transition:
-      background-color var(--dur-1) var(--ease-out),
-      color var(--dur-1) var(--ease-out);
-  }
-  .act:hover {
-    background: var(--hover);
-    color: var(--fg);
   }
 </style>

@@ -8,6 +8,8 @@ import {
   materialCount,
   materialLook,
   orderedSections,
+  rowKey,
+  sectionTitle,
   type CourseMaterials,
   type Material,
 } from "./materials";
@@ -138,6 +140,44 @@ describe("materialRows", () => {
       "Part A",
       "Bagian B",
     ]);
+  });
+});
+
+describe("rowKey", () => {
+  it("names a row by its material, and a set by its first one", () => {
+    const rows = materialRows([
+      material(1, "Slides"),
+      material(2, "Lab guide (Groups 1-4)"),
+      material(3, "Lab guide (Groups 5-8)"),
+    ]);
+    expect(rows.map(rowKey)).toEqual(["1", "set-2"]);
+  });
+  it("keeps a set apart from a single material with the same id", () => {
+    const [set] = materialRows([
+      material(2, "Lab guide (Groups 1-4)"),
+      material(3, "Lab guide (Groups 5-8)"),
+    ]);
+    const [single] = materialRows([material(2, "Lab guide")]);
+    expect(rowKey(set)).not.toBe(rowKey(single));
+  });
+});
+
+describe("sectionTitle", () => {
+  const section = (title: string, ...names: string[]) => ({
+    title,
+    url: null,
+    materials: names.map((name, index) => material(index, name)),
+  });
+  it("is dropped when the section only holds a material of that name", () => {
+    expect(sectionTitle(section("Silabus", "Silabus"))).toBe("");
+    expect(sectionTitle(section(" Silabus ", "silabus"))).toBe("");
+  });
+  it("stays when it says something the materials do not", () => {
+    expect(sectionTitle(section("Pertemuan 1", "Silabus"))).toBe("Pertemuan 1");
+    expect(sectionTitle(section("Silabus", "Silabus", "RPS"))).toBe("Silabus");
+  });
+  it("stays on a section that holds nothing", () => {
+    expect(sectionTitle(section("Pertemuan 2"))).toBe("Pertemuan 2");
   });
 });
 

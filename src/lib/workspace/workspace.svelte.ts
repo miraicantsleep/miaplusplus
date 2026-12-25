@@ -6,18 +6,41 @@ import { invoke } from "@tauri-apps/api/core";
 import { openExternalUrl } from "$lib/open-url";
 import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
-import { locale } from "$lib/i18n/locale.svelte";
-import { registerCourses } from "$lib/components/course/courses.svelte";
+import { locale, t } from "$lib/i18n/locale.svelte";
+import {
+  courseText,
+  registerCourses,
+} from "$lib/components/course/courses.svelte";
 import { semesterClasses } from "./schedule/semester";
-import { collectExams, sampleExams, upcomingExams } from "./schedule/exams";
+import {
+  collectExams,
+  examOver,
+  sampleExams,
+  upcomingExams,
+} from "./schedule/exams";
 import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
+import {
+  awaitsLive,
+  awaitsNewer,
+  dueOnReturn,
+  dueWhileIdle,
+  idleCheck,
+  mayTry,
+} from "./freshness";
+import { shouldReconnect } from "./reconnect";
+import { packSnapshot, unpackSnapshot, type Snapshot } from "./snapshot";
 import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
+import {
+  mergeAnnouncements,
+  mergeFinished,
+  mergeSubmissions,
+  newerMaterials,
+} from "./classroom/partial";
 import { courseOf, endTimestamp } from "./format";
 import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
 import { backgroundConfig, backgroundCourseNames } from "./notify/background";
-import { tray } from "./tray.svelte";
 import { updates } from "$lib/updates/updates.svelte";
 import {
   checkInNotices,
@@ -28,8 +51,8 @@ import {
   plannedNotices,
 } from "./notify/notify";
 import {
-  alreadyCheckedInError,
-  friendlyCheckInError,
+  checkInReasons,
+  classesAround,
   hasRecordedAttendance,
   isLiveEvent,
   openForCheckIn,
@@ -37,12 +60,17 @@ import {
   type CheckInMode,
   type LiveClass,
 } from "./presensi/checkin";
-import type { ClassroomMaterials } from "./materials/materials";
+import {
+  sampleMaterials,
+  type ClassroomMaterials,
+} from "./materials/materials";
 import { stillOpen } from "./assignments/status";
 import type { Position } from "./presensi/location";
 import {
   attendanceMinimum,
   attendanceRisk,
+  attendanceSummary,
+  semesterMeetings,
   type AttendanceRisk,
 } from "./presensi/presensi";
 import {
@@ -53,6 +81,8 @@ import {
   eventTimestamp,
   formatJakartaTime,
   jakartaToday,
+  mondayOf,
+  sampleAnnouncements,
   sampleAttendance,
   sampleAttendanceStats,
   sampleMeetings,
@@ -129,17 +159,20 @@ export const sections = [
 
 export type SectionId = (typeof sections)[number]["id"];
 export type ScheduleView = "timeline" | "week" | "day" | "month" | "agenda";
+/** What can open over a page. */
+export type Overlay =
+  "command" | "event" | "account" | "shortcuts" | "logout" | "check-in";
 type AttendanceDetail = {
   loading: boolean;
   error: string;
   stats: AttendanceStats | null;
 };
 
-/** How old classes and deadlines may be when the app comes back into view. */
-const staleAfter = 30 * 60_000;
-
 export class Workspace {
   auth = new AuthSession();
+  /** Derived, so what depends on it runs again when the student signs in or
+   *  out, and not each time one service reports a new state. */
+  signedIn = $derived(this.auth.status.state === "signed_in");
   classroom = new DashboardSource<ClassroomTimeline>(
     "classroom_get_timeline",
     "Classroom",
@@ -179,6 +212,7 @@ export class Workspace {
         data.complete
           ? ""
           : "Some submission statuses or undated assignments could not be loaded.",
+      merge: mergeSubmissions,
     },
   );
   classroomFinished = new DashboardSource<ClassroomFinished>(
@@ -189,6 +223,7 @@ export class Workspace {
         data.complete
           ? ""
           : "Some finished work or submission statuses could not be loaded.",
+      merge: mergeFinished,
     },
   );
   announcements = new DashboardSource<ClassroomAnnouncements>(
@@ -199,6 +234,7 @@ export class Workspace {
         data.complete
           ? ""
           : "Announcements from some courses could not be loaded.",
+      merge: mergeAnnouncements,
     },
   );
   materials = new DashboardSource<ClassroomMaterials>(
@@ -207,9 +243,10 @@ export class Workspace {
     {
       partialMessage: (data) =>
         data.complete ? "" : "Materials from some courses could not be loaded.",
+      merge: newerMaterials,
     },
   );
-  /** Enrolled Classroom courses, for "Go to class" on a class. */
+  /** Enrolled Classroom courses, for a class's "Open in Classroom". */
   classroomCourses = new DashboardSource<ClassroomCourse[]>(
     "classroom_get_courses",
     "Classroom courses",
@@ -225,13 +262,13 @@ export class Workspace {
   #checkedInMeetings = new SvelteSet<string>();
   /** Sample data only: `?live` in the URL pretends a class runs now. */
   #demoLive = $state(false);
-  checkInOpen = $state(false);
   #classroomSources = [
     this.classroom,
     this.classroomSubmissions,
     this.announcements,
     this.materials,
     this.classroomFinished,
+    this.classroomCourses,
   ];
   #miaSources = [
     this.timetable,
@@ -240,16 +277,15 @@ export class Workspace {
     this.record,
     this.attendance,
   ];
-  #sources = [
-    ...this.#classroomSources,
-    ...this.#miaSources,
-    this.skem,
-    this.classroomCourses,
-  ];
+  #sources = [...this.#classroomSources, ...this.#miaSources, this.skem];
   #classroomRun = $state.raw<Promise<void> | null>(null);
   #classroomRevision = 0;
   #wantAnnouncements = false;
   #wantMaterials = false;
+  /** Services that have connected since signing in. */
+  #worked = new Set<string>();
+  /** When each failed service was last asked to connect again. */
+  #reconnectedAt = new Map<string, number>();
   #snapshotUser: string | null = null;
   #snapshotTimer: ReturnType<typeof setTimeout> | null = null;
   #snapshotLastSaved = 0;
@@ -258,17 +294,79 @@ export class Workspace {
   now = $state(Date.now());
 
   /* Overlays and chrome. */
-  selected = $state<AgendaEvent | null>(null);
-  sheetOpen = $state(false);
-  commandOpen = $state(false);
-  shortcutsOpen = $state(false);
-  logoutOpen = $state(false);
+  /** One at a time, and kept here only, so the overlays, the keyboard
+   *  shortcuts and Android's back button always agree on what is open. */
+  overlay = $state<Overlay | null>(null);
+  overlayOpen = $derived(this.overlay !== null || updates.open);
+  #show(name: Overlay, open: boolean) {
+    if (open) this.overlay = name;
+    else if (this.overlay === name) this.overlay = null;
+  }
+  closeOverlay() {
+    this.overlay = null;
+    updates.open = false;
+  }
+  get commandOpen() {
+    return this.overlay === "command";
+  }
+  set commandOpen(open) {
+    this.#show("command", open);
+  }
+  get sheetOpen() {
+    return this.overlay === "event";
+  }
+  set sheetOpen(open) {
+    this.#show("event", open);
+  }
+  get accountOpen() {
+    return this.overlay === "account";
+  }
+  set accountOpen(open) {
+    this.#show("account", open);
+  }
+  get shortcutsOpen() {
+    return this.overlay === "shortcuts";
+  }
+  set shortcutsOpen(open) {
+    this.#show("shortcuts", open);
+  }
+  get logoutOpen() {
+    return this.overlay === "logout";
+  }
+  set logoutOpen(open) {
+    this.#show("logout", open);
+  }
+  get checkInOpen() {
+    return this.overlay === "check-in";
+  }
+  set checkInOpen(open) {
+    this.#show("check-in", open);
+  }
+  #opened = $state.raw<AgendaEvent | null>(null);
+  /**
+   * What the event sheet shows. A deadline is looked up again, so a status
+   * that arrives while its sheet is open shows there too. A class stays as it
+   * was opened: its id is a place in the week, the same in every week.
+   */
+  #selected = $derived.by(() => {
+    const opened = this.#opened;
+    if (opened?.kind !== "deadline") return opened;
+    return this.#allEvents.find((event) => event.id === opened.id) ?? opened;
+  });
+  get selected(): AgendaEvent | null {
+    return this.#selected;
+  }
+  set selected(event) {
+    this.#opened = event;
+  }
   sidebarCollapsed = $state(false);
   /** Tablet widths always show the icon rail. */
   railOnly = $state(false);
   /** True between "G" and the key that completes a go-to shortcut. */
   keyLeader = $state(false);
 
+  /** Phones open the schedule as a list; wider screens as the timeline. */
+  #scheduleView: ScheduleView = "timeline";
   /* Schedule context survives moving between pages. */
   schedule = $state<{
     view: ScheduleView;
@@ -276,6 +374,26 @@ export class Workspace {
     classes: boolean;
     deadlines: boolean;
   }>({ view: "timeline", classes: true, deadlines: true });
+
+  /**
+   * Sets what Schedule opens on. Always the whole of it: what another link or
+   * an earlier visit hid must not hide what this one leads to.
+   */
+  showSchedule(
+    target: {
+      date?: string;
+      view?: ScheduleView;
+      only?: "classes" | "deadlines";
+    } = {},
+  ) {
+    // Into the same object: the page may be open already and reads from it.
+    Object.assign(this.schedule, {
+      view: target.view ?? this.#scheduleView,
+      date: target.date,
+      classes: target.only !== "deadlines",
+      deadlines: target.only !== "classes",
+    });
+  }
 
   demo = $derived(this.mounted && !this.auth.native);
   ready = $derived(
@@ -333,6 +451,52 @@ export class Workspace {
   classroomName(course: string) {
     return this.courseNames.classroomName(locale.language, course);
   }
+
+  /** What a Classroom course's tag goes by, whatever it is called on screen:
+   *  the name its classes have. */
+  classroomIdentity(course: string) {
+    return this.courseNames.classroomIdentity(course);
+  }
+
+  /** What a Classroom course is found by in a search. */
+  classroomText(course: string) {
+    return courseText(
+      this.classroomIdentity(course),
+      this.courseNames.classroomName("en", course),
+      this.courseNames.classroomName("id", course),
+      course,
+    );
+  }
+
+  /* What the pages list: Classroom's and MIA's own data, or the samples. */
+  courseMaterials = $derived(
+    this.demo ? sampleMaterials() : this.materials.data,
+  );
+  attendanceCourses = $derived(
+    this.demo ? sampleAttendance : (this.attendance.data?.courses ?? null),
+  );
+  /** Null as well after an incomplete answer without posts: the forum that
+   *  could not be read may be the one that has them. */
+  posts = $derived.by(() => {
+    if (this.demo) return sampleAnnouncements(this.today).posts;
+    const data = this.announcements.data;
+    return data && (data.complete || data.posts.length) ? data.posts : null;
+  });
+  /** Nothing to show yet, and nothing has gone wrong: still on its way. */
+  #pending(source: { data: unknown; error: string }, state?: string) {
+    return !this.demo && !source.data && !source.error && state !== "failed";
+  }
+  materialsLoading = $derived(
+    this.#pending(this.materials, this.classroomState),
+  );
+  announcementsLoading = $derived(
+    this.#pending(
+      { data: this.posts, error: this.announcements.error },
+      this.classroomState,
+    ),
+  );
+  attendanceLoading = $derived(this.#pending(this.attendance, this.miaState));
+
   progress = $derived(this.academicProgress.data);
   progressLoading = $derived(
     !this.demo &&
@@ -362,7 +526,15 @@ export class Workspace {
       !this.historyError &&
       this.miaState !== "failed",
   );
-  teachingWeek = $derived(this.demo ? 12 : this.week.data);
+  /** The lecture week, while it is still the week MIA said it in. */
+  teachingWeek = $derived.by(() => {
+    if (this.demo) return 12;
+    const { data, updatedAt } = this.week;
+    return updatedAt !== null &&
+      jakartaToday(new Date(updatedAt)) >= mondayOf(this.today)
+      ? data
+      : null;
+  });
 
   #allEvents = $derived.by(() => {
     const events = this.demo
@@ -382,10 +554,11 @@ export class Workspace {
   /** Everything with a real date. Dateless work is kept apart. */
   events = $derived(this.#allEvents.filter((event) => !event.dateless));
   /**
-   * What Android schedules reminders from. Its week ahead runs into next
-   * week, so weekly classes come from this week and the next.
+   * The same with next week's classes as well: a search finds a class that
+   * is over for this week where it is next, and the reminders Android plans
+   * a week ahead run into the next one.
    */
-  #reminderEvents = $derived.by(() =>
+  nearEvents = $derived.by(() =>
     this.demo || !this.courses
       ? this.events
       : [
@@ -393,7 +566,7 @@ export class Workspace {
           ...classEvents(this.courses, this.today, 2).map((event) =>
             this.eventName(event),
           ),
-        ],
+        ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b)),
   );
   /**
    * Open assignments Classroom gives no date for at all: no due date and no
@@ -412,9 +585,9 @@ export class Workspace {
     this.events.filter((event) => event.kind === "deadline"),
   );
   /**
-   * Schedule's events: classes over the whole semester, earlier weeks from
-   * Presensi and later weeks from the weekly timetable. Everything else
-   * reads `events`, where the timetable sits on the current week only.
+   * The calendar of the whole semester, for Schedule, Today and check-in:
+   * classes of earlier weeks from Presensi, and of later weeks from the
+   * weekly timetable, which `events` has for the current week only.
    */
   calendarEvents = $derived.by(() => {
     if (this.demo || !this.courses) return this.events;
@@ -445,36 +618,16 @@ export class Workspace {
       }).map((event) => this.eventName(event)),
     ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
   });
-  currentClass = $derived(
-    this.classes.find(
-      (event) =>
-        eventTimestamp(event) <= this.now && endTimestamp(event) > this.now,
-    ),
-  );
-  /** The next class, looking past this week (so Saturday night and Sunday
-   *  still find Monday's) through the semester-wide events. */
-  nextClass = $derived(
-    this.calendarEvents.find(
-      (event) => event.kind === "class" && eventTimestamp(event) > this.now,
-    ),
-  );
 
-  /** A class runs now, or starts or ended within 10 minutes. */
-  aroundClass = $derived(
-    this.calendarEvents.some((event) => {
-      if (event.kind !== "class" || event.date !== this.today) return false;
-      const margin = 10 * 60_000;
-      return (
-        eventTimestamp(event) - margin <= this.now &&
-        this.now <= endTimestamp(event) + margin
-      );
-    }),
+  /** The classes Presensi can have open now. */
+  #classesAround = $derived(
+    classesAround(this.calendarEvents, this.today, this.now),
   );
 
   /** Presensi's live class; sample data uses the class running now. */
   live = $derived.by((): LiveClass | null => {
     if (!this.demo) {
-      if (!this.aroundClass) return null;
+      if (!this.#classesAround.length) return null;
       const data = this.liveClass.data;
       if (
         data &&
@@ -524,17 +677,15 @@ export class Workspace {
     shouldPollLiveClass(this.calendarEvents, this.today, this.now, this.live),
   );
 
-  /** The timetable class matching Presensi's live class. */
+  /** The timetable class matching Presensi's live class. Of two sessions in a
+   *  row it is the one that is not over yet. */
   liveEvent = $derived.by(() => {
     const live = this.live;
     if (!live) return undefined;
-    return this.calendarEvents.find(
-      (event) =>
-        event.date === this.today &&
-        isLiveEvent(event, live) &&
-        eventTimestamp(event) - 15 * 60_000 <= this.now &&
-        this.now <= endTimestamp(event),
+    const found = this.#classesAround.filter((event) =>
+      isLiveEvent(event, live),
     );
+    return found.find((event) => this.now < endTimestamp(event)) ?? found[0];
   });
 
   /**
@@ -562,14 +713,12 @@ export class Workspace {
         longitude: position.longitude,
       });
     } catch (reason) {
-      const message =
-        typeof reason === "string" ? friendlyCheckInError(reason) : reason;
-      if (typeof message === "string" && alreadyCheckedInError(message)) {
+      if (reason === checkInReasons.already) {
         this.#checkedInMeetings.add(meetingId);
         void this.liveClass.load();
         void this.loadAttendance();
       }
-      throw message;
+      throw reason;
     }
     this.#checkedInMeetings.add(meetingId);
     await this.liveClass.load();
@@ -589,8 +738,12 @@ export class Workspace {
     );
   });
 
-  /** Exams coming up in the next 14 days, surfaced on Today. */
-  soonExams = $derived(upcomingExams(this.exams, this.today, 14));
+  /** Exams still ahead in the next 14 days, surfaced on Today. */
+  soonExams = $derived(
+    upcomingExams(this.exams, this.today, 14).filter(
+      (exam) => !examOver(exam, this.now),
+    ),
+  );
 
   upcomingDeadlines = $derived(
     this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
@@ -610,32 +763,32 @@ export class Workspace {
 
   classesReady = $derived(this.demo || !!this.courses);
   deadlinesReady = $derived(this.demo || !!this.timeline);
-  classesLoading = $derived(
-    !this.demo &&
-      !this.courses &&
-      this.miaState !== "failed" &&
-      !this.timetable.error,
+  /** Both halves of the calendar are in. Until then a day that looks free
+   *  may not be. */
+  calendarReady = $derived(this.classesReady && this.deadlinesReady);
+  /**
+   * Work in the last session's snapshot may be handed in or moved by now, so
+   * deadline reminders wait for Classroom's first answers. When Classroom
+   * cannot answer, the snapshot is the best there is.
+   */
+  #deadlinesSettled = $derived(
+    this.classroomState === "failed" ||
+      !!this.classroom.error ||
+      ![this.classroom, this.classroomSubmissions, this.classroomFinished].some(
+        awaitsLive,
+      ),
   );
+  classesLoading = $derived(this.#pending(this.timetable, this.miaState));
   deadlinesLoading = $derived(
-    !this.demo &&
-      !this.timeline &&
-      this.classroomState !== "failed" &&
-      !this.classroom.error,
+    this.#pending(this.classroom, this.classroomState),
   );
-  /** Classroom's loaded window: the semester, as Moodle dates its courses. */
+  /** The days Classroom's deadlines are loaded for: the semester, as Moodle
+   *  dates its courses. Unknown until it has answered. */
   firstDate = $derived(
-    this.timeline
-      ? jakartaToday(new Date(this.timeline.from * 1000))
-      : this.demo
-        ? undefined
-        : addDays(this.today, -14),
+    this.timeline && jakartaToday(new Date(this.timeline.from * 1000)),
   );
   lastDate = $derived(
-    this.timeline
-      ? jakartaToday(new Date(this.timeline.through * 1000))
-      : this.demo
-        ? undefined
-        : addDays(this.today, 42),
+    this.timeline && jakartaToday(new Date(this.timeline.through * 1000)),
   );
 
   classroomBusy = $derived(this.#classroomRun !== null);
@@ -664,12 +817,15 @@ export class Workspace {
     ),
   );
   syncFailing = $derived(this.#failingSources.length > 0);
-  /** When the oldest data still on screen from a failed source was loaded. */
+  /** When the oldest data still on screen from a failed source was loaded,
+   *  once that is a minute ago: "from now" would say nothing. */
   staleSince = $derived.by(() => {
-    const times = this.#failingSources
-      .map((source) => source.updatedAt)
-      .filter((time) => time !== null);
-    return times.length ? Math.min(...times) : null;
+    const oldest = Math.min(
+      ...this.#failingSources
+        .map((source) => source.updatedAt)
+        .filter((time) => time !== null),
+    );
+    return this.now - oldest >= 60_000 ? oldest : null;
   });
 
   #appState(name: string) {
@@ -685,9 +841,8 @@ export class Workspace {
         this.mounted = true;
         if (!this.auth.native)
           this.#demoLive = new URLSearchParams(location.search).has("live");
-        // Phones open the schedule as a list; wider screens as the timeline.
         if (matchMedia("(max-width: 47.99rem)").matches)
-          this.schedule.view = "agenda";
+          this.schedule.view = this.#scheduleView = "agenda";
         try {
           this.sidebarCollapsed =
             localStorage.getItem("mia-sidebar") === "collapsed";
@@ -716,33 +871,36 @@ export class Workspace {
     );
 
     $effect(() => {
-      if (
-        this.auth.native &&
-        (this.auth.status.state === "signed_out" ||
-          this.auth.status.state === "error")
-      ) {
-        if (this.auth.status.state === "signed_out") {
-          untrack(() => notifications.clearAccountData());
-        }
-        void goto("/login", { replaceState: true });
-      }
+      const { state, expired } = this.auth.status;
+      if (!this.auth.native || (state !== "signed_out" && state !== "error"))
+        return;
+      // When a sign-in only ran out, what the app has sent and seen for the
+      // student still counts once they are back.
+      if (state === "signed_out")
+        untrack(() => {
+          if (expired) void notifications.signInEnded();
+          else notifications.clearAccountData();
+        });
+      void goto("/login", { replaceState: true });
     });
 
     $effect(() => {
       if (!this.signedIn) {
         untrack(() => {
           this.#snapshotUser = null;
-          if (this.#snapshotTimer) {
-            clearTimeout(this.#snapshotTimer);
-            this.#snapshotTimer = null;
-          }
           this.#clearSources();
-          this.sheetOpen = false;
           this.selected = null;
-          updates.open = false;
-          if (this.auth.native) this.commandOpen = false;
+          // The log-out dialog stays: it shows how signing out went.
+          if (!this.logoutOpen) this.closeOverlay();
         });
       }
+    });
+
+    // Schedule stays where it was left, but only for that day: a window in
+    // the tray would still show the week it was opened in.
+    $effect(() => {
+      void this.today;
+      untrack(() => (this.schedule.date = undefined));
     });
 
     // Hydrate from the keychain-encrypted local snapshot for instant launch,
@@ -796,17 +954,10 @@ export class Workspace {
         untrack(() => this.skem.invalidate());
     });
 
-    // Desktop reminders run off the 30-second clock, never on sample data.
-    let notifyLoaded = false;
+    // Desktop reminders run off the clock above, never on sample data.
     $effect(() => {
       if (!this.auth.native || this.demo || !this.signedIn) return;
-      if (!notifyLoaded) {
-        notifyLoaded = true;
-        untrack(() => {
-          notifications.load();
-          if (!android) tray.load();
-        });
-      }
+      untrack(() => notifications.load());
       const { enabled, classes, deadlines, materials } = notifications.prefs;
       if (!enabled) return;
       const due = dueNotices(
@@ -815,7 +966,7 @@ export class Workspace {
         notifications.sent,
         {
           classes,
-          deadlines,
+          deadlines: deadlines && this.#deadlinesSettled,
           materials,
         },
         locale.language,
@@ -932,6 +1083,12 @@ export class Workspace {
           schedule();
           return;
         }
+        // Every return to the app comes here, so Classroom gets a break
+        // between tries while it keeps failing.
+        if (!mayTry(this.materials, Date.now())) {
+          schedule(true);
+          return;
+        }
         const before = last;
         void this.materials.load().finally(() => {
           const after = this.materials.cached ? null : this.materials.updatedAt;
@@ -961,7 +1118,8 @@ export class Workspace {
       )
         return;
       const refresh = () => void this.liveClass.load();
-      const age = () => Date.now() - (this.liveClass.updatedAt ?? 0);
+      // Since the last try, so MIA gets the same break while it fails.
+      const age = () => Date.now() - (this.liveClass.triedAt ?? 0);
       untrack(refresh);
       // In the background a phone asks every 5 minutes instead of every
       // minute, sparing the radio; returning to the app asks at once.
@@ -980,20 +1138,42 @@ export class Workspace {
     });
 
     // Back in the app after a while, classes and deadlines may have moved,
-    // and the reminders are planned from them: data older than half an hour
-    // loads again. A glance within that time costs nothing.
+    // and the reminders are planned from them. A window opened from the
+    // Windows tray was "visible" all along, so only its focus tells.
     $effect(() => {
       if (this.demo || !this.signedIn) return;
-      const old = (at: number | null) =>
-        at !== null && Date.now() - at > staleAfter;
       const onReturn = () => {
-        if (document.visibilityState !== "visible" || !this.canRefresh) return;
-        if (old(this.classroom.updatedAt)) void this.loadClassroom(true);
-        if (this.miaState === "connected" && old(this.timetable.updatedAt))
-          void this.timetable.load();
+        if (document.visibilityState === "visible") this.#catchUp();
       };
       document.addEventListener("visibilitychange", onReturn);
-      return () => document.removeEventListener("visibilitychange", onReturn);
+      window.addEventListener("focus", onReturn);
+      return () => {
+        document.removeEventListener("visibilitychange", onReturn);
+        window.removeEventListener("focus", onReturn);
+      };
+    });
+
+    // A desktop app can sit in the tray for days, and its reminders come from
+    // what it has loaded. On Android the background check covers that time.
+    $effect(() => {
+      if (android || this.demo || !this.signedIn) return;
+      const timer = setInterval(() => {
+        if (navigator.onLine === false || this.auth.busy) return;
+        const due = dueWhileIdle(this, Date.now());
+        if (due.classroom) void this.loadClassroom();
+        if (due.timetable && this.miaState === "connected")
+          void this.timetable.load();
+      }, idleCheck);
+      return () => clearInterval(timer);
+    });
+
+    // ITS ends a service's session after a while. Opening it again needs
+    // nothing from the student, so classes and alerts carry on by themselves.
+    $effect(() => {
+      if (!this.signedIn || this.auth.busy) return;
+      for (const { app, state } of this.auth.status.apps)
+        if (state === "connected") this.#worked.add(app);
+      untrack(() => this.#reconnectExpired());
     });
 
     // Android also schedules the week's reminders with the OS, so they
@@ -1001,22 +1181,38 @@ export class Workspace {
     $effect(() => {
       if (!android || !this.auth.native || this.demo) return;
       if (this.auth.status.state === "signed_out") {
-        untrack(() => {
-          void notifications.schedule([]);
-          void notifications.configureBackground(null);
-        });
+        // Reminders still hold when the sign-in only ran out.
+        if (!this.auth.status.expired)
+          untrack(() => {
+            void notifications.schedule([]);
+            void notifications.configureBackground(null);
+          });
         return;
       }
       if (!this.signedIn) return;
       const { enabled, classes, deadlines } = notifications.prefs;
       void notifications.prefs.background;
-      const events = this.#reminderEvents;
+      const known = this.calendarReady;
+      const outdated =
+        awaitsNewer(this.miaState, this.timetable) ||
+        awaitsNewer(this.classroomState, this.classroom);
+      const events = this.nearEvents;
       const language = locale.language;
       const timer = setTimeout(() => {
-        const planned = enabled
-          ? plannedNotices(events, Date.now(), { classes, deadlines }, language)
-          : [];
-        void notifications.schedule(planned);
+        if (!enabled) void notifications.schedule([]);
+        // A plan replaces the last one, so without the timetable or the
+        // deadlines it would cancel reminders that still hold. What Android
+        // has already stays as it is until both are known.
+        else if (known)
+          void notifications.schedule(
+            plannedNotices(
+              events,
+              Date.now(),
+              { classes, deadlines },
+              language,
+            ),
+            outdated,
+          );
         untrack(() => void this.#saveBackground());
       }, 2_000);
       return () => clearTimeout(timer);
@@ -1035,18 +1231,51 @@ export class Workspace {
     });
 
     $effect.pre(() => {
-      registerCourses([
-        ...this.events.map(courseOf),
-        ...(this.demo
-          ? sampleAttendance
-          : (this.attendance.data?.courses ?? [])
-        ).map((course) => course.nama_mk),
-      ]);
+      registerCourses(
+        this.courses?.map((course) => course.nama_mk) ??
+          this.classes.map(courseOf),
+        [
+          ...this.events.map(courseOf),
+          ...(this.attendanceCourses ?? []).map((course) => course.nama_mk),
+          ...(this.classroomCourses.data ?? []).map((course) =>
+            this.classroomIdentity(course.name),
+          ),
+        ],
+      );
     });
   }
 
-  get signedIn() {
-    return this.auth.status.state === "signed_in";
+  /** Reads again what got old while the app was out of view. */
+  #catchUp() {
+    if (!this.signedIn || this.auth.busy) return;
+    this.#reconnectExpired();
+    const due = dueOnReturn(this, Date.now());
+    // Not forced: a refresh reads far more than what may have changed.
+    if (due.classroom) void this.loadClassroom();
+    if (
+      due.materials &&
+      this.#wantMaterials &&
+      this.classroomState === "connected"
+    )
+      void this.materials.load();
+    if (this.miaState !== "connected") return;
+    if (due.timetable) void this.timetable.load();
+    if (due.week) void this.week.load();
+    if (due.attendance) void this.loadAttendance();
+  }
+
+  /** Connects a service again when its session ended by itself. */
+  #reconnectExpired() {
+    if (
+      navigator.onLine !== false &&
+      shouldReconnect(
+        this.auth.status.apps,
+        this.#worked,
+        this.#reconnectedAt,
+        Date.now(),
+      )
+    )
+      this.reconnect();
   }
 
   /** Hands Android's background check what it needs to plan as the app does. */
@@ -1095,10 +1324,7 @@ export class Workspace {
 
   async #hydrateSnapshot(user: string) {
     try {
-      const snapshot = await invoke<{
-        savedAt: number;
-        data: Record<string, unknown>;
-      } | null>("snapshot_load");
+      const snapshot = await invoke<Snapshot | null>("snapshot_load");
       if (
         !snapshot?.data ||
         typeof snapshot.data !== "object" ||
@@ -1106,13 +1332,15 @@ export class Workspace {
         this.auth.status.username !== user
       )
         return;
-      const map = this.#snapshotMap();
-      for (const [key, source] of Object.entries(map)) {
-        const value = snapshot.data[key];
-        if (value !== undefined && value !== null) {
-          (source as DashboardSource<unknown>).hydrate(value, snapshot.savedAt);
-        }
-      }
+      const sources = this.#snapshotMap() as Record<
+        string,
+        DashboardSource<unknown>
+      >;
+      for (const { name, data, readAt } of unpackSnapshot(
+        snapshot,
+        Object.keys(sources),
+      ))
+        sources[name].hydrate(data, readAt);
     } catch {
       // Snapshot is purely an optimization; live fetches still run.
     }
@@ -1123,17 +1351,18 @@ export class Workspace {
     this.#snapshotTimer = setTimeout(() => {
       this.#snapshotTimer = null;
       if (!this.signedIn || this.demo || !this.auth.native) return;
-      const data: Record<string, unknown> = {};
-      for (const [key, source] of Object.entries(this.#snapshotMap())) {
-        if (source.data !== null) data[key] = source.data;
-      }
-      if (!Object.keys(data).length) return;
+      const data = packSnapshot(this.#snapshotMap());
+      if (!data) return;
       this.#snapshotLastSaved = latestLive;
       void invoke("snapshot_save", { data }).catch(() => {});
     }, 1500);
   }
 
   #clearSources() {
+    if (this.#snapshotTimer) {
+      clearTimeout(this.#snapshotTimer);
+      this.#snapshotTimer = null;
+    }
     this.#classroomRevision++;
     this.#classroomRun = null;
     for (const source of this.#sources) source.clear();
@@ -1143,6 +1372,8 @@ export class Workspace {
     this.#attendanceDetails.clear();
     this.#wantAnnouncements = false;
     this.#wantMaterials = false;
+    this.#worked.clear();
+    this.#reconnectedAt.clear();
     this.transcript = null;
     this.history = undefined;
   }
@@ -1232,6 +1463,9 @@ export class Workspace {
         timeline ? this.#loadSubmissions(timeline) : undefined,
         announcements ? this.announcements.load() : undefined,
         timeline ? this.#loadFinished(timeline) : undefined,
+        // Rust has just read the list for the deadlines, so this asks for
+        // nothing more.
+        force ? this.classroomCourses.load() : undefined,
       ]);
       if (current() && this.#wantAnnouncements && !announcements)
         await this.announcements.ensure();
@@ -1248,6 +1482,18 @@ export class Workspace {
         await this.#loadSubmissions(timeline);
       else if (timeline) await this.#loadFinished(timeline);
     });
+  }
+
+  /**
+   * Try again for submission statuses and finished work, which the pages
+   * show as one problem. Only one run goes at a time, so when both failed
+   * they load together in a full one.
+   */
+  retryClassroomDetails() {
+    const submissions = this.classroomSubmissions.error;
+    if (submissions && this.classroomFinished.error)
+      return this.loadClassroom();
+    return this.retryClassroom(submissions ? "submissions" : "finished");
   }
 
   #runClassroom(run: (current: () => boolean) => Promise<void>) {
@@ -1389,19 +1635,16 @@ export class Workspace {
 
   /** Each required course's distance from the attendance minimum. */
   attendanceRisks = $derived.by(() => {
-    const courses = this.demo
-      ? sampleAttendance
-      : (this.attendance.data?.courses ?? []);
     const out: { course: AttendanceCourse; risk: AttendanceRisk }[] = [];
-    for (const course of courses) {
+    for (const course of this.attendanceCourses ?? []) {
       if (course.is_wajib_presensi === false) continue;
       const id = String(course.id_kelas);
       const stats = this.attendanceDetail(id)?.stats;
       if (!stats) continue;
-      // The lecturers' plan, or at least the meetings already opened.
-      const opened = this.meetings(id)?.length ?? 0;
-      const plan = this.plannedMeetings(id);
-      const planned = plan ? Math.max(plan, opened) : undefined;
+      const planned = semesterMeetings(
+        this.plannedMeetings(id),
+        this.meetings(id)?.length,
+      );
       out.push({
         course,
         risk: attendanceRisk(stats, attendanceMinimum, { planned }),
@@ -1409,6 +1652,13 @@ export class Workspace {
     }
     return out;
   });
+  attendanceSummary = $derived(
+    attendanceSummary(
+      this.attendanceRisks,
+      locale.language,
+      !this.incompleteAttendance,
+    ),
+  );
 
   async loadAttendanceDetail(id: string, force = false) {
     if (
@@ -1475,7 +1725,13 @@ export class Workspace {
     await Promise.all(loads);
   }
 
+  /** Connects every failed service again. */
   reconnect() {
+    // During another action, or while a service is still connecting, the
+    // command does nothing, so that is not counted as a try.
+    if (!this.auth.pending && !this.connecting)
+      for (const { app, state } of this.auth.status.apps)
+        if (state === "failed") this.#reconnectedAt.set(app, Date.now());
     void this.auth.action("auth_connect_apps");
   }
 
@@ -1495,8 +1751,8 @@ export class Workspace {
     }
     event?.preventDefault();
     openExternalUrl(url).catch(() =>
-      toast.error("Could not open the link in your browser.", {
-        description: "Check that a default browser is set, then try again.",
+      toast.error(t("Could not open the link in your browser."), {
+        description: t("Check that a default browser is set, then try again."),
       }),
     );
   }

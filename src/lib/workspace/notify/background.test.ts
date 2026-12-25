@@ -6,6 +6,7 @@ import {
   classEvents,
   jakartaToday,
   type ClassroomCourse,
+  type ClassroomFinished,
   type ClassroomSubmissions,
   type ClassroomTimeline,
   type MiaCourse,
@@ -43,6 +44,8 @@ type Fixture = {
   classroomCourses: ClassroomCourse[];
   timeline: ClassroomTimeline;
   submissions: ClassroomSubmissions;
+  /** Read by the app only: the background check never asks for it. */
+  finished: ClassroomFinished;
   materials: ClassroomMaterials;
   seen: number[];
   config?: BackgroundConfig;
@@ -62,9 +65,11 @@ function appPlan() {
   const { now, language } = fixture;
   const names = new CourseNames(fixture.courses, fixture.classroomCourses);
   const events = [
-    ...assignmentEvents(fixture.timeline, fixture.submissions, null).filter(
-      (event) => !event.dateless,
-    ),
+    ...assignmentEvents(
+      fixture.timeline,
+      fixture.submissions,
+      fixture.finished,
+    ).filter((event) => !event.dateless),
     ...classEvents(fixture.courses, jakartaToday(new Date(now)), 2),
   ].map((event) => names.event(language, event));
   const reminders = plannedNotices(events, now, prefs, language);

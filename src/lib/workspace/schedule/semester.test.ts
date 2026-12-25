@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { classEvents, type Meeting, type MiaCourse } from "../data";
+import { addDays, classEvents, type Meeting, type MiaCourse } from "../data";
 import {
+  matchCourse,
   matchPresensi,
   semesterClasses,
   type CoursePresensi,
@@ -9,20 +10,20 @@ import {
 // Wednesday; the week runs 30 Nov to 6 Dec.
 const today = "2026-12-02";
 
+const weekly = (day: string) => ({
+  nama_hari_en: day,
+  nama_hari: null,
+  tanggal: null,
+  jam_mulai: "07:00",
+  jam_selesai: "09:30",
+  kode_ruang: "IF-101",
+});
+
 const course = (overrides: Partial<MiaCourse> = {}): MiaCourse => ({
   nama_mk: "Software Engineering",
   kode_mk: "IF1",
   kelas: "A",
-  jadwal_berulang: [
-    {
-      nama_hari_en: "Monday",
-      nama_hari: "Senin",
-      tanggal: null,
-      jam_mulai: "07:00",
-      jam_selesai: "09:30",
-      kode_ruang: "IF-101",
-    },
-  ],
+  jadwal_berulang: [weekly("Monday")],
   jadwal_khusus: [],
   ...overrides,
 });
@@ -62,12 +63,13 @@ function build(
   courses: MiaCourse[],
   presensi: CoursePresensi[] | null,
   teachingWeek: number | null = 3,
+  on = today,
 ) {
   return semesterClasses({
     courses,
-    current: classEvents(courses, today),
+    current: classEvents(courses, on),
     presensi,
-    today,
+    today: on,
     teachingWeek,
   });
 }
@@ -134,6 +136,30 @@ describe("semesterClasses", () => {
     expect(onDay[0].location).toBe("IF-205");
   });
 
+  it("keeps the other weeks when a room changes this week", () => {
+    const moved = course({
+      jadwal_khusus: [
+        { ...weekly("Monday"), tanggal: "2026-11-30", kode_ruang: "ONLINE" },
+      ],
+    });
+    const rooms = (presensi: CoursePresensi[], teachingWeek: number) =>
+      build([moved], presensi, teachingWeek).map((event) => [
+        event.date,
+        event.location,
+      ]);
+    expect(rooms([presensiFor([meeting(1, "2026-11-23")], 16)], 12)).toEqual([
+      ["2026-11-23", "IF-101"],
+      ["2026-11-30", "ONLINE"],
+      ["2026-12-07", "IF-101"],
+      ["2026-12-14", "IF-101"],
+      ["2026-12-21", "IF-101"],
+      ["2026-12-28", "IF-101"],
+    ]);
+    // The same when Presensi does not know the class.
+    expect(rooms([], 15)).toContainEqual(["2026-11-23", "IF-101"]);
+    expect(rooms([], 15)).toContainEqual(["2026-12-07", "IF-101"]);
+  });
+
   it("leaves earlier weeks empty while Presensi loads", () => {
     const events = build([course()], null);
     expect(events.some((event) => event.date < "2026-11-30")).toBe(false);
@@ -150,6 +176,88 @@ describe("semesterClasses", () => {
     expect(dates).toContain("2026-12-07");
     // Week 3 of 16 leaves 13 weeks after this one.
     expect(dates.at(-1)).toBe(addWeeks("2026-11-30", 13));
+  });
+});
+
+describe("semesterClasses and the lecturers' plan", () => {
+  // The first of 16 lecture weeks; the last starts on 7 Dec.
+  const start = "2026-08-24";
+  /** Meetings on these weekdays (0 is Monday) in each of the first weeks. */
+  const held = (weeks: number, ...days: number[]) =>
+    Array.from({ length: weeks }, (_, week) =>
+      days.map((day) => addDays(start, 7 * week + day)),
+    )
+      .flat()
+      .map((date, index) => meeting(index + 1, date));
+  const twiceWeekly = course({
+    jadwal_berulang: [weekly("Monday"), weekly("Thursday")],
+  });
+
+  it("ends a twice-weekly class with the last lecture week", () => {
+    const events = build(
+      [twiceWeekly],
+      [presensiFor(held(8, 0, 3), 32)],
+      8,
+      "2026-10-16",
+    );
+    expect(events).toHaveLength(32);
+    expect(events.at(-1)?.date).toBe("2026-12-10");
+  });
+
+  it("adds no extra week for a class still to come this week", () => {
+    const friday = course({ jadwal_berulang: [weekly("Friday")] });
+    const presensi = [presensiFor(held(7, 4), 16)];
+    const events = build([friday], presensi, 8, "2026-10-14");
+    expect(events).toHaveLength(16);
+    expect(events.at(-1)?.date).toBe("2026-12-11");
+    // Until MIA says which week it is, only the plan is known.
+    expect(build([friday], presensi, null, "2026-10-14").at(-1)?.date).toBe(
+      "2026-12-18",
+    );
+  });
+
+  it("adds no classes in the break for meetings never held", () => {
+    const events = build(
+      [course()],
+      [presensiFor(held(14, 0), 16)],
+      0,
+      "2027-01-06",
+    );
+    // This week's timetable stays, as MIA still gives it.
+    expect(events.at(-1)?.date).toBe("2027-01-04");
+  });
+
+  it("goes on to the last lecture week when the plan did not load", () => {
+    const held = [
+      meeting(1, "2026-11-16"),
+      meeting(2, "2026-11-23"),
+      meeting(3, "2026-11-30"),
+    ];
+    const later = (teachingWeek: number | null) =>
+      build([course()], [presensiFor(held)], teachingWeek).filter(
+        (event) => event.date > "2026-12-06",
+      ).length;
+    expect(later(3)).toBe(13);
+    expect(later(16)).toBe(0);
+    expect(later(0)).toBe(0);
+    expect(later(null)).toBe(1);
+  });
+
+  it("reads a plan of 16 for a twice-weekly class as weeks", () => {
+    for (const [week, day] of [
+      [8, "2026-10-16"],
+      // More meetings have been held than the plan's number by now.
+      [10, "2026-10-30"],
+    ] as const) {
+      const events = build(
+        [twiceWeekly],
+        [presensiFor(held(week, 0, 3), 16)],
+        week,
+        day,
+      );
+      expect(events).toHaveLength(32);
+      expect(events.at(-1)?.date).toBe("2026-12-10");
+    }
   });
 });
 
@@ -178,6 +286,26 @@ describe("matchPresensi", () => {
       matchPresensi(course({ kelas: "B" }), [presensiFor([]), b])?.course
         .id_kelas,
     ).toBe("43");
+  });
+});
+
+describe("matchCourse", () => {
+  const presensi = (nama_kelas: string | null) => ({
+    ...presensiFor([]).course,
+    nama_kelas,
+  });
+  const a = course();
+  const b = course({ kelas: "B" });
+
+  it("pairs a Presensi class with its timetable course", () => {
+    expect(matchCourse(presensi(" b"), [a, b])).toBe(b);
+    // One class of that name is it, with or without a letter.
+    expect(matchCourse(presensi(null), [a])).toBe(a);
+    // Two and no letter to tell them apart: no guess.
+    expect(matchCourse(presensi(null), [a, b])).toBeUndefined();
+    expect(
+      matchCourse({ ...presensi("A"), nama_mk: "Networks" }, [a, b]),
+    ).toBeUndefined();
   });
 });
 

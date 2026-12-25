@@ -7,17 +7,9 @@
 
 <DropdownMenu.Separator class="ui-menu-separator" />
 <DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
-  <Icon name="info" size={16} />
+  <Icon name="info" size={20} />
   {t("About MIA++")}
   {#if updates.phase.kind === "ready"}
     <span class="trail update-pill">{t("Update ready")}</span>
   {/if}
 </DropdownMenu.Item>
-
-<style>
-  .update-pill {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--accent-ink);
-  }
-</style>

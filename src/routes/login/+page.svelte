@@ -89,12 +89,12 @@
     {
       icon: "calendar-dots",
       name: "MIA",
-      text: t("Timetable, rooms, IPK and SKS"),
+      text: t("Timetable, presensi and grades"),
     },
     {
       icon: "clipboard-text",
       name: "Classroom",
-      text: t("Assignment deadlines"),
+      text: t("Deadlines and materials"),
     },
     {
       icon: "graduation-cap",
@@ -181,24 +181,27 @@
           {#if failed}<Icon
               name="warning-circle"
               weight="fill"
-              size={16}
-            />{:else if working}<Spinner size={14} />{:else}<Icon
+              size={20}
+            />{:else if working}<Spinner size={20} />{:else}<Icon
               name="info"
-              size={16}
+              size={20}
             />{/if}
-          {status}
+          <span>{status}</span>
         </p>
       {/if}
 
       <ul
-        class="sources enter"
+        class="sources icons enter"
         style:--i={2}
         aria-label={t("Where your data comes from")}
       >
         {#each sources as source (source.name)}
           <li>
-            <Icon name={source.icon} size={16} />
-            <span><strong>{source.name}</strong> {source.text}</span>
+            <span class="row-lead"><Icon name={source.icon} size={24} /></span>
+            <span class="row-main">
+              <span class="row-title">{source.name}</span>
+              <span class="row-sub">{source.text}</span>
+            </span>
           </li>
         {/each}
       </ul>
@@ -274,13 +277,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    /* The button is wider than its icon, which still ends on the edge of
+       the column. */
+    margin-inline-end: calc((1.25rem - var(--control-md)) / 2);
   }
   .copy {
     display: grid;
     align-content: center;
-    gap: var(--space-5);
+    gap: var(--space-6);
     flex: 1;
-    max-width: 28rem;
   }
   h1 {
     margin: 0;
@@ -305,43 +310,35 @@
   .status {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-3);
     margin: 0;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-2);
-    color: var(--fg);
     font-size: var(--text-sm);
+  }
+  .status > :global(.icon) {
+    flex: none;
   }
   .status.failed {
     background: var(--danger-soft);
   }
-  .status.failed :global(.icon) {
+  .status.failed > :global(.icon) {
     color: var(--danger);
   }
+  /* Each source is set like a row of the app's lists. */
   .sources {
-    display: grid;
-    gap: var(--space-2-5, 0.625rem);
     margin: var(--space-2) 0 0;
-    padding: var(--space-4) 0 0;
-    border-top: 1px solid var(--line);
+    padding: 0;
+    border-bottom: 1px solid var(--line);
     list-style: none;
   }
   .sources li {
     display: flex;
-    align-items: flex-start;
-    gap: var(--space-2-5, 0.625rem);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .sources li :global(.icon) {
-    margin-top: 0.125rem;
-    color: var(--fg);
-  }
-  .sources strong {
-    margin-inline-end: 0.125rem;
-    color: var(--fg);
-    font-weight: 500;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
   }
   .foot p {
     max-width: 30rem;
@@ -423,6 +420,7 @@
   }
   .credit a {
     color: inherit;
+    white-space: nowrap;
     text-decoration: underline;
     text-decoration-color: var(--line-strong, var(--line));
     text-underline-offset: 0.15em;
@@ -437,9 +435,8 @@
       grid-template-columns: minmax(0, 1fr);
     }
     .access {
-      min-height: auto;
-      padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-5)
-        var(--space-6);
+      padding: calc(var(--space-3) + env(safe-area-inset-top))
+        var(--page-gutter) var(--space-6);
       gap: var(--space-6);
     }
     .copy {
@@ -452,12 +449,26 @@
       border-top: 1px solid var(--line);
     }
     figcaption {
-      inset-inline: var(--space-5);
+      inset-inline: var(--page-gutter);
     }
     /* The library is wide and its lit sign sits low: end the photo above
        the caption so the two never overlap. */
     :global(:root[data-theme="dark"]) .campus img.dark {
       height: calc(100% - 4.5rem);
+    }
+  }
+  @media (max-width: 47.99rem) {
+    h1 {
+      font-size: var(--text-xl);
+      line-height: 1.15;
+    }
+    /* The way in runs the width of the screen, under the thumb. */
+    .actions > :global(.btn) {
+      flex: 1 1 100%;
+    }
+    /* The credit takes a line more here. */
+    :global(:root[data-theme="dark"]) .campus img.dark {
+      height: calc(100% - 6rem);
     }
   }
 </style>

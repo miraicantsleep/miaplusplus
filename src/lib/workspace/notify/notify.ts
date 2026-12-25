@@ -7,7 +7,7 @@ import type {
   Material,
 } from "../materials/materials";
 import { liveTitle, openForCheckIn, type LiveClass } from "../presensi/checkin";
-import { translate, type Language } from "../../i18n/messages";
+import { translate, type Language, type Message } from "../../i18n/messages";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -27,6 +27,21 @@ export const scheduleHorizon = 7 * 24 * hour;
  */
 export const materialPollInterval = 30 * minute;
 
+/**
+ * What reminders and new-material notices say. Android's background check is
+ * handed the same templates (see background.ts), so both read alike.
+ */
+export const noticeText = {
+  classTitle: "{title} starts at {time}",
+  classRoom: "Room {room}, {course}.",
+  deadlineTitle: "{activity} due {when}",
+  deadlineBody: "{title}, {course}. Due at {time} WIB.",
+  materialOne: "New material in {course}",
+  materialMany: "{count} new materials in {course}",
+  two: "{first} and {second}",
+  more: "{first} and {rest} more",
+} as const satisfies Record<string, Message>;
+
 export type NotifyPrefs = {
   classes: boolean;
   deadlines: boolean;
@@ -34,6 +49,11 @@ export type NotifyPrefs = {
 };
 /** The preferences that decide class and deadline reminders. */
 export type ReminderPrefs = Pick<NotifyPrefs, "classes" | "deadlines">;
+/** `background`: Android checks for changes every few hours while closed. */
+export type SavedPrefs = NotifyPrefs & {
+  enabled: boolean;
+  background: boolean;
+};
 
 export type Notice = {
   key: string;
@@ -53,6 +73,15 @@ export type PlannedNotice = Notice & {
 /** Recurring classes reuse their id every week, so the time is part of it. */
 export function noticeKey(event: AgendaEvent, lead: number): string {
   return `${event.id}@${eventTimestamp(event)}#${lead}`;
+}
+
+/**
+ * Whether a reminder went out already. Android is handed next week's classes
+ * ahead of time, and their ids end in "-1" until that week begins (see
+ * `classEvents`), so a class is also looked up under the id it had then.
+ */
+function wasSent(key: string, sent: ReadonlySet<string>): boolean {
+  return sent.has(key) || sent.has(key.replace(/(-recurring-\d+)@/, "$1-1@"));
 }
 
 /** FNV-1a, folded to a positive 31-bit integer. */
@@ -85,12 +114,12 @@ function notice(
     return {
       key,
       at,
-      title: translate(language, "{title} starts at {time}", {
+      title: translate(language, noticeText.classTitle, {
         title: event.title,
         time: event.time,
       }),
       body: event.location
-        ? translate(language, "Room {room}, {course}.", {
+        ? translate(language, noticeText.classRoom, {
             room: event.location,
             course: event.course,
           })
@@ -103,16 +132,24 @@ function notice(
   return {
     key,
     at,
-    title: translate(language, "{activity} due {when}", {
+    title: translate(language, noticeText.deadlineTitle, {
       activity,
       when: relativeTime(at, now, language),
     }),
-    body: translate(language, "{title}, {course}. Due at {time} WIB.", {
+    body: translate(language, noticeText.deadlineBody, {
       title: event.title,
       course: event.course,
       time: event.time,
     }),
   };
+}
+
+/**
+ * What a notification shows. Android cuts `body` to one line; given again as
+ * `largeBody`, all of it shows once expanded. Desktops ignore `largeBody`.
+ */
+export function notificationText({ title, body }: Notice) {
+  return { title, body, largeBody: body };
 }
 
 /**
@@ -132,7 +169,7 @@ export function dueNotices(
     const at = eventTimestamp(event);
     if (!Number.isFinite(at) || at <= now) continue;
     const lead = leadsFor(event, prefs).find((lead) => at - lead <= now);
-    if (lead === undefined || sent.has(noticeKey(event, lead))) continue;
+    if (lead === undefined || wasSent(noticeKey(event, lead), sent)) continue;
     notices.push(notice(event, at, lead, now, language));
   }
   return notices;
@@ -144,7 +181,8 @@ export const checkInLastCall = 30 * minute;
 /**
  * Reminders while Presensi waits for the student's code: one when check-in
  * opens, and a last call when the class has 30 minutes left. Opening the
- * app inside those 30 minutes sends only the last call.
+ * app inside those 30 minutes sends only the last call. Nothing follows it,
+ * though MIA can report the meeting as running after the class.
  */
 export function checkInNotices(
   live: LiveClass | null | undefined,
@@ -152,30 +190,29 @@ export function checkInNotices(
   now: number,
   sent: ReadonlySet<string>,
   prefs: NotifyPrefs,
-  language?: Language,
+  language: Language = "en",
 ): Notice[] {
   if (!prefs.classes || !live || !openForCheckIn(live)) return [];
-  const course = liveTitle(live, language, language !== undefined);
+  const lastCall = `checkin-last-${live.id_tm_kuliah}`;
+  if (sent.has(lastCall)) return [];
+  const course = liveTitle(live, language, true);
   const known = endsAt !== undefined && Number.isFinite(endsAt);
   if (known && now >= endsAt) return [];
-  if (known && now >= endsAt - checkInLastCall) {
-    const key = `checkin-last-${live.id_tm_kuliah}`;
-    if (sent.has(key)) return [];
+  if (known && now >= endsAt - checkInLastCall)
     return [
       {
-        key,
+        key: lastCall,
         at: endsAt,
-        title: translate(language ?? "en", "Presensi still waiting: {course}", {
+        title: translate(language, "Presensi still waiting: {course}", {
           course,
         }),
         body: translate(
-          language ?? "en",
+          language,
           "You haven't checked in. Class ends at {time}.",
           { time: formatJakartaTime(new Date(endsAt)) },
         ),
       },
     ];
-  }
   const key = `checkin-${live.id_tm_kuliah}`;
   if (sent.has(key)) return [];
   return [
@@ -183,9 +220,9 @@ export function checkInNotices(
       key,
       // Kept for a few hours, then pruned like any other reminder.
       at: known ? endsAt : now + 4 * hour,
-      title: translate(language ?? "en", "Check in to {course}", { course }),
+      title: translate(language, "Check in to {course}", { course }),
       body: translate(
-        language ?? "en",
+        language,
         "Presensi is open. Enter the code from your lecturer in MIA++.",
       ),
     },
@@ -225,15 +262,21 @@ export function plannedNotices(
  * themselves, since a force stop clears the alarms but not the list, and
  * only Android 15 and newer re-arm them when the app returns. Arming an id
  * that is already armed replaces it rather than doubling it.
+ *
+ * `sent` comes with a plan from outdated data. A reminder in it that Android
+ * no longer holds was dropped by a background check, which had newer data,
+ * so it stays away.
  */
 export function remindersToArm(
   planned: readonly PlannedNotice[],
   waiting: Iterable<number>,
   armed: boolean,
+  sent?: ReadonlySet<string>,
 ): PlannedNotice[] {
-  if (!armed) return [...planned];
   const held = new Set(waiting);
-  return planned.filter((item) => !held.has(item.id));
+  return planned.filter((item) =>
+    held.has(item.id) ? !armed : !sent || !wasSent(item.key, sent),
+  );
 }
 
 /** All unique material module ids present in a Classroom materials snapshot. */
@@ -290,7 +333,7 @@ export function newMaterialNotices(
       notices.push({
         key,
         at: now,
-        title: translate(language, "New material in {course}", {
+        title: translate(language, noticeText.materialOne, {
           course: name,
         }),
         body: fresh[0].name,
@@ -299,18 +342,18 @@ export function newMaterialNotices(
     }
     const body =
       fresh.length === 2
-        ? translate(language, "{first} and {second}", {
+        ? translate(language, noticeText.two, {
             first: fresh[0].name,
             second: fresh[1].name,
           })
-        : translate(language, "{first} and {rest} more", {
+        : translate(language, noticeText.more, {
             first: fresh[0].name,
             rest: fresh.length - 1,
           });
     notices.push({
       key,
       at: now,
-      title: translate(language, "{count} new materials in {course}", {
+      title: translate(language, noticeText.materialMany, {
         count: fresh.length,
         course: name,
       }),
@@ -318,4 +361,44 @@ export function newMaterialNotices(
     });
   }
   return notices;
+}
+
+/** The switches as saved. Each is on until the student turns it off. */
+export function savedPrefs(saved: unknown): SavedPrefs {
+  const prefs: SavedPrefs = {
+    enabled: true,
+    classes: true,
+    deadlines: true,
+    materials: true,
+    background: true,
+  };
+  const found: Partial<Record<keyof SavedPrefs, unknown>> = saved ?? {};
+  for (const name of Object.keys(prefs) as (keyof SavedPrefs)[]) {
+    const value = found[name];
+    if (typeof value === "boolean") prefs[name] = value;
+  }
+  return prefs;
+}
+
+/** Sent keys are kept this long after their event, then dropped. */
+const keepFor = 2 * 24 * hour;
+
+/**
+ * Sent reminder keys, with when their event happens, minus expired ones: from
+ * this device's storage, or as Android's background check reports them.
+ */
+export function savedSent(saved: unknown, now: number): Map<string, number> {
+  const sent = new Map<string, number>();
+  for (const [key, at] of Object.entries(saved ?? {}))
+    if (typeof at === "number" && at + keepFor > now) sent.set(key, at);
+  return sent;
+}
+
+/** Seen material module ids per signed-in username, from the same two places. */
+export function savedMaterialIds(saved: unknown): Map<string, Set<number>> {
+  const seen = new Map<string, Set<number>>();
+  for (const [user, ids] of Object.entries(saved ?? {}))
+    if (Array.isArray(ids))
+      seen.set(user, new Set(ids.filter((id) => Number.isFinite(id))));
+  return seen;
 }

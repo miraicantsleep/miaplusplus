@@ -7,6 +7,9 @@ import {
 
 export const ipkMaximum = 4;
 
+/** Two decimals at most, without float noise. */
+export const round2 = (value: number) => Math.round(value * 100) / 100;
+
 /** The least SKS a curriculum carries at each degree level (Peraturan Rektor
  *  ITS 33/2025, Pasal 25). D3 is not set there, so it has no target. */
 const minimumCredits: Record<string, number> = {
@@ -68,9 +71,19 @@ export function academicRecord(
   return { ipk, earned, taken, points };
 }
 
-/** The difference between two grades to two decimals, without float noise. */
+/** How far a quantity is toward its target. It never reads 100% while
+ *  something is still missing. */
+export function progress(value: number, target: number) {
+  const left = Math.max(0, round2(target - value));
+  return {
+    left,
+    percent: Math.min(left ? 99 : 100, Math.round((value / target) * 100)),
+  };
+}
+
+/** The difference between two grades. */
 export function gradeChange(from: number, to: number): number {
-  return Math.round((to - from) * 100) / 100;
+  return round2(to - from);
 }
 
 /** "+0.20", "−0.11" or "0.00", with a true minus sign. */
