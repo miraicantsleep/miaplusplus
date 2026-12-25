@@ -661,6 +661,15 @@ describe("a service whose session ended", () => {
     expect(tries()).toBe(2);
   });
 
+  it("is tried again while the app waits in the tray", async () => {
+    const app = await openApp();
+    await app.report({ classroom: "failed" });
+    await app.report({ classroom: "failed" });
+    app.forget();
+    await app.wait(15 * minute);
+    expect(app.calls("auth_connect_apps")).toHaveLength(1);
+  });
+
   it("waits for the student when it never connected", async () => {
     const app = await openApp({ services: { mia: "checking" } });
     await app.report({ mia: "failed" });
@@ -679,7 +688,7 @@ describe("a service whose session ended", () => {
     const app = await openApp();
     await app.report({ mia: "failed" });
     await app.report({ mia: "failed" });
-    await app.wait(20 * minute);
+    await app.wait(9 * minute);
     app.forget();
     app.ws.reconnect();
     await app.report({ mia: "failed" });

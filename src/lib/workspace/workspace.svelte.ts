@@ -1161,6 +1161,7 @@ export class Workspace {
       if (android || this.demo || !this.signedIn) return;
       const timer = setInterval(() => {
         if (navigator.onLine === false || this.auth.busy) return;
+        this.#reconnectExpired();
         const due = dueWhileIdle(this, Date.now());
         if (due.classroom) void this.loadClassroom();
         if (due.timetable && this.miaState === "connected")
