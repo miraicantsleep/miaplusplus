@@ -191,7 +191,7 @@
      repaint that blur on every scrolled frame, so there the bar is solid. */
   @media (min-width: 48rem) {
     .page-toolbar {
-      background: color-mix(in oklch, var(--bg) 92%, transparent);
+      background: color-mix(in oklab, var(--bg) 92%, transparent);
       -webkit-backdrop-filter: saturate(1.4) blur(12px);
       backdrop-filter: saturate(1.4) blur(12px);
     }

@@ -96,6 +96,9 @@
     grid-row: span 2;
     grid-template-rows: subgrid;
     grid-template-columns: minmax(0, 1fr);
+    /* Where rows cannot be shared through two levels, as in Safari 16, the
+       space a short card has over goes under its items. */
+    align-content: start;
     row-gap: 0;
   }
   .head {

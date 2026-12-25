@@ -66,15 +66,18 @@
         const left =
           height - under.reduce((sum, part) => sum + part.offsetHeight, 0);
         const lines = Math.max(1, Math.floor(left / line));
+        // Whole first: of a clamped name, newer Safari tells only what shows.
+        text.style.setProperty("--name-lines", "none");
+        const whole = name.offsetHeight;
+        const narrow = [text, name].some(
+          (part) => part.scrollWidth > part.clientWidth,
+        );
         text.style.setProperty("--name-lines", `${lines}`);
-        const fits =
-          text.scrollHeight <= height &&
-          [text, name].every((part) => part.scrollWidth <= part.clientWidth);
         // With less than half of the block, what is left of it says too little.
         const named =
-          name.scrollHeight <= name.clientHeight ||
+          whole <= name.offsetHeight ||
           (turn.endsWith("cut") && left >= height / 2);
-        if (fits && named) break;
+        if (!narrow && named && text.scrollHeight <= height) break;
       }
     };
     const observer = new ResizeObserver(measure);

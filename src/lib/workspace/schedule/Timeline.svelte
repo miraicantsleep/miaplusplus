@@ -307,7 +307,6 @@
   .day + .day {
     border-top: 1px solid var(--line);
   }
-  /* Not in oklch: a mix with white would pass through pink there. */
   .day.today {
     --row: color-mix(in oklab, var(--accent-soft) 45%, var(--surface));
   }

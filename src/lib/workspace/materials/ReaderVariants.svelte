@@ -47,7 +47,7 @@
   data-sveltekit-keepfocus
 >
   {#if set.label}<span class="label">{set.label}</span>{/if}
-  <div class="chips" {onwheel}>
+  <div class="chips no-bar" {onwheel}>
     {#each set.variants as { text, material } (material.id)}
       {@const chosen = material.id === current}
       <a
@@ -88,7 +88,6 @@
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-padding-inline: var(--space-4);
-    scrollbar-width: none;
     mask-image: linear-gradient(
       to right,
       transparent,

@@ -216,7 +216,7 @@
     background: repeating-linear-gradient(
       135deg,
       transparent 0 5px,
-      color-mix(in oklch, var(--fg) 5%, transparent) 5px 6px
+      color-mix(in oklab, var(--fg) 5%, transparent) 5px 6px
     );
   }
   .segment {

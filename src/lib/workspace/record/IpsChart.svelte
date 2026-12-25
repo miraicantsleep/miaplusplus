@@ -402,7 +402,7 @@
     translate: var(--shift) var(--space-3);
   }
   .tip-meta {
-    color: color-mix(in oklch, var(--primary-on) 72%, transparent);
+    color: color-mix(in oklab, var(--primary-on) 72%, transparent);
     font-size: var(--text-2xs);
   }
   .tip-value {

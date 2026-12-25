@@ -131,6 +131,13 @@
     inset: min(0px, (100% - var(--target-touch)) / 2);
   }
 }
+/* Scrolls without showing a bar. Safari knew only the second way at first. */
+.no-bar {
+  scrollbar-width: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
 /* A button that is an icon alone. It has no box until it is pointed at or
    its menu is open. Not data-state="open": a dialog's close button carries
    that while its dialog is open, and would look pressed the whole time. */
@@ -182,7 +189,7 @@
 .struck {
   color: var(--fg-muted);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
+  text-decoration-color: color-mix(in oklab, currentColor 60%, transparent);
 }
 /* A page is one column, centred in what the sidebar leaves; the page's
    header and toolbar keep to the same edges. */
@@ -533,7 +540,8 @@
    clips the dot of whichever fact starts a line, so a wrapped line never
    starts or ends on a separator. A fact is a plain wrapper: put a styled
    box, such as a room plate, inside one. The run takes no inline padding,
-   or the clipped dots would show in it. */
+   or the clipped dots would show in it. A path cuts the sides: Safari 16
+   paints nothing in a box clipped one way, as by `overflow-x: clip`. */
 .facts {
   --fact-sep: 0.9375rem;
   display: flex;
@@ -541,7 +549,7 @@
   align-items: baseline;
   column-gap: var(--fact-sep);
   min-width: 0;
-  overflow-x: clip;
+  clip-path: inset(-1rem 0);
 }
 .facts > * {
   min-width: 0;
@@ -762,11 +770,11 @@
 }
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 45%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 45%, transparent);
   }
   70%,
   100% {
-    box-shadow: 0 0 0 6px color-mix(in oklch, var(--accent) 0%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--accent) 0%, transparent);
   }
 }
 

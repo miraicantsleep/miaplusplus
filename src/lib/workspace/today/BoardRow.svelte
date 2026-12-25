@@ -133,11 +133,11 @@
     background: var(--accent-soft);
   }
   :is(a, button):is(.now, .next):active {
-    background: color-mix(in oklch, var(--accent-soft) 80%, var(--hover));
+    background: color-mix(in oklab, var(--accent-soft) 80%, var(--hover));
   }
   @media (hover: hover) {
     :is(a, button):is(.now, .next):hover {
-      background: color-mix(in oklch, var(--accent-soft) 80%, var(--hover));
+      background: color-mix(in oklab, var(--accent-soft) 80%, var(--hover));
     }
   }
   /* How much of the class is behind, along the bottom of its row. */

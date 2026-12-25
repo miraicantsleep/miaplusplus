@@ -112,6 +112,8 @@
   input:where([type="button"], [type="reset"], [type="submit"]) {
     appearance: button;
   }
+  /* Older Safari draws its own frame around a search field, inside ours. */
+  [type="search"],
   ::-webkit-search-decoration {
     appearance: none;
   }

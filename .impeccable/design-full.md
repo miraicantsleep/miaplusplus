@@ -513,6 +513,7 @@ The grammar lives in the "Motion grammar" section of [app.css](src/lib/styles/ap
 - **Do** pair every colour state with text or a glyph (the Next chip, the check box, the words beside the meeting marks) so it survives forced colours.
 - **Do** label sample data as sample, call an elapsed deadline "Passed", and say when data is stale along with how to recover.
 - **Do** multiply every motion distance by `--move`, so reduced motion keeps the fade and drops the movement.
+- **Do** mix colours in oklab, and clip a box both ways or with a `clip-path`. Safari 16, the oldest the app runs on, turns a mix with transparent in oklch another hue and shows nothing inside a box clipped one way; `check:design` refuses both.
 
 ### Don't:
 - **Don't** use the accent blue for decoration, categories, navigation or primary buttons.

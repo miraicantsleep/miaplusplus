@@ -38,7 +38,7 @@
   }
   .inverse kbd {
     background: transparent;
-    border-color: color-mix(in oklch, var(--primary-on) 35%, transparent);
-    color: color-mix(in oklch, var(--primary-on) 80%, transparent);
+    border-color: color-mix(in oklab, var(--primary-on) 35%, transparent);
+    color: color-mix(in oklab, var(--primary-on) 80%, transparent);
   }
 </style>

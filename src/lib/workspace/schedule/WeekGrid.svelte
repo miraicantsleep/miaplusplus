@@ -500,7 +500,7 @@
     border-inline-start: 1px solid var(--line);
   }
   .column.today {
-    background: color-mix(in oklch, var(--accent-soft) 45%, transparent);
+    background: color-mix(in oklab, var(--accent-soft) 45%, transparent);
   }
   .lines {
     position: absolute;
@@ -520,7 +520,7 @@
     background: repeating-linear-gradient(
       135deg,
       transparent 0 6px,
-      color-mix(in oklch, var(--fg) 4%, transparent) 6px 7px
+      color-mix(in oklab, var(--fg) 4%, transparent) 6px 7px
     );
     pointer-events: none;
   }

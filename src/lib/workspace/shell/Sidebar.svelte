@@ -19,7 +19,7 @@
   const dueThisWeek = $derived(ws.dueThisWeek);
 </script>
 
-<aside class="sidebar" class:collapsed aria-label={t("Sidebar")}>
+<aside class="sidebar no-bar" class:collapsed aria-label={t("Sidebar")}>
   <div class="top">
     <a class="brand" href="/dashboard" aria-label={t("MIA++, go to Today")}>
       <Brand compact={collapsed} />
@@ -124,7 +124,6 @@
     border-right: 1px solid var(--line);
     transition: width var(--dur-3) var(--ease-out);
     overflow: hidden auto;
-    scrollbar-width: none;
   }
   .sidebar > :global(*) {
     flex: none;

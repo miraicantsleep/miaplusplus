@@ -340,7 +340,7 @@ Do:
 - Do build a list from `.rows` and `.row` and a figure from `.panel`, and place what is in them on `--inset` and `--keyline`.
 - Do give a course, or anything with more than a peek of detail, a page of its own.
 - Do put `.tap` on a control that is drawn under 48px, and put its hover style behind `@media (hover: hover)`.
-- (+6 more)
+- (+7 more)
 Map: src/lib/styles/tokens.css
 Map: src/lib/styles/app.css
 Map: src/lib/styles/overlays.css

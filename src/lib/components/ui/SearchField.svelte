@@ -72,7 +72,7 @@
     outline: 2px solid transparent;
     outline-offset: 2px;
     border-color: var(--ring);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 18%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
   }
   input {
     flex: 1;

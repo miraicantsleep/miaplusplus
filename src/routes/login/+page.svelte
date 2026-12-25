@@ -381,7 +381,7 @@
   .campus::after {
     background: linear-gradient(
       to top,
-      color-mix(in oklch, var(--bg) 92%, transparent),
+      color-mix(in oklab, var(--bg) 92%, transparent),
       transparent 40%
     );
   }

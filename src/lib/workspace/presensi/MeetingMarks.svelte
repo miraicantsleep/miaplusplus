@@ -59,7 +59,7 @@
   }
   /* A tint of the text, so it still shows on a row under the pointer. */
   .marks > .upcoming {
-    background: color-mix(in oklch, var(--fg) 12%, transparent);
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
   }
 
   .card {

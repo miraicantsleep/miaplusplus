@@ -164,7 +164,7 @@
   {/snippet}
   {#snippet toolbar()}
     <div class="tab-row">
-      <div class="tabs-only">
+      <div class="tabs-only no-bar">
         <Segmented
           bind:value={tab}
           options={tabs}
@@ -368,7 +368,6 @@
       padding-block: var(--space-0-5);
       padding-inline: var(--page-gutter) var(--space-1);
       overflow-x: auto;
-      scrollbar-width: none;
     }
     .tab-row :global(.tabs) {
       gap: var(--space-5);

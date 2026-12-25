@@ -63,14 +63,14 @@
   }
   .warning {
     background: var(--warning-soft);
-    border-color: color-mix(in oklch, var(--warning) 22%, transparent);
+    border-color: color-mix(in oklab, var(--warning) 22%, transparent);
   }
   .warning > :global(.icon) {
     color: var(--warning);
   }
   .danger {
     background: var(--danger-soft);
-    border-color: color-mix(in oklch, var(--danger) 22%, transparent);
+    border-color: color-mix(in oklab, var(--danger) 22%, transparent);
   }
   .danger > :global(.icon) {
     color: var(--danger);
