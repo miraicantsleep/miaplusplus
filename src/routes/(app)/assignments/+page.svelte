@@ -23,7 +23,7 @@
   import { activityPlurals, kindOf } from "$lib/workspace/assignments/status";
   import type { ActivityKind, AgendaEvent } from "$lib/workspace/data";
   import { courseOf, formatDay } from "$lib/workspace/display-format.svelte";
-  import { pageShortcut } from "$lib/workspace/keys";
+  import { backToSearch, pageShortcut } from "$lib/workspace/keys";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -103,6 +103,7 @@
   function clearFilters() {
     query = "";
     type = "all";
+    backToSearch(search);
   }
 
   const roomy = new MediaQuery("(min-width: 48rem)");

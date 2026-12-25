@@ -60,6 +60,7 @@
 
 <PageHeader
   title={name || t("Materials")}
+  pending={!ws.courseMaterials && ws.materialsLoading}
   back={{ href: "/materials", label: t("Materials") }}
   heading={course ? heading : undefined}
 >

@@ -276,6 +276,7 @@
   {#if !variants}<ReaderProgress />{/if}
   <PageHeader
     title={variants?.name ?? material?.name ?? t("Materials")}
+    pending={!ws.courseMaterials && ws.materialsLoading}
     back={course
       ? { href: courseHref(course), label: ws.classroomName(course.name) }
       : { href: "/materials", label: t("Materials") }}

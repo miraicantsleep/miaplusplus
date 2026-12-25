@@ -12,6 +12,7 @@
    */
   let {
     title,
+    pending = false,
     back,
     heading,
     context,
@@ -19,6 +20,8 @@
     toolbar,
   }: {
     title: string;
+    /** The name is still on its way, and a bar holds its place. */
+    pending?: boolean;
     /** The page this one sits in. */
     back?: { href: string; label: string };
     /** Drawn as the name when it does more, such as switching course. */
@@ -92,7 +95,9 @@
   <div class="line">
     <div class="name">
       <h1 id="page-title" tabindex="-1">
-        {#if heading}{@render heading()}{:else}{title}{/if}
+        {#if pending}
+          <span class="skeleton"></span><span class="sr-only">{title}</span>
+        {:else if heading}{@render heading()}{:else}{title}{/if}
       </h1>
       {#if context}<p class="context facts">{@render context()}</p>{/if}
     </div>
@@ -157,6 +162,12 @@
   }
   h1:focus {
     outline: none;
+  }
+  h1 > .skeleton {
+    width: 14rem;
+    max-width: 100%;
+    height: 1em;
+    margin-block: 0.1em;
   }
   .context {
     row-gap: 0;

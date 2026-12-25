@@ -5,7 +5,7 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import SearchField from "$lib/components/ui/SearchField.svelte";
-  import { pageShortcut } from "$lib/workspace/keys";
+  import { backToSearch, pageShortcut } from "$lib/workspace/keys";
   import CourseCard from "$lib/workspace/materials/CourseCard.svelte";
   import { latestHref, postedFirst } from "$lib/workspace/materials/courses";
   import MaterialItem from "$lib/workspace/materials/MaterialItem.svelte";
@@ -27,6 +27,10 @@
 
   let query = $state("");
   let search = $state<HTMLInputElement>();
+  function clearSearch() {
+    query = "";
+    backToSearch(search);
+  }
 
   const courses = $derived(postedFirst(ws.courseMaterials?.courses ?? []));
   const matches = $derived(
@@ -94,7 +98,7 @@
         <EmptyState icon="magnifying-glass" title={t("No materials match")}>
           {t("Nothing matches “{query}”.", { query: query.trim() })}
           {#snippet action()}
-            <Button onclick={() => (query = "")}>{t("Clear search")}</Button>
+            <Button onclick={clearSearch}>{t("Clear search")}</Button>
           {/snippet}
         </EmptyState>
       {/if}

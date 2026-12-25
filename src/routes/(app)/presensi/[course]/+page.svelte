@@ -73,6 +73,7 @@
 
 <PageHeader
   title={name?.title ?? t("Presensi")}
+  pending={!ws.attendanceCourses && ws.attendanceLoading}
   back={{ href: "/presensi", label: t("Presensi") }}
   heading={course ? heading : undefined}
   actions={course && !ws.demo ? openInMia : undefined}

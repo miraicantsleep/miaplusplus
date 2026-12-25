@@ -29,6 +29,14 @@ export function pageShortcut(
   );
 }
 
+/**
+ * Gives a page's search the focus after "Clear", whose button goes away with
+ * what it cleared. Not on a phone, where that would bring up the keyboard.
+ */
+export function backToSearch(search: HTMLInputElement | undefined): void {
+  if (matchMedia("(min-width: 48rem)").matches) search?.focus();
+}
+
 export function isMac(): boolean {
   return (
     typeof navigator !== "undefined" &&
