@@ -67,6 +67,9 @@ objc2-core-location = { version = "0.3", default-features = false, features = ["
 # from inside Tauri's tokio runtime is safe.
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", features = ["async-secret-service", "async-io", "crypto-rust"] }
+# Already there through keyring, and in the same version: src/auth/storage.rs
+# reads its errors and creates the default keyring where there is none.
+secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
 # Check-in reads nearby Wi-Fi from NetworkManager (src/location.rs). Both
 # crates are already in the Linux build through Tauri's own plugins.
 zbus = "5"

@@ -17,6 +17,8 @@ export const indonesian = {
     "Perlu login ulang dengan akun ITS.",
   "Could not access secure session storage. Please try again.":
     "Gagal mengakses penyimpanan sesi. Coba lagi.",
+  "MIA++ found no keyring to keep your sign-in in. Install GNOME Keyring or KWallet, then open MIA++ again.":
+    "MIA++ tidak menemukan keyring untuk menyimpan login kamu. Pasang GNOME Keyring atau KWallet, lalu buka lagi MIA++.",
   "Could not verify your myITS session. Please try again.":
     "Gagal memverifikasi sesi myITS. Coba lagi.",
   "Sign-in was cancelled.": "Login dibatalkan.",

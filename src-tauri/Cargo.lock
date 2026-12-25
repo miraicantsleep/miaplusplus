@@ -2383,6 +2383,7 @@ dependencies = [
  "reqwest 0.12.28",
  "ring",
  "scraper",
+ "secret-service",
  "semver",
  "serde",
  "serde_json",

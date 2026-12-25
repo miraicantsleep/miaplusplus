@@ -9,6 +9,8 @@ const ACCOUNT: &str = "its-session-v2";
 const SNAPSHOT_KEY_ACCOUNT: &str = "snapshot-key-v1";
 const MAX_SECRET: usize = 2560;
 const STORE_ERROR: &str = "Could not access secure session storage. Please try again.";
+#[cfg(target_os = "linux")]
+const NO_SERVICE: &str = "MIA++ found no keyring to keep your sign-in in. Install GNOME Keyring or KWallet, then open MIA++ again.";
 
 // Android uses keyring-core's Keystore-backed store, which mirrors keyring's API.
 #[cfg(target_os = "android")]
@@ -89,6 +91,55 @@ fn unreadable(err: &keyring_core::Error) -> bool {
         keyring_core::Error::PlatformFailure(_) | keyring_core::Error::BadDataFormat(..)
     )
 }
+/// Whether this Linux desktop has a keyring service without a default keyring.
+/// One that logs its user in by itself often has none until an app asks.
+#[cfg(target_os = "linux")]
+fn no_keyring(err: &keyring::Error) -> bool {
+    matches!(err, keyring::Error::NoStorageAccess(cause)
+        if matches!(cause.downcast_ref(), Some(secret_service::Error::NoResult)))
+}
+/// Asks for a default keyring. The desktop lets the student choose its password.
+#[cfg(target_os = "linux")]
+fn create_keyring() -> keyring::Result<()> {
+    use secret_service::{EncryptionType, blocking::SecretService};
+    SecretService::connect(EncryptionType::Dh)
+        .and_then(|service| {
+            service
+                .create_collection("Default keyring", "default")
+                .map(|_| ())
+        })
+        .map_err(|cause| keyring::Error::NoStorageAccess(Box::new(cause)))
+}
+/// Whether this Linux desktop has no keyring service at all, as with some
+/// window managers. The bus reports that only by the name of its error.
+#[cfg(target_os = "linux")]
+fn no_service(err: &keyring::Error) -> bool {
+    let keyring::Error::PlatformFailure(cause) = err else {
+        return false;
+    };
+    match cause.downcast_ref() {
+        Some(secret_service::Error::Unavailable) => true,
+        Some(cause) => cause
+            .to_string()
+            .contains("org.freedesktop.DBus.Error.ServiceUnknown"),
+        None => false,
+    }
+}
+/// Whether the store only says that nothing is saved under an account.
+fn nothing_saved(err: &keyring::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    if no_keyring(err) {
+        return true;
+    }
+    matches!(err, keyring::Error::NoEntry)
+}
+fn store_error(_err: &keyring::Error) -> String {
+    #[cfg(target_os = "linux")]
+    if no_service(_err) {
+        return NO_SERVICE.into();
+    }
+    STORE_ERROR.into()
+}
 /// What is saved under this account. Android's Keystore can fail for a moment
 /// while it is busy, so there an entry that cannot be read is tried once more
 /// and then read as absent: the student signs in again instead of seeing a
@@ -110,8 +161,8 @@ fn read(account: &str) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
     };
     match secret {
         Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(STORE_ERROR.into()),
+        Err(err) if nothing_saved(&err) => Ok(None),
+        Err(err) => Err(store_error(&err)),
     }
 }
 fn write(account: &str, bytes: &[u8]) -> Result<(), String> {
@@ -140,9 +191,16 @@ fn write(account: &str, bytes: &[u8]) -> Result<(), String> {
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
-    entry(account)?
-        .set_secret(bytes)
-        .map_err(|_| STORE_ERROR.into())
+    {
+        let entry = entry(account)?;
+        let saved = entry.set_secret(bytes);
+        #[cfg(target_os = "linux")]
+        let saved = match saved {
+            Err(err) if no_keyring(&err) => create_keyring().and_then(|()| entry.set_secret(bytes)),
+            saved => saved,
+        };
+        saved.map_err(|err| store_error(&err))
+    }
 }
 
 pub(super) struct PreparedSession(Zeroizing<Vec<u8>>);
@@ -173,18 +231,12 @@ pub(super) fn load() -> Result<Option<Session>, String> {
 }
 pub(super) fn clear() -> Result<(), String> {
     let _guard = STORAGE.lock().map_err(|_| STORE_ERROR)?;
-    let _ = entry(SNAPSHOT_KEY_ACCOUNT).and_then(|e| {
-        e.delete_credential()
-            .or_else(|err| {
-                matches!(err, keyring::Error::NoEntry)
-                    .then_some(())
-                    .ok_or(err)
-            })
-            .map_err(|_| STORE_ERROR.into())
-    });
+    if let Ok(entry) = entry(SNAPSHOT_KEY_ACCOUNT) {
+        let _ = entry.delete_credential();
+    }
     match entry(ACCOUNT)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err(STORE_ERROR.into()),
+        Err(err) if !nothing_saved(&err) => Err(store_error(&err)),
+        _ => Ok(()),
     }
 }
 
@@ -319,8 +371,29 @@ mod tests {
         }
         assert!(restored_cookie("https://my.its.ac.id/", "session=test; Secure; HttpOnly").is_ok());
     }
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    /// Through the library's own function, so it stops compiling when the two
+    /// no longer share one version of the error.
+    #[cfg(target_os = "linux")]
     #[test]
+    fn a_desktop_without_a_default_keyring_has_nothing_saved() {
+        use keyring::secret_service::decode_error;
+        use secret_service::Error;
+        let none = decode_error(Error::NoResult);
+        assert!(no_keyring(&none) && nothing_saved(&none));
+        assert_eq!(store_error(&none), STORE_ERROR);
+        // A keyring that stays locked may well hold a session.
+        for err in [Error::Locked, Error::Prompt] {
+            let err = decode_error(err);
+            assert!(!no_keyring(&err) && !nothing_saved(&err));
+            assert_eq!(store_error(&err), STORE_ERROR);
+        }
+        let err = decode_error(Error::Unavailable);
+        assert!(!nothing_saved(&err));
+        assert_eq!(store_error(&err), NO_SERVICE);
+    }
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    #[test]
+    #[cfg_attr(target_os = "linux", ignore = "needs a desktop with a keyring")]
     fn native_store_roundtrip_and_replacement() {
         let _guard = STORAGE.lock().unwrap();
         let mut nonce = [0u8; 16];
