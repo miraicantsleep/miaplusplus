@@ -3,6 +3,7 @@ name = "miaplusplus"
 version = "0.1.0-alpha.9"
 description = "Unofficial app for ITS classes, attendance and deadlines"
 authors = ["MIA++ contributors"]
+license = "MIT"
 edition = "2024"
 
 [lib]

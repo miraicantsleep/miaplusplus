@@ -77,3 +77,11 @@ For Android you also need the Android SDK and NDK. `bun run android:dev` starts 
 4. Try the files, then publish the draft. Installed copies find the update by themselves.
 
 Put `[windows-only]`, `[linux-only]`, `[macos-only]` or `[android-only]` in the tag's message to build a single platform.
+
+## Licence
+
+MIA++ is open source under the [MIT licence](LICENSE). These parts keep their own terms:
+
+- The Geist fonts: [SIL Open Font License 1.1](static/fonts/Geist-OFL.txt).
+- The night photo on the sign-in page: [ITS Library](https://commons.wikimedia.org/wiki/File:ITS_Library.jpg) by Institut Teknologi Sepuluh Nopember, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- The daytime photo on the sign-in page: from the [ITS website](https://www.its.ac.id/drpm/direktorat-riset-dan-pengabdian-kepada-masyarakat-2/its-research-center-building-4/). It belongs to ITS and is not under the MIT licence.
