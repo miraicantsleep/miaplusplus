@@ -11,3 +11,6 @@ vite.config.ts.timestamp-*
 
 # Python bytecode from running the release scripts
 __pycache__/
+
+# Reports that vitest writes when asked for one
+/.vitest
