@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/locale.svelte";
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { appNames } from "$lib/auth.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
@@ -21,7 +21,13 @@
           "This browser preview shows sample data. Sign in from the MIA++ app to see your own.",
         ),
       } as const;
-    if (ws.failedApps.length)
+    if (ws.auth.offline && !ws.auth.busy)
+      return {
+        tone: "warning",
+        text: t("Offline"),
+        detail: serviceMessage(ws.auth.status.message ?? ""),
+      } as const;
+    if (ws.failedApps.length && !ws.auth.offline)
       return {
         tone: "warning",
         text:
@@ -34,7 +40,8 @@
               }),
         detail: t("Reconnect to load the missing data."),
       } as const;
-    if (ws.connecting)
+    // "checking" is also how a page starts, before it knows of any sign-in.
+    if (ws.connecting || ws.auth.offline || ws.auth.status.state === "checking")
       return {
         tone: "busy",
         text: t("Connecting to ITS…"),
@@ -83,11 +90,15 @@
       (ws.failedApps.length ? !ws.auth.busy && !ws.connecting : ws.canRefresh),
   );
   const actionLabel = $derived(
-    ws.failedApps.length ? t("Reconnect services") : t("Refresh data"),
+    ws.auth.offline
+      ? t("Try again")
+      : ws.failedApps.length
+        ? t("Reconnect services")
+        : t("Refresh data"),
   );
 </script>
 
-{#if collapsed && !ws.demo && ws.signedIn && (ws.failedApps.length || !ws.connecting)}
+{#if collapsed && !ws.demo && ws.hasAccount && (ws.failedApps.length || !ws.connecting)}
   <!-- Folded, the line is one button, as on a phone. -->
   <div class="sync collapsed"><SyncButton tooltipSide="right" /></div>
 {:else}

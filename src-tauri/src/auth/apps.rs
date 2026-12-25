@@ -134,12 +134,13 @@ pub struct AppStatus {
     pub state: ConnectionState,
     pub message: Option<String>,
 }
-pub fn checking() -> Vec<AppStatus> {
+/// Every service in this one state.
+pub fn all(state: ConnectionState) -> Vec<AppStatus> {
     App::ALL
         .into_iter()
         .map(|app| AppStatus {
             app,
-            state: ConnectionState::Checking,
+            state,
             message: None,
         })
         .collect()

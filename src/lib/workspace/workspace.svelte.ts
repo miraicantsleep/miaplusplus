@@ -181,6 +181,9 @@ export class Workspace {
   /** Derived, so what depends on it runs again when the student signs in or
    *  out, and not each time one service reports a new state. */
   signedIn = $derived(this.auth.status.state === "signed_in");
+  /** There is somebody's data to show: the student is signed in, or what was
+   *  saved last stands in while ITS cannot be reached. */
+  hasAccount = $derived(this.signedIn || this.auth.offline);
   classroom = new DashboardSource<ClassroomTimeline>(
     "classroom_get_timeline",
     "Classroom",
@@ -298,6 +301,8 @@ export class Workspace {
   /** When each failed service was last asked to connect again. */
   #reconnectedAt = new Map<string, number>();
   #snapshotUser: string | null = null;
+  /** The saved data has been looked for, found or not. */
+  #restored = $state(false);
   #snapshotTimer: ReturnType<typeof setTimeout> | null = null;
   #snapshotLastSaved = 0;
 
@@ -417,8 +422,11 @@ export class Workspace {
   demo = $derived(this.mounted && !this.auth.native);
   ready = $derived(
     this.demo ||
-      this.auth.status.state === "signed_in" ||
-      this.auth.status.state === "signing_out",
+      this.signedIn ||
+      this.auth.status.state === "signing_out" ||
+      // Only with the saved data in: before that every page would say that it
+      // has none.
+      (this.auth.offline && this.#restored),
   );
   today = $derived(jakartaToday(new Date(this.now)));
 
@@ -891,7 +899,11 @@ export class Workspace {
 
     $effect(() => {
       const { state, expired } = this.auth.status;
-      if (!this.auth.native || (state !== "signed_out" && state !== "error"))
+      if (
+        !this.auth.native ||
+        this.hasAccount ||
+        (state !== "signed_out" && state !== "error")
+      )
         return;
       // When a sign-in only ran out, what the app has sent and seen for the
       // student still counts once they are back.
@@ -901,10 +913,11 @@ export class Workspace {
     });
 
     $effect(() => {
-      if (!this.signedIn) {
+      if (!this.hasAccount) {
         untrack(() => {
           this.#dropped = this.auth.status.state === "signing_out";
           this.#snapshotUser = null;
+          this.#restored = false;
           this.#clearSources();
           this.selected = null;
           // The log-out dialog stays: it shows how signing out went.
@@ -924,8 +937,10 @@ export class Workspace {
     // then refresh live in the background once services connect.
     $effect(() => {
       const user = this.auth.status.username;
-      if (!this.auth.native || this.demo || !this.signedIn || !user) return;
+      if (!this.auth.native || this.demo || !this.hasAccount || !user) return;
       if (this.#snapshotUser === user) return;
+      // Nobody ever sees what was saved for somebody else.
+      if (this.#snapshotUser) untrack(() => this.#clearSources());
       this.#snapshotUser = user;
       untrack(() => void this.#hydrateSnapshot(user));
     });
@@ -973,7 +988,7 @@ export class Workspace {
 
     // Desktop reminders run off the clock above, never on sample data.
     $effect(() => {
-      if (!this.auth.native || this.demo || !this.signedIn) return;
+      if (!this.auth.native || this.demo || !this.hasAccount) return;
       untrack(() => notifications.load());
       const { enabled, classes, deadlines, materials } = notifications.prefs;
       if (!enabled) return;
@@ -1366,7 +1381,7 @@ export class Workspace {
       if (
         !snapshot?.data ||
         typeof snapshot.data !== "object" ||
-        !this.signedIn ||
+        !this.hasAccount ||
         this.auth.status.username !== user
       )
         return;
@@ -1381,6 +1396,8 @@ export class Workspace {
         sources[name].hydrate(data, readAt);
     } catch {
       // Snapshot is purely an optimization; live fetches still run.
+    } finally {
+      if (this.#snapshotUser === user) this.#restored = true;
     }
   }
 
@@ -1763,8 +1780,13 @@ export class Workspace {
     await Promise.all(loads);
   }
 
-  /** Connects every failed service again. */
+  /** Connects every failed service again. While the saved sign-in still waits
+   *  for ITS's answer, that comes first and the services follow by themselves. */
   reconnect() {
+    if (this.auth.offline) {
+      void this.auth.action("auth_check_again");
+      return;
+    }
     // During another action, or while a service is still connecting, the
     // command does nothing, so that is not counted as a try.
     if (!this.auth.pending && !this.connecting)

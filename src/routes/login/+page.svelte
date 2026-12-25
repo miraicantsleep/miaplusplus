@@ -69,8 +69,9 @@
     }
   }
 
+  const opens = $derived(auth.status.state === "signed_in" || auth.offline);
   $effect(() => {
-    if (auth.status.state === "signed_in") void openDashboard();
+    if (opens) void openDashboard();
   });
 
   const status = $derived(
@@ -125,7 +126,7 @@
       </h1>
 
       <div class="actions enter" style:--i={1}>
-        {#if auth.status.state === "signed_in"}
+        {#if opens}
           <Button
             size="lg"
             variant="primary"

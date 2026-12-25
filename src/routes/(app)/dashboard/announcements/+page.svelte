@@ -32,7 +32,7 @@
 
 <div class="page-body">
   {#if ws.classroomState === "failed" && !ws.demo}
-    <SyncNotices services={["classroom"]} />
+    <SyncNotices services={["announcements"]} />
   {:else if error && ws.posts?.length}
     <Notice action={retry}
       >{error}{ws.announcements.updatedAt === null

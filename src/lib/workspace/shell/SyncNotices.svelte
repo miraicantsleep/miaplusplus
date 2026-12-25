@@ -9,10 +9,13 @@
   /**
    * What went wrong with the data this page shows: one notice for each
    * service, whatever part of it failed, with the one action that recovers
-   * it. Data that loaded earlier stays visible.
+   * it. Services that failed for the same reason share one, as they do without
+   * a connection. Data that loaded earlier stays visible.
    */
   type Service =
     | "classroom"
+    | "materials"
+    | "announcements"
     | "mia"
     | "skem"
     | "attendance"
@@ -107,10 +110,23 @@
     return times.length ? Math.min(...times) : null;
   }
 
+  /** What each of them puts on the page, for how old that is. */
+  const sources: Record<Service, Source[]> = {
+    classroom: [ws.classroom, ws.classroomSubmissions, ws.classroomFinished],
+    materials: [ws.materials],
+    announcements: [ws.announcements],
+    mia: [ws.timetable],
+    attendance: [ws.attendance],
+    progress: [ws.academicProgress],
+    history: [ws.record],
+    week: [ws.week],
+    skem: [ws.skem],
+  };
+  const ofClassroom: Service[] = ["classroom", "materials", "announcements"];
   const shown = $derived({
-    classroom: services.includes("classroom"),
+    classroom: services.some((service) => ofClassroom.includes(service)),
     mia: services.some(
-      (service) => service !== "classroom" && service !== "skem",
+      (service) => !ofClassroom.includes(service) && service !== "skem",
     ),
     kemahasiswaan: services.includes("skem") && ws.skemRequired !== false,
   });
@@ -121,18 +137,40 @@
   });
   const parts = { classroom, mia, kemahasiswaan: () => [part(ws.skem)] };
 
-  const notices = $derived.by(() => {
+  type Problem = {
+    error: string;
+    /** When what is still on screen was read. */
+    updatedAt: number | null;
+    action: string;
+    busy: boolean;
+    retry: () => void;
+  };
+  const problems = $derived.by((): Problem[] => {
     if (ws.demo) return [];
+    if (ws.auth.offline) {
+      const { message } = ws.auth.status;
+      // Without a reason ITS has only not answered yet.
+      if (!message) return [];
+      return [
+        {
+          error: serviceMessage(message),
+          updatedAt: oldest(services.flatMap((service) => sources[service])),
+          action: t("Try again"),
+          busy: ws.auth.busy,
+          retry: () => ws.reconnect(),
+        },
+      ];
+    }
     return (["classroom", "mia", "kemahasiswaan"] as const).flatMap((app) => {
       if (!shown[app]) return [];
       const service = appNames[app];
       if (states[app] === "failed")
         return {
-          app,
-          message: t(
+          error: t(
             "{service} needs to reconnect before this page can update.",
             { service },
           ),
+          updatedAt: null,
           action: t("Reconnect"),
           busy: ws.auth.busy || ws.connecting,
           retry: () => ws.reconnect(),
@@ -144,29 +182,49 @@
         reasons.size === 1
           ? [...reasons][0]
           : t("Some data from {service} could not be loaded.", { service });
-      const since = oldest(failed);
       return {
-        app,
-        message:
-          since === null
-            ? error
-            : t("{error} Showing data from {time}.", {
-                error,
-                time: readAt(since, ws.today),
-              }),
+        error,
+        updatedAt: oldest(failed),
         action: t("Try again"),
         busy: failed.some((part) => part.busy),
         retry: () => failed.forEach((part) => part.retry()),
       };
     });
   });
+
+  const notices = $derived.by(() => {
+    const byReason = new Map<string, Problem>();
+    for (const problem of problems) {
+      const same = byReason.get(problem.error);
+      byReason.set(
+        problem.error,
+        same
+          ? {
+              ...problem,
+              updatedAt: oldest([same, problem]),
+              busy: same.busy || problem.busy,
+              retry: () => {
+                same.retry();
+                problem.retry();
+              },
+            }
+          : problem,
+      );
+    }
+    return [...byReason.values()];
+  });
 </script>
 
 {#if notices.length}
   <div class="notices">
-    {#each notices as notice (notice.app)}
+    {#each notices as notice (notice.error)}
       <Notice tone="warning">
-        {notice.message}
+        {notice.updatedAt === null
+          ? notice.error
+          : t("{error} Showing data from {time}.", {
+              error: notice.error,
+              time: readAt(notice.updatedAt, ws.today),
+            })}
         {#snippet action()}
           <Button
             size="sm"

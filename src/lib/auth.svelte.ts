@@ -22,6 +22,8 @@ type AuthStatus = {
   state: Phase;
   revision: number;
   name?: string | null;
+  /** Also there while checking and after an error when the app can show this
+   *  student's saved data, see `offline`. */
   username?: string | null;
   /** Degree level from MIA ("S1", "S2", "S3", "D3", "D4"), when it says. */
   degree?: string | null;
@@ -54,6 +56,11 @@ export class AuthSession {
   busy = $derived(
     this.pending ||
       ["checking", "signing_in", "signing_out"].includes(this.status.state),
+  );
+  /** ITS cannot be asked about the saved sign-in, or has not answered yet, so
+   *  the app shows what it saved last. Nothing can be loaded until it has. */
+  offline = $derived(
+    !!this.status.username && ["checking", "error"].includes(this.status.state),
   );
   #disposed = false;
 
@@ -112,7 +119,8 @@ export class AuthSession {
     // is for one that started by itself while ITS was down: nobody looks at
     // its sign-in page. Whoever opens that page later does not have to press
     // anything either. A check keeps the button busy, for a minute when ITS
-    // hangs, so after each one it is left free for as long.
+    // hangs, so after each one it is left free for as long. Saved data has no
+    // such button, and is checked in view as well.
     let checked = 0;
     const checkAgain = () => {
       if (!this.status.unchecked) return;
@@ -125,7 +133,7 @@ export class AuthSession {
     window.addEventListener("online", checkAgain);
     window.addEventListener("focus", onFocus);
     const timer = setInterval(() => {
-      if (!document.hasFocus()) checkAgain();
+      if (this.offline || !document.hasFocus()) checkAgain();
     }, 10 * 60_000);
     if (this.native) {
       // ITS apps see this webview's browser, not a custom client name.
