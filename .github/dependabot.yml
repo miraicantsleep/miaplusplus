@@ -32,6 +32,15 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Tauri refuses to build when its JavaScript and Rust parts are not on the
+      # same minor version. Its Rust crates pin each other to exact versions, so
+      # Dependabot cannot move them. A new minor version is taken by hand, with
+      # both parts at once.
+      - dependency-name: "@tauri-apps/*"
+        update-types: ["version-update:semver-minor"]
+      # A new minor version of the formatter formats the code differently.
+      - dependency-name: "prettier*"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: gradle
     directory: /src-tauri/gen/android
