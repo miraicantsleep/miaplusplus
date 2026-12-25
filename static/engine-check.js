@@ -5,7 +5,6 @@
   if (window.CSS && CSS.supports("color", "color-mix(in oklab, red, blue)")) {
     return;
   }
-  window.stop();
 
   var language = navigator.language;
   try {
@@ -35,21 +34,24 @@
         ],
   }[/^id/i.test(language) ? "id" : "en"];
 
-  var dark = document.documentElement.getAttribute("data-theme") === "dark";
-  var body = document.createElement("body");
-  body.style.cssText =
-    "display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;" +
-    "min-height:100vh;margin:0;padding:2rem;font:1rem/1.5 system-ui,sans-serif;" +
-    (dark
-      ? "background:#101113;color:#ececef"
-      : "background:#fcfcfe;color:#17181b");
-  var title = document.createElement("h1");
-  title.style.cssText = "margin:0 0 .75rem;font-size:1.5rem;font-weight:500";
-  title.textContent = words[0];
-  var text = document.createElement("p");
-  text.style.cssText = "margin:0;max-width:34rem";
-  text.textContent = words[1];
-  body.appendChild(title);
-  body.appendChild(text);
-  document.documentElement.appendChild(body);
+  // Stopped any earlier, an old engine never starts to draw.
+  document.addEventListener("DOMContentLoaded", function () {
+    window.stop();
+    var dark = document.documentElement.getAttribute("data-theme") === "dark";
+    var title = document.createElement("h1");
+    title.style.cssText = "margin:0 0 .75rem;font-size:1.5rem;font-weight:500";
+    title.textContent = words[0];
+    var text = document.createElement("p");
+    text.style.cssText = "margin:0;max-width:34rem";
+    text.textContent = words[1];
+    document.body.style.cssText =
+      "display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;" +
+      "min-height:100vh;margin:0;padding:2rem;font:1rem/1.5 system-ui,sans-serif;" +
+      (dark
+        ? "background:#101113;color:#ececef"
+        : "background:#fcfcfe;color:#17181b");
+    document.body.textContent = "";
+    document.body.appendChild(title);
+    document.body.appendChild(text);
+  });
 })();
