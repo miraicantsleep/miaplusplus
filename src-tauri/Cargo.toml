@@ -74,6 +74,10 @@ secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
 # crates are already in the Linux build through Tauri's own plugins.
 zbus = "5"
 libc = "0.2"
+# The window is brought to the front with these (src/tray.rs). Both are what
+# Tauri itself draws the window with.
+gtk = "0.18"
+gdkx11 = "0.18"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = "2"

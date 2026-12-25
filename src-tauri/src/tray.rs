@@ -1,7 +1,7 @@
 //! Desktop system tray icon and close-to-tray lifecycle (Discord-style).
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, Emitter, Manager, Window, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, WebviewWindow, Window, WindowEvent, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -22,13 +22,44 @@ impl Default for TrayState {
     }
 }
 
+/// Brings the window to the front, wherever it is: behind another one, minimised
+/// or closed to the tray.
+#[cfg(not(target_os = "linux"))]
+fn raise(window: &WebviewWindow) {
+    let _ = window.show();
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+    }
+    let _ = window.set_focus();
+}
+
+/// A Linux desktop leaves a window in the background when another program was
+/// used since, so this one says that it is wanted right now. tao does not.
+#[cfg(target_os = "linux")]
+fn raise(window: &WebviewWindow) {
+    use gtk::{glib::object::Cast, prelude::*};
+
+    let main = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(main) = main.gtk_window() else { return };
+        let x11 = main.window().and_then(|it| it.downcast().ok());
+        if let Some(x11) = x11 {
+            let now = gdkx11::functions::x11_get_server_time(&x11);
+            x11.set_user_time(now);
+            main.present_with_time(now);
+        } else if !main.is_active() {
+            // Wayland takes no such word from a program, and does not say when a
+            // window is minimised. One that is shown anew does come to the front.
+            main.hide();
+            main.deiconify();
+            main.show();
+        }
+    });
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        if window.is_minimized().unwrap_or(false) {
-            let _ = window.unminimize();
-        }
-        let _ = window.set_focus();
+        raise(&window);
     }
 }
 
@@ -136,7 +167,7 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
 }
 
 #[tauri::command]
-pub fn desktop_quit(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+pub fn desktop_quit(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     crate::auth::authorize(&window)?;
     quit(&app);
     Ok(())
@@ -145,7 +176,7 @@ pub fn desktop_quit(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), 
 #[tauri::command]
 pub fn desktop_set_language(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: WebviewWindow,
     language: String,
 ) -> Result<(), String> {
     crate::auth::authorize(&window)?;
@@ -160,7 +191,7 @@ pub fn desktop_set_language(
 #[tauri::command]
 pub fn desktop_set_minimize_to_tray(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: WebviewWindow,
     enabled: bool,
 ) -> Result<(), String> {
     crate::auth::authorize(&window)?;
