@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Classes, exams and deadlines in the phone's calendar, asked for when the
+         student turns that on (PhoneCalendar.kt). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Saving Classroom files to Downloads on Android 9 and older (DownloadsPlugin.kt). -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Self-update from the verified release APK (ApkInstallerPlugin.kt). -->

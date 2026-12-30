@@ -19,6 +19,7 @@
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import { notifications } from "../notify/notifications.svelte";
+  import { phoneCalendar } from "../calendar/phone.svelte";
   import { tray } from "../tray.svelte";
   import { android } from "$lib/platform";
 
@@ -241,6 +242,23 @@
         </section>
       {/if}
 
+      {#if android && ws.auth.native && !ws.demo}
+        <button
+          type="button"
+          class="row"
+          onclick={() => (ws.phoneCalendarOpen = true)}
+        >
+          <span class="row-lead"><Icon name="calendar-check" size={24} /></span>
+          <span class="row-main">
+            <span>{t("Phone calendar")}</span>
+            {#if phoneCalendar.prefs.calendar}<span class="row-sub"
+                >{phoneCalendar.prefs.calendar.name}</span
+              >{/if}
+          </span>
+          <Icon name="caret-right" size={20} class="chev" />
+        </button>
+      {/if}
+
       <button
         type="button"
         class="row"
@@ -445,6 +463,14 @@
         {/if}
 
         <div class="menu-end">
+          {#if android && ws.auth.native && !ws.demo}
+            <DropdownMenu.Item
+              class="ui-menu-item"
+              onSelect={() => (ws.phoneCalendarOpen = true)}
+            >
+              <Icon name="calendar-check" size={20} />{t("Phone calendar")}
+            </DropdownMenu.Item>
+          {/if}
           <UpdateMenuItem />
           <DropdownMenu.Item
             class="ui-menu-item keyboard-only"

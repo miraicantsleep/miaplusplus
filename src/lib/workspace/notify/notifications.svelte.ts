@@ -108,7 +108,9 @@ class Notifications {
   async configureBackground(config: BackgroundConfig | null) {
     if (!android) return;
     const enabled =
-      config !== null && this.prefs.enabled && this.prefs.background;
+      config !== null &&
+      (this.prefs.enabled || !!config.calendar) &&
+      this.prefs.background;
     try {
       await invoke("android_background_configure", { config, enabled });
     } catch {

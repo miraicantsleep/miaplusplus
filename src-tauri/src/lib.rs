@@ -3,6 +3,8 @@ mod android_appearance;
 #[cfg(target_os = "android")]
 mod android_background;
 #[cfg(target_os = "android")]
+mod android_calendar;
+#[cfg(target_os = "android")]
 mod android_downloads;
 #[cfg(any(target_os = "android", test))]
 mod android_update;
@@ -82,6 +84,7 @@ pub fn run() {
         .plugin(location::android::init())
         .plugin(android_downloads::init())
         .plugin(android_background::init())
+        .plugin(android_calendar::init())
         .plugin(android_appearance::init())
         .manage(android_update::UpdateState::default());
     // Check-in reads the device's position. WebView2 asks Windows itself, and
@@ -163,6 +166,12 @@ pub fn run() {
             android_background::android_background_configure,
             #[cfg(target_os = "android")]
             android_background::android_background_take,
+            #[cfg(target_os = "android")]
+            android_calendar::android_calendar_list,
+            #[cfg(target_os = "android")]
+            android_calendar::android_calendar_sync,
+            #[cfg(target_os = "android")]
+            android_calendar::android_calendar_clear,
             #[cfg(target_os = "android")]
             android_appearance::android_set_dark,
         ])

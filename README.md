@@ -16,7 +16,7 @@ One app for an ITS student's day. MIA++ puts your class timetable, Classroom dea
 - **Presensi** checks you in with the class code and tells you how many absences you have left in each course.
 - **Record** holds your IPK, IPS by semester, transcript and SKEM progress.
 
-It can also remind you before a class or a deadline. On a computer it waits in the tray for that, and can start by itself. On Android it looks for new deadlines and materials in the background a few times a day.
+It can also remind you before a class or a deadline. On a computer it waits in the tray for that, and can start by itself. On Android it looks for new deadlines and materials in the background a few times a day, and it can put your classes, exams and deadlines in the phone's own calendar.
 
 ## Install
 
@@ -66,7 +66,7 @@ For Android you also need the Android SDK and NDK. `bun run android:dev` starts 
 | `src/lib/components`, `src/lib/styles` | The design system. Open `/design-system` in the preview to see it. |
 | `src/lib/i18n/messages.ts` | Every text, English to Indonesian |
 | `src-tauri/src/auth` | Sign-in, and reading MIA, Classroom and Kemahasiswaan |
-| `src-tauri/gen/android` | The Android app: check-in notifications, reminders, the background check, updates |
+| `src-tauri/gen/android` | The Android app: check-in notifications, reminders, the phone's calendar, the background check, updates |
 | `PRODUCT.md`, `DESIGN.md` | What the app is for and how it should look |
 
 ### Release

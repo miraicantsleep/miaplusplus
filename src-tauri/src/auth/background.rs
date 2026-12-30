@@ -25,6 +25,9 @@ const HORIZON: i64 = 7 * DAY;
 const MAX_SEEN: usize = 2000;
 /// Weekly classes are planned for this week and the next, as the app does.
 const WEEKS: i64 = 2;
+/// As in calendar/entries.ts: a class without an end, and a deadline.
+const USUAL_LENGTH: i64 = 60 * 60_000;
+const DUE_LENGTH: i64 = 30 * 60_000;
 /// Lecture weeks in an ITS semester; MIA keeps the weekly timetable after it.
 const LECTURE_WEEKS: f64 = 16.0;
 
@@ -42,6 +45,16 @@ pub(crate) struct Config {
     pub(crate) course_names: HashMap<String, String>,
     /// Material ids already seen, or `None` before the app set a baseline.
     pub(crate) seen: Option<Vec<u64>>,
+    /// For the phone's calendar; `None` while the student has that off.
+    #[serde(default)]
+    pub(crate) calendar: Option<CalendarConfig>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CalendarConfig {
+    deadlines: bool,
+    due_title: String,
 }
 
 #[derive(Deserialize)]
@@ -111,6 +124,35 @@ pub(crate) struct Plan {
     pub(crate) notices: Vec<Notice>,
     /// The seen material ids from now on; `None` leaves them as they are.
     pub(crate) seen: Option<Vec<u64>>,
+    /// What this check knows about the phone's calendar.
+    pub(crate) calendar: Option<CalendarPlan>,
+}
+
+/// Part of what belongs in the phone's calendar: this week's and the next
+/// one's classes, and all deadlines. `None` leaves a part as it is.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct CalendarPlan {
+    /// Anything that began before this stays as it is.
+    from: i64,
+    classes: Option<Vec<CalendarEntry>>,
+    /// `timetableSlots` in calendar/entries.ts.
+    slots: Vec<String>,
+    deadlines: Option<Vec<CalendarEntry>>,
+}
+
+/// `CalendarEntry` in calendar/entries.ts.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct CalendarEntry {
+    key: String,
+    kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot: Option<String>,
+    title: String,
+    start: i64,
+    end: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    location: Option<String>,
+    note: String,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +171,8 @@ struct Slot {
     nama_hari: Option<String>,
     tanggal: Option<String>,
     jam_mulai: Option<String>,
+    #[serde(default)]
+    jam_selesai: Option<String>,
     kode_ruang: Option<String>,
 }
 
@@ -143,6 +187,8 @@ struct Deadline {
     id: u64,
     title: String,
     course: String,
+    #[serde(default)]
+    url: String,
     due_at: i64,
     kind: String,
     submission: String,
@@ -155,6 +201,8 @@ struct Deadline {
 #[derive(Deserialize)]
 struct Submissions {
     statuses: Vec<SubmissionStatus>,
+    #[serde(default)]
+    complete: bool,
 }
 
 #[derive(Deserialize)]
@@ -187,9 +235,15 @@ struct Material {
     name: String,
 }
 
-/// An agenda event, reduced to what a reminder needs.
+/// An agenda event, reduced to what a reminder or the phone's calendar needs.
 struct Event {
     id: String,
+    /// What the phone's calendar knows it by.
+    key: String,
+    /// The timetable slot of a class; empty for a deadline.
+    slot: String,
+    end: i64,
+    url: String,
     class: bool,
     at: i64,
     title: String,
@@ -222,17 +276,35 @@ pub(crate) fn plan(config: &Config, fetched: &Fetched, now: i64) -> Plan {
         .and_then(|value| serde_json::from_value::<Materials>(value).ok())
         .filter(|materials| materials.complete);
 
-    let reminders = courses.zip(timeline).map(|(courses, timeline)| {
+    let deadlines =
+        timeline.map(|timeline| deadline_events(config, &timeline, submissions.as_ref()));
+    let classes = courses
+        .as_ref()
+        .map(|courses| class_events(config, courses, fetched.week, jakarta_day(now)));
+
+    let calendar = config.calendar.as_ref().map(|settings| {
+        let from = jakarta_timestamp(jakarta_day(now), "00:00");
+        CalendarPlan {
+            from,
+            // Without the week, classes could go on after the lectures.
+            classes: classes
+                .as_ref()
+                .filter(|_| fetched.week.is_some())
+                .map(|events| class_entries(events, from)),
+            slots: timetable_slots(courses.as_deref().unwrap_or_default()),
+            // Without every status, work that was handed in would come back.
+            deadlines: deadlines
+                .as_ref()
+                .filter(|_| submissions.as_ref().is_some_and(|item| item.complete))
+                .map(|events| deadline_entries(settings, events, from)),
+        }
+    });
+
+    let reminders = classes.zip(deadlines).map(|(classes, mut events)| {
         if !config.prefs.enabled {
             return Vec::new();
         }
-        let mut events = deadline_events(config, &timeline, submissions.as_ref());
-        events.extend(class_events(
-            config,
-            &courses,
-            fetched.week,
-            jakarta_day(now),
-        ));
+        events.extend(classes);
         planned(config, &events, now)
     });
 
@@ -253,7 +325,80 @@ pub(crate) fn plan(config: &Config, fetched: &Fetched, now: i64) -> Plan {
         reminders,
         notices,
         seen,
+        calendar,
     }
+}
+
+/// `timetableSlots` in calendar/entries.ts.
+fn timetable_slots(courses: &[Course]) -> Vec<String> {
+    let mut slots = Vec::new();
+    let mut add = |slot: String| {
+        if !slots.contains(&slot) {
+            slots.push(slot);
+        }
+    };
+    for course in courses {
+        let name = format!("{}|{}", course.kode_mk, course.kelas);
+        for slot in &course.jadwal_khusus {
+            if let (Some(date), Some(time)) = (
+                mia_date(slot.tanggal.as_deref()),
+                mia_time(slot.jam_mulai.as_deref()),
+            ) {
+                add(format!("d|{name}|{}|{time}", format_day(date)));
+            }
+        }
+        for slot in &course.jadwal_berulang {
+            if let (Some(day), Some(time)) = (weekday_of(slot), mia_time(slot.jam_mulai.as_deref()))
+            {
+                add(format!("w|{name}|{day}|{time}"));
+            }
+        }
+    }
+    slots
+}
+
+/// `classEntries` in calendar/entries.ts, without exams.
+fn class_entries(events: &[Event], from: i64) -> Vec<CalendarEntry> {
+    let mut seen = HashSet::new();
+    events
+        .iter()
+        .filter(|event| event.at >= from && seen.insert(&event.key))
+        .map(|event| CalendarEntry {
+            key: event.key.clone(),
+            kind: "class".into(),
+            slot: Some(event.slot.clone()),
+            title: event.title.clone(),
+            start: event.at,
+            end: event.end,
+            location: event.location.clone(),
+            note: event.course.clone(),
+        })
+        .collect()
+}
+
+/// `deadlineEntries` in calendar/entries.ts.
+fn deadline_entries(settings: &CalendarConfig, events: &[Event], from: i64) -> Vec<CalendarEntry> {
+    if !settings.deadlines {
+        return Vec::new();
+    }
+    events
+        .iter()
+        .filter(|event| event.at >= from && event.open && !event.undated)
+        .map(|event| CalendarEntry {
+            key: event.key.clone(),
+            kind: "deadline".into(),
+            slot: None,
+            title: fill(&settings.due_title, &[("title", &event.title)]),
+            start: event.at - DUE_LENGTH,
+            end: event.at,
+            location: None,
+            note: [event.course.as_str(), event.url.as_str()]
+                .into_iter()
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        })
+        .collect()
 }
 
 /// `assignmentEvents` for the dated timeline, with known statuses merged in.
@@ -284,6 +429,10 @@ fn deadline_events(
             let at = item.due_at * 1000;
             Event {
                 id: format!("classroom-{}", item.id),
+                key: format!("classroom-{}", item.id),
+                slot: String::new(),
+                end: at,
+                url: item.url.clone(),
                 class: false,
                 at,
                 title: item.title.clone(),
@@ -365,13 +514,27 @@ fn class_events(
                     } else {
                         String::new()
                     };
+                    let name = format!("{}|{}", course.kode_mk, course.kelas);
+                    let start = jakarta_timestamp(date, &time);
+                    let end = mia_time(slot.jam_selesai.as_deref())
+                        .map(|end| jakarta_timestamp(date, &end))
+                        .filter(|end| *end > start)
+                        .unwrap_or(start + USUAL_LENGTH);
                     events.push(Event {
+                        key: format!("class|{name}|{}|{time}", format_day(date)),
+                        slot: if kind == "dated" {
+                            format!("d|{name}|{}|{time}", format_day(date))
+                        } else {
+                            format!("w|{name}|{}|{time}", (weekday(date) + 6) % 7)
+                        },
+                        end,
+                        url: String::new(),
                         id: format!(
                             "mia-{}-{}-{kind}-{index}{suffix}",
                             course.kode_mk, course.kelas
                         ),
                         class: true,
-                        at: jakarta_timestamp(date, &time),
+                        at: start,
                         title: title.clone(),
                         course: course.kode_mk.clone(),
                         time: time.clone(),
@@ -952,6 +1115,7 @@ mod tests {
         reminders: Vec<Planned>,
         notices: Vec<Notice>,
         seen: Vec<u64>,
+        calendar: CalendarPlan,
     }
 
     fn fixture() -> Fixture {
@@ -980,6 +1144,38 @@ mod tests {
         );
         assert_eq!(plan.notices, fixture.expected.notices);
         assert_eq!(plan.seen.as_deref(), Some(&fixture.expected.seen[..]));
+        assert_eq!(plan.calendar, Some(fixture.expected.calendar));
+    }
+
+    #[test]
+    fn leaves_the_calendar_alone_where_a_read_failed() {
+        let fixture = fixture();
+        let mut config: Config = serde_json::from_value(fixture.config.clone()).unwrap();
+        let calendar = |config: &Config, change: &dyn Fn(&mut Fetched)| {
+            let mut fetched = fetched(&fixture);
+            change(&mut fetched);
+            plan(config, &fetched, fixture.now).calendar
+        };
+        let whole = calendar(&config, &|_| ()).unwrap();
+        assert!(whole.classes.is_some_and(|items| !items.is_empty()));
+        assert!(whole.deadlines.is_some_and(|items| !items.is_empty()));
+        for change in [
+            (|fetched: &mut Fetched| fetched.courses = None) as fn(&mut Fetched),
+            |fetched| fetched.week = None,
+        ] {
+            assert_eq!(calendar(&config, &change).unwrap().classes, None);
+        }
+        for change in [
+            (|fetched: &mut Fetched| fetched.timeline = None) as fn(&mut Fetched),
+            |fetched| fetched.submissions = None,
+            |fetched| fetched.submissions.as_mut().unwrap()["complete"] = false.into(),
+        ] {
+            assert_eq!(calendar(&config, &change).unwrap().deadlines, None);
+        }
+        config.calendar.as_mut().unwrap().deadlines = false;
+        assert_eq!(calendar(&config, &|_| ()).unwrap().deadlines, Some(vec![]));
+        config.calendar = None;
+        assert_eq!(calendar(&config, &|_| ()), None);
     }
 
     #[test]

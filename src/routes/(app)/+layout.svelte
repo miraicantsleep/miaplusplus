@@ -15,6 +15,7 @@
   import MobileNav from "$lib/workspace/shell/MobileNav.svelte";
   import ShortcutsDialog from "$lib/workspace/shell/ShortcutsDialog.svelte";
   import Sidebar from "$lib/workspace/shell/Sidebar.svelte";
+  import PhoneCalendarDialog from "$lib/workspace/calendar/PhoneCalendarDialog.svelte";
   import StartupDialog from "$lib/workspace/shell/StartupDialog.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import {
@@ -134,6 +135,7 @@
 <EventSheet />
 <CheckInDialog />
 <StartupDialog />
+<PhoneCalendarDialog />
 <LogoutDialog />
 
 <style>

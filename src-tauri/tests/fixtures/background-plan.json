@@ -399,7 +399,11 @@
     "seen": [
       1,
       5
-    ]
+    ],
+    "calendar": {
+      "deadlines": true,
+      "dueTitle": "Due: {title}"
+    }
   },
   "expected": {
     "reminders": [
@@ -508,6 +512,120 @@
       7,
       6,
       8
-    ]
+    ],
+    "calendar": {
+      "from": 1796835600000,
+      "classes": [
+        {
+          "key": "class|IF4101|A|2026-12-11|09:00",
+          "kind": "class",
+          "slot": "d|IF4101|A|2026-12-11|09:00",
+          "title": "Software Engineering (A)",
+          "start": 1796954400000,
+          "end": 1796961600000,
+          "location": "IF-105",
+          "note": "IF4101"
+        },
+        {
+          "key": "class|IF4101|A|2026-12-10|13:00",
+          "kind": "class",
+          "slot": "w|IF4101|A|3|13:00",
+          "title": "Software Engineering (A)",
+          "start": 1796882400000,
+          "end": 1796891400000,
+          "location": "IF-101",
+          "note": "IF4101"
+        },
+        {
+          "key": "class|IF4101|A|2026-12-17|13:00",
+          "kind": "class",
+          "slot": "w|IF4101|A|3|13:00",
+          "title": "Software Engineering (A)",
+          "start": 1797487200000,
+          "end": 1797496200000,
+          "location": "IF-101",
+          "note": "IF4101"
+        },
+        {
+          "key": "class|IF4101|A|2026-12-14|07:30",
+          "kind": "class",
+          "slot": "w|IF4101|A|0|07:30",
+          "title": "Software Engineering (A)",
+          "start": 1797208200000,
+          "end": 1797217200000,
+          "note": "IF4101"
+        },
+        {
+          "key": "class|KM1101|B|2026-12-14|10:00",
+          "kind": "class",
+          "slot": "d|KM1101|B|2026-12-14|10:00",
+          "title": "Kalkulus (B)",
+          "start": 1797217200000,
+          "end": 1797223200000,
+          "location": "TW-301",
+          "note": "KM1101"
+        },
+        {
+          "key": "class|KM1101|B|2026-12-30|10:00",
+          "kind": "class",
+          "slot": "d|KM1101|B|2026-12-30|10:00",
+          "title": "Kalkulus (B)",
+          "start": 1798599600000,
+          "end": 1798603200000,
+          "location": "TW-301",
+          "note": "KM1101"
+        }
+      ],
+      "slots": [
+        "d|IF4101|A|2026-12-11|09:00",
+        "w|IF4101|A|3|13:00",
+        "w|IF4101|A|0|07:30",
+        "d|KM1101|B|2026-12-14|10:00",
+        "d|KM1101|B|2026-12-30|10:00",
+        "w|KM1101|B|0|10:00"
+      ],
+      "deadlines": [
+        {
+          "key": "classroom-102",
+          "kind": "deadline",
+          "title": "Due: Kuis 2",
+          "start": 1796873400000,
+          "end": 1796875200000,
+          "note": "Kalkulus (B)\nhttps://classroom.its.ac.id/mod/assign/view.php?id=102"
+        },
+        {
+          "key": "classroom-101",
+          "kind": "deadline",
+          "title": "Due: Tugas 1",
+          "start": 1796970600000,
+          "end": 1796972400000,
+          "note": "Software Engineering (A)\nhttps://classroom.its.ac.id/mod/assign/view.php?id=101"
+        },
+        {
+          "key": "classroom-107",
+          "kind": "deadline",
+          "title": "Due: Diskusi",
+          "start": 1797123600000,
+          "end": 1797125400000,
+          "note": "Seminar Umum\nhttps://classroom.its.ac.id/mod/assign/view.php?id=107"
+        },
+        {
+          "key": "classroom-104",
+          "kind": "deadline",
+          "title": "Due: Proyek",
+          "start": 1797640200000,
+          "end": 1797642000000,
+          "note": "Software Engineering (A)\nhttps://classroom.its.ac.id/mod/assign/view.php?id=104"
+        },
+        {
+          "key": "classroom-106",
+          "kind": "deadline",
+          "title": "Due: Refleksi",
+          "start": 1796859000000,
+          "end": 1796860800000,
+          "note": "Seminar Umum\nhttps://classroom.its.ac.id/mod/assign/view.php?id=106"
+        }
+      ]
+    }
   }
 }

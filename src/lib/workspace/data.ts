@@ -336,6 +336,16 @@ export function miaDate(value: string | null) {
     return date;
 }
 
+/** The weekday a weekly slot is on, from Monday as 0, or -1 when MIA's name
+ *  for it is not known. */
+export function weekdayOf(slot: MiaSlot): number {
+  return weekdays.findIndex(
+    (names) =>
+      names.includes(slot.nama_hari_en?.trim().toLowerCase() ?? "") ||
+      names.includes(slot.nama_hari?.trim().toLowerCase() ?? ""),
+  );
+}
+
 export function miaTime(value: string | null) {
   const match = value
     ?.trim()
@@ -365,11 +375,7 @@ export function classEvents(
       ["recurring", course.jadwal_berulang],
     ] as const) {
       slots.forEach((slot, index) => {
-        const weekday = weekdays.findIndex(
-          (names) =>
-            names.includes(slot.nama_hari_en?.trim().toLowerCase() ?? "") ||
-            names.includes(slot.nama_hari?.trim().toLowerCase() ?? ""),
-        );
+        const weekday = weekdayOf(slot);
         const dates =
           kind === "dated"
             ? [miaDate(slot.tanggal)]

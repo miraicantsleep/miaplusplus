@@ -41,6 +41,12 @@ import {
 import { courseOf, endTimestamp } from "./format";
 import { android } from "$lib/platform";
 import { notifications } from "./notify/notifications.svelte";
+import {
+  classEntries,
+  deadlineEntries,
+  timetableSlots,
+} from "./calendar/entries";
+import { phoneCalendar, type CalendarPlan } from "./calendar/phone.svelte";
 import { backgroundConfig, backgroundCourseNames } from "./notify/background";
 import { updates } from "$lib/updates/updates.svelte";
 import { tray } from "./tray.svelte";
@@ -169,7 +175,8 @@ export type Overlay =
   | "shortcuts"
   | "logout"
   | "check-in"
-  | "startup";
+  | "startup"
+  | "phone-calendar";
 type AttendanceDetail = {
   loading: boolean;
   error: string;
@@ -365,6 +372,12 @@ export class Workspace {
     // Only an answer counts, not another dialog that takes its place.
     if (!open && this.startupOpen) tray.asked();
     this.#show("startup", open);
+  }
+  get phoneCalendarOpen() {
+    return this.overlay === "phone-calendar";
+  }
+  set phoneCalendarOpen(open) {
+    this.#show("phone-calendar", open);
   }
   #opened = $state.raw<AgendaEvent | null>(null);
   /**
@@ -1246,12 +1259,15 @@ export class Workspace {
           untrack(() => {
             void notifications.schedule([]);
             void notifications.configureBackground(null);
+            phoneCalendar.forget();
           });
         return;
       }
       if (!this.signedIn) return;
       const { enabled, classes, deadlines } = notifications.prefs;
       void notifications.prefs.background;
+      phoneCalendar.load();
+      void [phoneCalendar.prefs.calendar, phoneCalendar.prefs.deadlines];
       const known = this.calendarReady;
       const outdated =
         awaitsNewer(this.miaState, this.timetable) ||
@@ -1275,6 +1291,19 @@ export class Workspace {
           );
         untrack(() => void this.#saveBackground());
       }, 2_000);
+      return () => clearTimeout(timer);
+    });
+
+    // The phone's own calendar follows what the app shows, once that is up to
+    // date: a part still on its way would take events out for nothing.
+    $effect(() => {
+      if (!android || !this.auth.native || this.demo || !this.signedIn) return;
+      untrack(() => phoneCalendar.load());
+      if (!phoneCalendar.prefs.calendar) return;
+      this.ensureAttendance();
+      const plan = this.#phoneCalendarPlan();
+      if (!plan) return;
+      const timer = setTimeout(() => void phoneCalendar.sync(plan), 3_000);
       return () => clearTimeout(timer);
     });
 
@@ -1324,6 +1353,50 @@ export class Workspace {
     if (due.attendance) void this.loadAttendance();
   }
 
+  /** What belongs in the phone's calendar, with `null` for a part that is not
+   *  known for certain now. */
+  #phoneCalendarPlan(): CalendarPlan | null {
+    const user = this.auth.status.username;
+    if (!user) return null;
+    const from = Date.parse(`${this.today}T00:00:00+07:00`);
+    const live = (source: {
+      loading: boolean;
+      cached: boolean;
+      error: string;
+      updatedAt: number | null;
+    }) =>
+      !source.loading &&
+      !source.cached &&
+      !source.error &&
+      source.updatedAt !== null;
+    const classes =
+      this.miaState === "connected" &&
+      [this.timetable, this.week, this.attendance].every(live) &&
+      jakartaToday(new Date(this.week.updatedAt!)) >= mondayOf(this.today) &&
+      !!this.attendance.data?.all?.every(
+        ({ meetings }) => meetings && "Ok" in meetings,
+      );
+    const deadlines =
+      this.classroomState === "connected" &&
+      [this.classroom, this.classroomSubmissions, this.classroomFinished].every(
+        live,
+      );
+    if (!classes && !deadlines) return null;
+    return {
+      user,
+      from,
+      classes: classes
+        ? classEntries(this.calendarEvents, this.exams, from)
+        : null,
+      slots: timetableSlots(this.courses ?? []),
+      deadlines: !deadlines
+        ? null
+        : phoneCalendar.prefs.deadlines
+          ? deadlineEntries(this.deadlines, from, locale.language)
+          : [],
+    };
+  }
+
   /** Connects a service again when its session ended by itself. */
   #reconnectExpired() {
     if (
@@ -1361,6 +1434,9 @@ export class Workspace {
           (name) => this.classroomName(name),
         ),
         seen: notifications.seenMaterials(user),
+        calendar: phoneCalendar.prefs.calendar
+          ? { deadlines: phoneCalendar.prefs.deadlines }
+          : null,
       }),
     );
   }

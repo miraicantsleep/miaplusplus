@@ -121,6 +121,13 @@ object BackgroundSync {
     if (MainActivity.visible) return
     // Signed out or changed while checking: this plan is for the old config.
     if (synchronized(lock) { read(configFile(context)) } != config) return
+    report.optJSONObject("calendar")?.let {
+      try {
+        PhoneCalendar.merge(context, user, it)
+      } catch (_: Exception) {
+        // The next check, or the app, brings the calendar up to date.
+      }
+    }
     val sent = JSONObject()
     val storage = NotificationStorage(context, NotificationStorage.defaultMapper())
     val manager = TauriNotificationManager(storage, null, context, pluginConfig(context))
