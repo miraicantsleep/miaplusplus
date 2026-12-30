@@ -791,25 +791,12 @@ fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
         let username = username.clone();
         let cancel = cancel.clone();
         tauri::async_runtime::spawn(async move {
-            // Classroom gets a second session for its slow calendars, signed
-            // in at the same time.
-            let calendar = (target == App::Classroom).then(|| {
-                let (session, username, cancel) =
-                    (session.clone(), username.clone(), cancel.clone());
-                let calendar: apps::CalendarSession =
-                    futures_util::FutureExt::shared(Box::pin(async move {
-                        Connection::connect(App::Classroom, &session, &username, cancel)
-                            .await
-                            .ok()
-                            .map(Arc::new)
-                    }));
-                tauri::async_runtime::spawn(calendar.clone());
-                calendar
-            });
             let mut result = Connection::connect(target, &session, &username, cancel.clone())
                 .await
                 .map(|mut connection| {
-                    connection.calendar = calendar;
+                    if target == App::Classroom {
+                        connection.calendar = Some(calendar_session(&session, &username, &cancel));
+                    }
                     connection
                 });
             // One service can turn a sign-in down that ITS still takes. Only
@@ -856,6 +843,24 @@ fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
             publish(&app, status);
         });
     }
+}
+/// Classroom's second session, for its slow calendars. It signs in only once
+/// the first one has: Classroom tells the student about every sign-in from an
+/// address other than the last one's, and two at the same moment both count.
+fn calendar_session(
+    session: &Arc<Session>,
+    username: &str,
+    cancel: &CancellationToken,
+) -> apps::CalendarSession {
+    let (session, username, cancel) = (session.clone(), username.to_owned(), cancel.clone());
+    let calendar: apps::CalendarSession = futures_util::FutureExt::shared(Box::pin(async move {
+        Connection::connect(App::Classroom, &session, &username, cancel)
+            .await
+            .ok()
+            .map(Arc::new)
+    }));
+    tauri::async_runtime::spawn(calendar.clone());
+    calendar
 }
 fn retry_failed(status: &mut Status) -> bool {
     if status
