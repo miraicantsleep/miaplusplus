@@ -41,7 +41,6 @@
   const days = $derived(visibleDays(prefs.view, selected));
   // Earlier weeks come from Presensi; later weeks stop at the semester's end.
   $effect(() => ws.ensureAttendance());
-  $effect(() => ws.ensureTeachingWeek());
   const byDay = $derived.by(() => {
     const map = new Map<string, AgendaEvent[]>();
     for (const event of ws.calendarEvents) {

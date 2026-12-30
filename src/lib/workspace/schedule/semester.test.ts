@@ -223,8 +223,8 @@ describe("semesterClasses and the lecturers' plan", () => {
       0,
       "2027-01-06",
     );
-    // This week's timetable stays, as MIA still gives it.
-    expect(events.at(-1)?.date).toBe("2027-01-04");
+    // Not this week's either, though MIA still gives its timetable.
+    expect(events.at(-1)?.date).toBe("2026-11-23");
   });
 
   it("goes on to the last lecture week when the plan did not load", () => {
@@ -270,9 +270,23 @@ describe("semesterClasses at the week's edge", () => {
     ]);
   });
 
-  it("adds no later weeks outside the lecture period", () => {
-    const events = build([course()], null, 0);
-    expect(events.map((event) => event.date)).toEqual(["2026-11-30"]);
+  it("has no weekly classes outside the lecture weeks", () => {
+    expect(build([course()], null, 16)).toHaveLength(1);
+    for (const week of [0, 17, 20])
+      expect(build([course()], null, week)).toEqual([]);
+  });
+
+  it("keeps a class that MIA dates outside the lecture weeks", () => {
+    const moved = course({
+      jadwal_khusus: [{ ...weekly("Thursday"), tanggal: "2026-12-03" }],
+    });
+    expect(build([moved], null, 17).map((event) => event.date)).toEqual([
+      "2026-12-03",
+    ]);
+    const late = [presensiFor([meeting(16, "2026-11-30")], 16)];
+    expect(build([course()], late, 17).map((event) => event.date)).toEqual([
+      "2026-11-30",
+    ]);
   });
 });
 

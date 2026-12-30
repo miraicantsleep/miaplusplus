@@ -69,6 +69,10 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
  * course Presensi does not know repeats its timetable over the semester
  * instead.
  *
+ * MIA keeps the weekly timetable after the last lecture week, so outside the
+ * lecture weeks this week has only its dated classes and those Presensi has a
+ * meeting for.
+ *
  * `presensi` is null until Presensi has loaded; earlier weeks stay empty
  * until then rather than showing a guess that changes.
  */
@@ -91,6 +95,10 @@ export function semesterClasses({
   const nextMonday = addDays(monday, 7);
   const past: AgendaEvent[] = [];
   const future: AgendaEvent[] = [];
+  /** Weekly classes of this week that do not take place. */
+  const ended = new Set<string>();
+  const lectures =
+    teachingWeek == null || (teachingWeek > 0 && teachingWeek <= semesterWeeks);
   /** Lecture weeks before and after this one, when MIA reports the week. */
   const weeksBefore = teachingWeek && teachingWeek > 0 ? teachingWeek - 1 : 0;
   // Unknown week (not loaded): still look one week ahead, so Today finds
@@ -110,6 +118,14 @@ export function semesterClasses({
     const sample = current.find((event) => event.id.startsWith(prefix));
     const match = presensi ? matchPresensi(course, presensi) : undefined;
     const meetings = match?.meetings ?? null;
+
+    if (!lectures)
+      for (const event of current)
+        if (
+          event.id.startsWith(`${prefix}recurring-`) &&
+          !meetings?.some((meeting) => miaDate(meeting.tanggal) === event.date)
+        )
+          ended.add(event.id);
 
     // Earlier weeks.
     if (meetings) {
@@ -196,6 +212,7 @@ export function semesterClasses({
   const seen = new Set<string>();
   return [...past, ...current, ...future]
     .filter((event) => {
+      if (ended.has(event.id)) return false;
       const key = `${event.course}|${event.date}|${event.time}`;
       if (seen.has(key)) return false;
       seen.add(key);
