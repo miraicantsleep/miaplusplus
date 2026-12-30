@@ -11,6 +11,8 @@ import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -26,6 +28,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 
 @InvokeArg
 class InstallArgs {
@@ -43,12 +46,72 @@ class InstallArgs {
  * first, and the install continues when the user comes back with it on.
  * (Android's own prompt for it ends the install, so the user would have to
  * start it again.)
+ *
+ * `install` answers only when the install is over without having replaced the
+ * app: "missing" (Android cleared the APK), "cancelled" or "failed".
  */
 @TauriPlugin
 class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
   companion object {
     @Volatile
     var current: ApkInstallerPlugin? = null
+
+    /** How long an install may still take once the user is back from
+     *  Android's question. A "yes" closes the app well before that. */
+    private const val AFTER_QUESTION = 4_000L
+
+    /** How long Android may stay silent about an install. */
+    private const val NO_ANSWER = 45_000L
+  }
+
+  private val main = Handler(Looper.getMainLooper())
+
+  /** The page's "Update now", which waits for how the install ends. */
+  private val waiting = AtomicReference<Invoke?>()
+
+  /** The install Android has not reported on yet. */
+  @Volatile
+  private var session: Int? = null
+
+  /** Android's question about it is, or was, on screen. */
+  private var asked = false
+  private val unanswered = Runnable { settle(cancelled = true) }
+  private val stuck = Runnable { settle(cancelled = false) }
+
+  /** Android says nothing when its question is left with Back or Home, so
+   *  coming back here without having been replaced means it was not a "yes". */
+  override fun onResume() {
+    if (!asked) return
+    main.removeCallbacks(unanswered)
+    main.postDelayed(unanswered, AFTER_QUESTION)
+  }
+
+  /** Android asks the user about the install [id]; false when that is not the
+   *  one the app waits for. */
+  fun asking(id: Int): Boolean {
+    if (session != id) return false
+    asked = true
+    main.removeCallbacks(stuck)
+    return true
+  }
+
+  /** Android stopped the install [id]. One given up for a newer try says so
+   *  too, which is no news. */
+  fun ended(id: Int, cancelled: Boolean) {
+    if (session == id) settle(cancelled)
+  }
+
+  private fun settle(cancelled: Boolean) {
+    if (session == null) return
+    session = null
+    asked = false
+    main.removeCallbacks(unanswered)
+    main.removeCallbacks(stuck)
+    answer(if (cancelled) "cancelled" else "failed")
+  }
+
+  private fun answer(outcome: String) {
+    waiting.getAndSet(null)?.resolve(JSObject().apply { put("outcome", outcome) })
   }
 
   override fun load(webView: WebView) {
@@ -71,9 +134,12 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun install(invoke: Invoke) {
     val args = invoke.parseArgs(InstallArgs::class.java)
+    // One given up for this newer try, such as by a page that was reloaded.
+    answer("cancelled")
+    waiting.set(invoke)
     val apk = File(args.path)
     if (!apk.isFile) {
-      invoke.resolve(JSObject().apply { put("started", false) })
+      answer("missing")
       return
     }
     if (!activity.packageManager.canRequestPackageInstalls()) {
@@ -87,11 +153,11 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
       } catch (error: Exception) {
         // No such settings page; let Android's installer ask instead.
         pending = null
-        start(invoke, apk)
+        start(apk)
       }
       return
     }
-    start(invoke, apk)
+    start(apk)
   }
 
   /** The APK waiting for the "Install unknown apps" switch. */
@@ -103,12 +169,11 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
     pending = null
     if (apk != null && apk.isFile && activity.packageManager.canRequestPackageInstalls()) {
       // Back from the switch, in the app.
-      start(invoke, apk, opened = true)
+      start(apk, opened = true)
       return
     }
     // Left off: the update stays ready, as if the install were cancelled.
-    invoke.resolve(JSObject().apply { put("started", true) })
-    failed(true)
+    answer("cancelled")
   }
 
   /**
@@ -118,7 +183,6 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
    * does not.
    */
   private fun start(
-    invoke: Invoke,
     apk: File,
     opened: Boolean = (activity as? LifecycleOwner)?.lifecycle?.currentState
       ?.isAtLeast(Lifecycle.State.RESUMED) == true
@@ -126,16 +190,10 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
     Thread {
       try {
         commit(apk, opened)
-        invoke.resolve(JSObject().apply { put("started", true) })
       } catch (error: Exception) {
-        invoke.reject("Could not install the update.")
+        answer("failed")
       }
     }.start()
-  }
-
-  /** Android tells the receiver below how the install went. */
-  fun failed(cancelled: Boolean) {
-    trigger("installFailed", JSObject().apply { put("cancelled", cancelled) })
   }
 
   private fun silent(): Boolean {
@@ -152,6 +210,15 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
 
   private fun commit(apk: File, opened: Boolean) {
     val installer = activity.packageManager.packageInstaller
+    // An earlier try that was never answered still holds a copy of its APK.
+    session = null
+    for (old in installer.mySessions) {
+      try {
+        installer.abandonSession(old.sessionId)
+      } catch (error: Exception) {
+        // It ended by itself.
+      }
+    }
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
     params.setAppPackageName(activity.packageName)
     params.setSize(apk.length())
@@ -180,9 +247,18 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
             .putExtra(InstallResultReceiver.OPENED, opened),
           flags
         )
+        main.post {
+          asked = false
+          main.removeCallbacks(unanswered)
+          main.removeCallbacks(stuck)
+          main.postDelayed(stuck, NO_ANSWER)
+        }
+        this.session = id
         session.commit(result.intentSender)
       }
     } catch (error: Exception) {
+      this.session = null
+      main.removeCallbacks(stuck)
       installer.abandonSession(id)
       throw error
     }
@@ -237,6 +313,7 @@ class InstallResultReceiver : BroadcastReceiver() {
   }
 
   override fun onReceive(context: Context, intent: Intent) {
+    val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
     when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
         val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -246,21 +323,24 @@ class InstallResultReceiver : BroadcastReceiver() {
           intent.getParcelableExtra(Intent.EXTRA_INTENT)
         }
         if (confirm == null) {
-          ApkInstallerPlugin.current?.failed(false)
+          ApkInstallerPlugin.current?.ended(id, false)
           return
         }
-        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (ApkInstallerPlugin.current?.asking(id) == false) return
+        // Cleared, as a question left with Home is still there and would come
+        // back in place of this one, for an install that is given up.
+        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         try {
           context.startActivity(confirm)
         } catch (error: Exception) {
-          ApkInstallerPlugin.current?.failed(false)
+          ApkInstallerPlugin.current?.ended(id, false)
         }
       }
       // Android has replaced the app; this runs in the new version.
       PackageInstaller.STATUS_SUCCESS ->
         if (intent.getBooleanExtra(OPENED, false)) offerToOpen(context)
-      PackageInstaller.STATUS_FAILURE_ABORTED -> ApkInstallerPlugin.current?.failed(true)
-      else -> ApkInstallerPlugin.current?.failed(false)
+      PackageInstaller.STATUS_FAILURE_ABORTED -> ApkInstallerPlugin.current?.ended(id, true)
+      else -> ApkInstallerPlugin.current?.ended(id, false)
     }
   }
 }

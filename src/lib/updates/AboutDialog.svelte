@@ -8,12 +8,10 @@
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import { t } from "$lib/i18n/locale.svelte";
   import { android } from "$lib/platform";
-  import { updates } from "./updates.svelte";
+  import { releasesUrl, repoUrl, updates } from "./updates.svelte";
 
   const version = __APP_VERSION__;
   const native = isTauri();
-  const repoUrl = "https://github.com/miraicantsleep/miaplusplus";
-  const releasesUrl = `${repoUrl}/releases`;
   const phase = $derived(updates.phase);
 
   let updateHost = $state<HTMLElement | null>(null);

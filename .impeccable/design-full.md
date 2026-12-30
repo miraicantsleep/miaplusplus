@@ -32,99 +32,99 @@ colors:
 typography:
   display:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "2.5rem"
+    fontSize: "2.25rem"
     fontWeight: 400
     lineHeight: 1.1
     letterSpacing: "-0.02em"
   heading:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "1.875rem"
+    fontSize: "1.75rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   lead:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "1.875rem"
+    fontSize: "1.75rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   card-name:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "1.5rem"
+    fontSize: "1.375rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   standing:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "2.5rem"
+    fontSize: "2.25rem"
     fontWeight: 600
     lineHeight: 1.12
     letterSpacing: "-0.025em"
     fontFeature: "tnum"
   figure:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1.875rem"
+    fontSize: "1.75rem"
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "-0.02em"
     fontFeature: "tnum"
   title:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1.125rem"
+    fontSize: "1.0625rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.011em"
   time:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1.125rem"
+    fontSize: "1.0625rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.01em"
     fontFeature: "tnum"
   body:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1rem"
+    fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.5
   name:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1rem"
+    fontSize: "0.9375rem"
     fontWeight: 500
     lineHeight: 1.4
   control:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "0.875rem"
     fontWeight: 500
     lineHeight: 1
   second:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.4
   meta:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
   mark:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1
   plate:
     fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 500
     lineHeight: 1.2
   code:
     fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "0.02em"
   keycap:
     fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
-    fontSize: "0.75rem"
+    fontSize: "0.6875rem"
     fontWeight: 500
     lineHeight: 1
 rounded:
@@ -312,7 +312,7 @@ The styles are four plain files and no utility classes. [reset.css](src/lib/styl
 - Graphite, flat and hairline-separated, with the sidebar one tone deeper.
 - One calm accent blue (hue 258) for now, next, focus and selection.
 - Twelve muted course lines: one hue and one short code per course, everywhere.
-- One thing per page, in large type: 16px names, 30px page titles.
+- One thing per page, in large type: 15px names, 28px page titles.
 - One frame for every list and figure, and two lines that run down the page: the inset and the keyline.
 - Geist for UI, Geist Serif for page titles and the item in view, Geist Mono for plates and keys, tabular figures for every time.
 - Time drawn to scale: ribbon segments, timeline bars and grid blocks sit at their real start and length, and grow there from their start edge.
@@ -358,21 +358,21 @@ Graphite carries the structure; colour is spent only on the accent, status and c
 **Character:** One neutral grotesque at 400–600 does the work. The mono is a material, used like an engraved plate. Geist Serif, from the same family, gives page titles and the item in view a calmer voice; it has one weight and is never bolded.
 
 ### Hierarchy
-- **Display** (Geist Serif 400, 40px): the sign-in headline; 30px on a phone.
-- **Heading** (Geist Serif 400, 30px, 1.2): the page's name, at every width.
-- **Lead** (Geist Serif 400, 30px, 1.2): the one item in view, in the Today lead and as a sheet's title.
-- **Card Name** (Geist Serif 400, 24px, 1.2): the course names on Materials cards, and the class in the check-in dialog.
-- **Standing** (600, 40px, tabular): the one figure a page is about, the IPK in Record and the absences left on a course's page.
-- **Figure** (600, 30px, tabular): countdowns and SKS; 24px for the dates of the calendar and the countdown on a phone.
-- **Title** (600, 18px): section headings and dialog titles; **Time** is the same size, tabular, for start times on a board, and 16px when the list folds.
-- **Body** (400, 16px, 1.5): default text; **Name** is the same size at 500, for the title of a row.
-- **Control** (500, 15px): buttons, fields, nav items and segmented options.
-- **Second Line** (400, 15px, 1.4): what stands under a row's name.
-- **Meta** (400, 14px): end times, table heads, tooltips and the quieter side column of Today.
-- **Mark** (500, 13px): small badges, counts and chart labels.
-- **Plate** (Geist Mono 500, 14px, and 13px small): room plates. **Code** (Geist Mono 600, 14px, and 12px small) is a course's code. **Keycap** (Geist Mono 500, 12px) is a key.
+- **Display** (Geist Serif 400, 36px): the sign-in headline; 28px on a phone.
+- **Heading** (Geist Serif 400, 28px, 1.2): the page's name, at every width.
+- **Lead** (Geist Serif 400, 28px, 1.2): the one item in view, in the Today lead and as a sheet's title.
+- **Card Name** (Geist Serif 400, 22px, 1.2): the course names on Materials cards, and the class in the check-in dialog.
+- **Standing** (600, 36px, tabular): the one figure a page is about, the IPK in Record and the absences left on a course's page.
+- **Figure** (600, 28px, tabular): countdowns and SKS; 22px for the dates of the calendar and the countdown on a phone.
+- **Title** (600, 17px): section headings and dialog titles; **Time** is the same size, tabular, for start times on a board, and 15px when the list folds.
+- **Body** (400, 15px, 1.5): default text; **Name** is the same size at 500, for the title of a row.
+- **Control** (500, 14px): buttons, fields, nav items and segmented options.
+- **Second Line** (400, 14px, 1.4): what stands under a row's name.
+- **Meta** (400, 13px): end times, table heads, tooltips and the quieter side column of Today.
+- **Mark** (500, 12px): small badges, counts and chart labels.
+- **Plate** (Geist Mono 500, 13px, and 12px small): room plates. **Code** (Geist Mono 600, 13px, and 11px small) is a course's code. **Keycap** (Geist Mono 500, 11px) is a key.
 
-Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced wrapping. The scale is fixed rem (12/13/14/15/16/18/24/30/40) and never fluid. With a mouse in a window of 48rem or more it is one step smaller (11/12/13/14/15/17/22/28/36), and controls, insets, section gaps and the sidebar shrink with it (tokens.css); the sizes named here are the touch ones. The labels of the phone's tab bar are 11px, the one size under the scale, so that six words fit on the narrowest phones.
+Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced wrapping. The scale is fixed rem (11/12/13/14/15/17/22/28/36) and never fluid. With a mouse in a window of 48rem or more it is half a step smaller (11/11.5/12.5/13.5/14.5/16.5/21/26/34), and controls, tags, insets, section gaps and the sidebar shrink with it (tokens.css); the sizes named here are the touch ones. The labels of the phone's tab bar are 11px, the one size under the scale, so that six words fit on the narrowest phones.
 
 ### Named Rules
 **The Tabular Clock Rule.** Every time, date, count and figure uses tabular numerals (`<time>` or `.num`), so columns of times line up like a board.
@@ -388,7 +388,7 @@ Sans headings use 600 weight, 1.25 line height, -0.011em tracking and balanced w
 - **Two columns** (`.split`): what the page is about, and what stands beside it, 19–21rem wide, where the split itself is at least 64rem wide; Today's stands beside from 58rem, so the window the app opens with shows both. Otherwise one follows the other.
 - **Groups:** `.page-body` and `.split` part their groups by `--section-gap` (32px, 40px on phones). Inside a `.section` the heading stands 12px above what it holds.
 - **Frames:** what a frame holds stands `--inset` (24px, 16px on phones) from its edge, and names start `--keyline` (64px, 56px on phones) after that. A time, a tag or an icon stands in between; a list led by icons alone (`.icons`) has a closer keyline of 40px. Bands, strips, dialogs, sheets and the command menu keep the same inset.
-- **Rows:** a row pads 16px above and below (`--row-pad`, 10px with a mouse), and its first two lines are 44px tall, so its tag, its end and its arrow are centred on those. More lines make it taller from there.
+- **Rows:** a row pads 16px above and below (`--row-pad`, 9px with a mouse), and its first two lines are 44px tall, so its tag, its end and its arrow are centred on those. More lines make it taller from there.
 - **Fold:** a list folds at 42rem of its own width (`@container rows`), because it may stand in a narrow column of a wide window. Words marked `.wide-only` are then only read out: the tag says which course, and the tint says what is on or next. A folded row carries at most one status badge; a time left may stand beside it.
 - **Shell:** a sticky 16.5rem sidebar that collapses with `[` to a 4.5rem icon rail; between 48rem and 64rem it is always the rail. The page's name scrolls away, and its toolbar, where it has one, stays at the top ([PageHeader.svelte](src/lib/workspace/shell/PageHeader.svelte)).
 - **Phones** (below 48rem): a 3.5rem top bar (brand, search, account) and a fixed bottom bar with the six places take over ([MobileNav.svelte](src/lib/workspace/shell/MobileNav.svelte)). Frames stay rounded inside the 16px margin; only the calendar drawn on hours runs from edge to edge. A page has one line of controls at its top: Schedule folds its views and filters into one menu, and Assignments opens its filters from a button.

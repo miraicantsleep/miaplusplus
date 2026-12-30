@@ -21,7 +21,7 @@
     flex: none;
     /* What stands before a name fills the column up to it. */
     min-width: calc(var(--keyline) - var(--space-3));
-    height: 1.75rem;
+    height: var(--tag-md);
     padding-inline: var(--space-1-5);
     border-radius: var(--radius-xs);
     background: var(--course-solid);
@@ -33,7 +33,7 @@
      share one column instead of stepping right on the longer codes. */
   .sm {
     min-width: 2.625rem;
-    height: 1.375rem;
+    height: var(--tag-sm);
     padding-inline: var(--space-1);
     font-size: var(--text-3xs);
   }

@@ -100,23 +100,19 @@
       <!-- A tinted row with the time left is plainly the one that is on or
            next, so a narrow board only reads its label out. -->
       {#snippet state()}
-        {#if current}
-          <span class={["chip", words && "wide-only"]}>
-            {#if at === "now"}
-              <span class="live pulse" aria-hidden="true"></span>{t("On now")}
-            {:else}
-              {t("Next")}
-            {/if}
-          </span>
-        {:else if badge}
+        {#if badge && !current}
           <Badge size="sm" tone={badge.tone}>{t(badge.label)}</Badge>
         {/if}
         {#if words}
           <span class={["words", { current }]}>
-            {#if at === "done" && !deadline}<Icon
-                name="check"
-                size={16}
-              />{/if}{words}
+            {#if at === "next"}
+              <span class="chip wide-only">{t("Next")}</span>
+            {:else if at === "now"}
+              <span class="live pulse" aria-hidden="true"></span>
+              <span class="sr-only">{t("On now")}.</span>
+            {:else if at === "done" && !deadline}
+              <Icon name="check" size={14} />
+            {/if}{words}
           </span>
         {/if}
       {/snippet}
@@ -194,8 +190,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1-5);
-    height: 1.5rem;
-    padding-inline: var(--space-2);
+    height: 1.125rem;
+    padding-inline: 0.3125rem;
     border-radius: var(--radius-xs);
     background: var(--accent);
     color: var(--accent-on);
@@ -207,8 +203,10 @@
   .live {
     width: 0.4375rem;
     height: 0.4375rem;
+    flex: none;
     border-radius: 50%;
-    background: currentColor;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
   }
   @media (forced-colors: active) {
     .chip {

@@ -89,15 +89,15 @@
   --font-mono:
     "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono",
     monospace;
-  --text-3xs: 0.75rem; /* 12: keycaps, counts and the smallest tags */
-  --text-2xs: 0.8125rem; /* 13: badges, and the hours and axes of a chart */
-  --text-xs: 0.875rem; /* 14: the quiet second line of a row */
-  --text-sm: 0.9375rem; /* 15: controls and supporting text */
-  --text-base: 1rem; /* 16: body and row titles */
-  --text-md: 1.125rem; /* 18: section headings and leading rows */
-  --text-lg: 1.5rem; /* 24: figures and panel titles */
-  --text-xl: 1.875rem; /* 30: the page's name */
-  --text-2xl: 2.5rem; /* 40: the figure or words a page leads with */
+  --text-3xs: 0.6875rem; /* 11: keycaps, counts and the smallest tags */
+  --text-2xs: 0.75rem; /* 12: badges, and the hours and axes of a chart */
+  --text-xs: 0.8125rem; /* 13: the quiet second line of a row */
+  --text-sm: 0.875rem; /* 14: controls and supporting text */
+  --text-base: 0.9375rem; /* 15: body and row titles */
+  --text-md: 1.0625rem; /* 17: section headings and leading rows */
+  --text-lg: 1.375rem; /* 22: figures and panel titles */
+  --text-xl: 1.75rem; /* 28: the page's name */
+  --text-2xl: 2.25rem; /* 36: the figure or words a page leads with */
 
   /* 4px spacing scale. */
   --space-0-5: 0.125rem;
@@ -167,6 +167,9 @@
   --inset: var(--space-6);
   --keyline: 4rem;
   --row-pad: var(--space-4);
+  /* A course's tag and a room's plate, and the small tag. */
+  --tag-md: 1.75rem;
+  --tag-sm: 1.375rem;
   --section-gap: var(--space-8);
   --sidebar-width: 16.5rem;
   --sidebar-rail: 4.5rem;
@@ -187,22 +190,25 @@
 @media (min-width: 48rem) and (pointer: fine) {
   :root {
     --text-3xs: 0.6875rem; /* 11 */
-    --text-2xs: 0.75rem; /* 12 */
-    --text-xs: 0.8125rem; /* 13 */
-    --text-sm: 0.875rem; /* 14 */
-    --text-base: 0.9375rem; /* 15 */
-    --text-md: 1.0625rem; /* 17 */
-    --text-lg: 1.375rem; /* 22 */
-    --text-xl: 1.75rem; /* 28 */
-    --text-2xl: 2.25rem; /* 36 */
-    --control-sm: 1.875rem; /* 30 */
-    --control-md: 2.125rem; /* 34 */
-    --control-lg: 2.5rem; /* 40 */
-    --control-row: 2.25rem; /* 36 */
-    --inset: var(--space-5);
-    --row-pad: var(--space-2-5);
-    --section-gap: 1.75rem;
-    --sidebar-width: 15.5rem;
+    --text-2xs: 0.71875rem; /* 11.5 */
+    --text-xs: 0.78125rem; /* 12.5 */
+    --text-sm: 0.84375rem; /* 13.5 */
+    --text-base: 0.90625rem; /* 14.5 */
+    --text-md: 1.03125rem; /* 16.5 */
+    --text-lg: 1.3125rem; /* 21 */
+    --text-xl: 1.625rem; /* 26 */
+    --text-2xl: 2.125rem; /* 34 */
+    --control-sm: 1.8125rem; /* 29 */
+    --control-md: 2.0625rem; /* 33 */
+    --control-lg: 2.375rem; /* 38 */
+    --control-row: 2.125rem; /* 34 */
+    --inset: 1.125rem;
+    --keyline: 3.75rem;
+    --row-pad: 0.5625rem;
+    --tag-md: 1.5rem;
+    --tag-sm: 1.25rem;
+    --section-gap: 1.625rem;
+    --sidebar-width: 15.25rem;
   }
 }
 /* A phone spends its width on the words and its height on room between

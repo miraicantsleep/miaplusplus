@@ -338,7 +338,7 @@ pub struct Connection {
     stand_in: Option<Url>,
 }
 
-/// The calendar session, signing in alongside the main one; `None` when
+/// The calendar session, signing in right after the main one; `None` when
 /// that failed.
 pub(super) type CalendarSession =
     futures_util::future::Shared<futures_util::future::BoxFuture<'static, Option<Arc<Connection>>>>;
