@@ -12,26 +12,40 @@ const STORE_ERROR: &str = "Could not access secure session storage. Please try a
 #[cfg(target_os = "linux")]
 const NO_SERVICE: &str = "MIA++ found no keyring to keep your sign-in in. Install GNOME Keyring or KWallet, then open MIA++ again.";
 
-// Android uses keyring-core's Keystore-backed store, which mirrors keyring's API.
-#[cfg(target_os = "android")]
+// Android and Linux use keyring-core's stores, which mirror keyring's API.
+#[cfg(any(target_os = "android", target_os = "linux"))]
 use keyring_core as keyring;
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
 fn entry(account: &str) -> Result<keyring::Entry, String> {
     if !cfg!(any(
         target_os = "windows",
         target_os = "macos",
-        target_os = "ios",
-        target_os = "linux"
+        target_os = "ios"
     )) {
         return Err("Secure session storage is unavailable on this platform.".into());
     }
     keyring::Entry::new(SERVICE, account).map_err(|_| STORE_ERROR.into())
 }
 /// The store, once it could be opened in this process.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 static STORE: std::sync::OnceLock<std::sync::Arc<keyring::CredentialStore>> =
     std::sync::OnceLock::new();
+/// The desktop's Secret Service. An entry is found by its service and account
+/// alone, so the ones earlier versions saved with more attributes are found
+/// and replaced as well.
+#[cfg(target_os = "linux")]
+fn entry(account: &str) -> Result<keyring::Entry, String> {
+    let store = match STORE.get() {
+        Some(store) => store,
+        None => {
+            let store =
+                zbus_secret_service_keyring_store::Store::new().map_err(|err| store_error(&err))?;
+            STORE.get_or_init(|| store)
+        }
+    };
+    keyring::Entry::new_in_store(store, SERVICE, account).map_err(|_| STORE_ERROR.into())
+}
 /// SharedPreferences encrypted with an Android Keystore key. Tauri has
 /// already initialised the NDK context the store needs, or the background
 /// check opened the store with its own context ([`open_android_store`]).
@@ -111,7 +125,8 @@ fn create_keyring() -> keyring::Result<()> {
         .map_err(|cause| keyring::Error::NoStorageAccess(Box::new(cause)))
 }
 /// Whether this Linux desktop has no keyring service at all, as with some
-/// window managers. The bus reports that only by the name of its error.
+/// window managers. The bus reports that only by the name of its error. Some
+/// have no bus for one either.
 #[cfg(target_os = "linux")]
 fn no_service(err: &keyring::Error) -> bool {
     let keyring::Error::PlatformFailure(cause) = err else {
@@ -119,6 +134,10 @@ fn no_service(err: &keyring::Error) -> bool {
     };
     match cause.downcast_ref() {
         Some(secret_service::Error::Unavailable) => true,
+        Some(secret_service::Error::Zbus(zbus::Error::Address(_))) => true,
+        Some(secret_service::Error::Zbus(zbus::Error::Connection(cause, _))) => {
+            cause.kind() == std::io::ErrorKind::NotFound
+        }
         Some(cause) => cause
             .to_string()
             .contains("org.freedesktop.DBus.Error.ServiceUnknown"),
@@ -376,8 +395,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_desktop_without_a_default_keyring_has_nothing_saved() {
-        use keyring::secret_service::decode_error;
         use secret_service::Error;
+        use zbus_secret_service_keyring_store::errors::decode_error;
         let none = decode_error(Error::NoResult);
         assert!(no_keyring(&none) && nothing_saved(&none));
         assert_eq!(store_error(&none), STORE_ERROR);
@@ -387,9 +406,15 @@ mod tests {
             assert!(!no_keyring(&err) && !nothing_saved(&err));
             assert_eq!(store_error(&err), STORE_ERROR);
         }
-        let err = decode_error(Error::Unavailable);
-        assert!(!nothing_saved(&err));
-        assert_eq!(store_error(&err), NO_SERVICE);
+        let no_bus = zbus::Error::Connection(
+            std::sync::Arc::new(std::io::ErrorKind::NotFound.into()),
+            Box::new("unix:path=/nowhere".try_into().unwrap()),
+        );
+        for err in [Error::Unavailable, Error::Zbus(no_bus)] {
+            let err = decode_error(err);
+            assert!(!nothing_saved(&err));
+            assert_eq!(store_error(&err), NO_SERVICE);
+        }
     }
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     #[test]
