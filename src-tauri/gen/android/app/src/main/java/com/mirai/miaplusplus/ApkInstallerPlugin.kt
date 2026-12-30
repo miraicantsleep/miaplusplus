@@ -327,7 +327,9 @@ class InstallResultReceiver : BroadcastReceiver() {
           return
         }
         if (ApkInstallerPlugin.current?.asking(id) == false) return
-        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Cleared, as a question left with Home is still there and would come
+        // back in place of this one, for an install that is given up.
+        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         try {
           context.startActivity(confirm)
         } catch (error: Exception) {
