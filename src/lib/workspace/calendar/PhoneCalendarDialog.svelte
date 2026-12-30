@@ -3,6 +3,7 @@
   import { t } from "$lib/i18n/locale.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Dialog from "$lib/components/ui/Dialog.svelte";
+  import { notifications } from "../notify/notifications.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import { phoneCalendar } from "./phone.svelte";
 
@@ -51,15 +52,33 @@
       </fieldset>
     {/if}
     {#if chosen}
-      <label class="row deadlines">
-        <span class="row-main">{t("Deadlines too")}</span>
-        <input
-          type="checkbox"
-          checked={phoneCalendar.prefs.deadlines}
-          onchange={(event) =>
-            phoneCalendar.setDeadlines(event.currentTarget.checked)}
-        />
-      </label>
+      <div class="options">
+        <label class="row">
+          <span class="row-main">{t("Deadlines too")}</span>
+          <input
+            type="checkbox"
+            checked={phoneCalendar.prefs.deadlines}
+            onchange={(event) =>
+              phoneCalendar.setDeadlines(event.currentTarget.checked)}
+          />
+        </label>
+        <label class="row">
+          <span class="row-main">
+            <span>{t("Alerts from the calendar")}</span>
+            {#if phoneCalendar.prefs.alerts && notifications.prefs.enabled}
+              <span class="row-sub"
+                >{t("MIA++ notifies you too, so you may get two.")}</span
+              >
+            {/if}
+          </span>
+          <input
+            type="checkbox"
+            checked={phoneCalendar.prefs.alerts}
+            onchange={(event) =>
+              phoneCalendar.setAlerts(event.currentTarget.checked)}
+          />
+        </label>
+      </div>
       <p>
         {t(
           "MIA++ only changes events it added. It updates them when you open the app and a few times a day in the background.",
@@ -111,10 +130,10 @@
     cursor: pointer;
   }
   fieldset .row:last-child,
-  .deadlines {
+  .options .row:last-child {
     border-bottom: 1px solid var(--line);
   }
-  fieldset:has(~ .deadlines) .row:last-child {
+  fieldset:has(~ .options) .row:last-child {
     border-bottom: 0;
   }
   input {

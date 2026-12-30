@@ -1394,6 +1394,7 @@ export class Workspace {
         : phoneCalendar.prefs.deadlines
           ? deadlineEntries(this.deadlines, from, locale.language)
           : [],
+      alerts: phoneCalendar.prefs.alerts,
     };
   }
 
