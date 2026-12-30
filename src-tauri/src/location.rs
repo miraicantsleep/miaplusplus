@@ -180,8 +180,7 @@ mod scan {
     use futures_util::{StreamExt, stream};
     use std::collections::HashMap;
     use std::time::Duration;
-    use zbus::zvariant::{OwnedObjectPath, Value};
-    use zbus::{Connection, Proxy};
+    use zbus::{Connection, OwnedObjectPath, Proxy, Variant};
 
     const NM: &str = "org.freedesktop.NetworkManager";
     const NO_WIFI: &str = "This device has no Wi-Fi to locate it with.";
@@ -214,7 +213,7 @@ mod scan {
         if last >= 0 && boot_ms() - last < FRESH_MS {
             return;
         }
-        let options: HashMap<&str, Value> = HashMap::new();
+        let options: HashMap<&str, Variant> = HashMap::new();
         if device
             .call_method("RequestScan", &(options,))
             .await
