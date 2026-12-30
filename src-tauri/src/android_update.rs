@@ -335,22 +335,31 @@ mod device {
         path: String,
     }
 
-    #[derive(Deserialize)]
+    /// How an install ended that did not replace the app.
+    #[derive(Deserialize, serde::Serialize)]
     #[serde(rename_all = "camelCase")]
-    pub struct Started {
-        /// False when Android cleared the APK. An install that Android or the
-        /// student stops arrives as an `installFailed` event instead.
-        started: bool,
+    pub enum Outcome {
+        /// Android cleared the downloaded APK.
+        Missing,
+        /// The student said no to Android's question, or left it.
+        Cancelled,
+        Failed,
+    }
+
+    #[derive(Deserialize)]
+    struct Ended {
+        outcome: Outcome,
     }
 
     /// Hands the downloaded APK to Android's installer. The app is replaced
-    /// and closed once it is installed.
+    /// and closed once it is installed, so this answers only when it was not.
+    /// Async, as that may wait for the student, and the page must go on.
     #[tauri::command]
-    pub fn android_update_install(
+    pub async fn android_update_install(
         window: WebviewWindow,
         state: State<'_, UpdateState>,
         installer: State<'_, Installer<Wry>>,
-    ) -> Result<bool, String> {
+    ) -> Result<Outcome, String> {
         crate::auth::authorize(&window)?;
         let path = {
             let mut ready = state.ready.lock().map_err(|_| INSTALL_ERROR)?;
@@ -361,14 +370,15 @@ mod device {
             // Android may clear the cache; the next check downloads it again.
             if !path.is_file() {
                 *ready = None;
-                return Ok(false);
+                return Ok(Outcome::Missing);
             }
             path.to_string_lossy().into_owned()
         };
         installer
             .0
-            .run_mobile_plugin::<Started>("install", InstallArgs { path })
-            .map(|answer| answer.started)
+            .run_mobile_plugin_async::<Ended>("install", InstallArgs { path })
+            .await
+            .map(|answer| answer.outcome)
             .map_err(|_| INSTALL_ERROR.into())
     }
 }

@@ -1,14 +1,12 @@
-import {
-  Channel,
-  addPluginListener,
-  invoke,
-  isTauri,
-  type PluginListener,
-} from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "svelte-sonner";
 import { t } from "$lib/i18n/locale.svelte";
+import { openExternalUrl } from "$lib/open-url";
 import { android } from "$lib/platform";
+
+export const repoUrl = "https://github.com/miraicantsleep/miaplusplus";
+export const releasesUrl = `${repoUrl}/releases`;
 
 /** The updater commands: `desktop_update_*`, or `android_update_*`. */
 const command = (name: "supported" | "check") =>
@@ -32,6 +30,12 @@ export type UpdatePhase =
       /** Android: installs on its own once MIA++ is in the background. */
       silent: boolean;
     };
+
+/**
+ * How an install on Android ended that did not replace the app. The update is
+ * gone when `missing`, and still ready otherwise.
+ */
+type InstallOutcome = "missing" | "cancelled" | "failed";
 
 /**
  * Installed copies update themselves: a new version downloads in the
@@ -66,20 +70,7 @@ class AppUpdates {
     const leave = () => {
       if (document.visibilityState === "hidden") void this.installSilently();
     };
-    let failures: PluginListener | undefined;
-    if (android) {
-      document.addEventListener("visibilitychange", leave);
-      void addPluginListener<{ cancelled?: boolean }>(
-        "apk-installer",
-        "installFailed",
-        (event) => this.installFailed(event?.cancelled === true),
-      )
-        .then((listener) => {
-          if (active) failures = listener;
-          else void listener.unregister();
-        })
-        .catch(() => {});
-    }
+    if (android) document.addEventListener("visibilitychange", leave);
     void invoke<boolean>(command("supported"))
       .then((supported) => {
         if (!active || !supported) return;
@@ -99,7 +90,6 @@ class AppUpdates {
     return () => {
       active = false;
       if (android) document.removeEventListener("visibilitychange", leave);
-      void failures?.unregister();
       unlisten?.();
       window.clearTimeout(firstCheck);
       window.clearInterval(interval);
@@ -182,15 +172,17 @@ class AppUpdates {
         await invoke("desktop_update_restart");
         return;
       }
-      // Android replaces the app and closes it once the update is in.
-      // False when Android cleared the downloaded update; check again.
-      if (!(await invoke<boolean>("android_update_install"))) {
-        this.phase = { kind: "idle" };
-        toast.error(t("Couldn't install the update. Try again."));
-      }
+      // Android replaces the app and closes it once the update is in, so an
+      // answer means that it is not: also when its question was left.
+      const outcome = await invoke<InstallOutcome>("android_update_install");
+      this.phase =
+        outcome === "missing"
+          ? { kind: "idle" }
+          : { ...ready, restarting: false, silent: false };
+      if (outcome !== "cancelled") this.#couldNotInstall();
     } catch {
       this.phase = { ...ready, restarting: false };
-      toast.error(t("Couldn't install the update. Try again."));
+      this.#couldNotInstall();
     }
   }
 
@@ -200,23 +192,28 @@ class AppUpdates {
     if (ready.kind !== "ready" || !ready.silent || ready.restarting) return;
     this.phase = { ...ready, restarting: true };
     try {
-      // Android closes the app when the update is in. False when it cleared
-      // the downloaded update, which the next check gets again.
-      if (!(await invoke<boolean>("android_update_install")))
-        this.phase = { kind: "idle" };
+      // Android closes the app when the update is in. Refused, it stays ready
+      // for "Update now"; the next check gets a cleared one again.
+      const outcome = await invoke<InstallOutcome>("android_update_install");
+      this.phase =
+        outcome === "missing"
+          ? { kind: "idle" }
+          : { ...ready, restarting: false, silent: false };
     } catch {
-      // Refused: the update stays ready for "Update now".
-      if (this.phase.kind === "ready")
-        this.phase = { ...ready, restarting: false, silent: false };
+      this.phase = { ...ready, restarting: false, silent: false };
     }
   }
 
-  /** Android: the install did not go through, or the user cancelled it. */
-  installFailed(cancelled: boolean) {
-    const ready = this.phase;
-    if (ready.kind !== "ready") return;
-    this.phase = { ...ready, restarting: false, silent: false };
-    if (!cancelled) toast.error(t("Couldn't install the update. Try again."));
+  /** An APK from the releases page installs even where this did not. */
+  #couldNotInstall() {
+    toast.error(t("Couldn't install the update. Try again."), {
+      action: android
+        ? {
+            label: t("Releases"),
+            onClick: () => void openExternalUrl(releasesUrl).catch(() => {}),
+          }
+        : undefined,
+    });
   }
 }
 
