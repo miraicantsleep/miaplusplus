@@ -11,7 +11,6 @@
   const ws = getWorkspace();
   // The same as Schedule asks for, so the page also works opened by itself.
   $effect(() => ws.ensureAttendance());
-  $effect(() => ws.ensureTeachingWeek());
 
   const loading = $derived(
     ws.classesLoading ||

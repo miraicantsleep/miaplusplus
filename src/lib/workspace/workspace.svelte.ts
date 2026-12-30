@@ -583,18 +583,21 @@ export class Workspace {
   /**
    * The same with next week's classes as well: a search finds a class that
    * is over for this week where it is next, and the reminders Android plans
-   * a week ahead run into the next one.
+   * a week ahead run into the next one. Only classes the calendar has, as it
+   * knows when the lectures are over.
    */
-  nearEvents = $derived.by(() =>
-    this.demo || !this.courses
-      ? this.events
-      : [
-          ...this.events.filter((event) => event.kind !== "class"),
-          ...classEvents(this.courses, this.today, 2).map((event) =>
-            this.eventName(event),
-          ),
-        ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b)),
-  );
+  nearEvents = $derived.by(() => {
+    if (this.demo || !this.courses) return this.events;
+    const start = (event: AgendaEvent) =>
+      `${event.courseCode}|${event.classLetter}|${event.date}|${event.time}`;
+    const held = new Set(this.calendarEvents.map(start));
+    return [
+      ...this.events.filter((event) => event.kind !== "class"),
+      ...classEvents(this.courses, this.today, 2)
+        .filter((event) => held.has(start(event)))
+        .map((event) => this.eventName(event)),
+    ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
+  });
   /**
    * Open assignments Classroom gives no date for at all: no due date and no
    * opening date. Listed apart, never placed on a day.
@@ -993,11 +996,12 @@ export class Workspace {
       const { enabled, classes, deadlines, materials } = notifications.prefs;
       if (!enabled) return;
       const due = dueNotices(
-        this.events,
+        this.nearEvents,
         this.now,
         notifications.sent,
         {
-          classes,
+          // The week decides whether there are lectures at all.
+          classes: classes && !(this.teachingWeek == null && this.week.loading),
           deadlines: deadlines && this.#deadlinesSettled,
           materials,
         },
@@ -1217,6 +1221,9 @@ export class Workspace {
       if (this.calendarReady && !this.overlayOpen)
         untrack(() => (this.startupOpen = true));
     });
+
+    // Classes and their reminders end with the lectures, on every page.
+    $effect(() => this.ensureTeachingWeek());
 
     // ITS ends a service's session after a while. Opening it again needs
     // nothing from the student, so classes and alerts carry on by themselves.

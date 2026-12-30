@@ -1237,6 +1237,43 @@ describe("the search", () => {
       ["2026-12-14", "Kalkulus (A)"],
     ]);
   });
+
+  it("has no weekly class once the lectures are over", async () => {
+    for (const [week, dates] of [
+      [16, ["2026-12-07"]],
+      [17, []],
+      [0, []],
+    ] as const) {
+      const { ws } = await openApp({
+        answers: {
+          mia_get_schedule: [lesson("Kalkulus")],
+          mia_get_teaching_week: week,
+        },
+      });
+      expect(ws.nearEvents.map((event) => event.date)).toEqual(dates);
+      expect(ws.calendarEvents.map((event) => event.date)).toEqual(dates);
+    }
+  });
+});
+
+describe("reminders on a computer", () => {
+  it("name a class only in a lecture week", async () => {
+    for (const [week, notified] of [
+      [16, ["Kalkulus (A) starts at 08:20"]],
+      [17, []],
+      [0, []],
+    ] as const) {
+      const app = await openApp({
+        answers: {
+          mia_get_schedule: [lesson("Kalkulus")],
+          mia_get_teaching_week: () =>
+            new Promise((answer) => setTimeout(answer, 3_000, week)),
+        },
+      });
+      await app.wait(5_000);
+      expect(app.notified).toEqual(notified);
+    }
+  });
 });
 
 describe("the Classroom course list", () => {

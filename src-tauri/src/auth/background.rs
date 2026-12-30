@@ -25,6 +25,8 @@ const HORIZON: i64 = 7 * DAY;
 const MAX_SEEN: usize = 2000;
 /// Weekly classes are planned for this week and the next, as the app does.
 const WEEKS: i64 = 2;
+/// Lecture weeks in an ITS semester; MIA keeps the weekly timetable after it.
+const LECTURE_WEEKS: f64 = 16.0;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +73,8 @@ pub(crate) struct Text {
 /// What the background check read; `None` where it could not.
 pub(crate) struct Fetched {
     pub(crate) courses: Option<serde_json::Value>,
+    /// The lecture week, 0 outside the lectures; `None` where MIA gives none.
+    pub(crate) week: Option<f64>,
     pub(crate) timeline: Option<serde_json::Value>,
     pub(crate) submissions: Option<serde_json::Value>,
     pub(crate) materials: Option<serde_json::Value>,
@@ -223,7 +227,12 @@ pub(crate) fn plan(config: &Config, fetched: &Fetched, now: i64) -> Plan {
             return Vec::new();
         }
         let mut events = deadline_events(config, &timeline, submissions.as_ref());
-        events.extend(class_events(config, &courses, jakarta_day(now)));
+        events.extend(class_events(
+            config,
+            &courses,
+            fetched.week,
+            jakarta_day(now),
+        ));
         planned(config, &events, now)
     });
 
@@ -293,9 +302,18 @@ fn deadline_events(
         .collect()
 }
 
-/// `classEvents(courses, today, 2)`, named as `CourseNames.event` names them.
-fn class_events(config: &Config, courses: &[Course], today: i64) -> Vec<Event> {
+/// `nearEvents`' classes, named as `CourseNames.event` names them: this week's
+/// and the next one's, weekly ones only while there are lectures.
+fn class_events(
+    config: &Config,
+    courses: &[Course],
+    lecture_week: Option<f64>,
+    today: i64,
+) -> Vec<Event> {
     let monday = today - (weekday(today) + 6) % 7;
+    let lectures = |ahead: i64| {
+        lecture_week.is_none_or(|week| week > 0.0 && week + ahead as f64 <= LECTURE_WEEKS)
+    };
     let mut events = Vec::new();
     for course in courses {
         let special: HashSet<String> = course
@@ -327,7 +345,7 @@ fn class_events(config: &Config, courses: &[Course], today: i64) -> Vec<Event> {
                 } else {
                     match weekday_of(slot) {
                         Some(day) => (0..WEEKS)
-                            .map(|week| Some(monday + day + 7 * week))
+                            .map(|week| lectures(week).then_some(monday + day + 7 * week))
                             .collect(),
                         None => Vec::new(),
                     }
@@ -841,9 +859,14 @@ async fn check(config: &Config) -> Report {
         Connection::connect(App::Classroom, &session, &user, cancel.clone()),
     );
     let read = async {
-        let Ok(mia) = mia else { return None };
-        let courses = mia.mia_schedule(&Context::new(cancel.clone())).await.ok()?;
-        serde_json::to_value(courses).ok()
+        let Ok(mia) = mia else { return (None, None) };
+        let context = Context::new(cancel.clone());
+        let (courses, week) =
+            tokio::join!(mia.mia_schedule(&context), mia.mia_teaching_week(&context));
+        let courses = courses
+            .ok()
+            .and_then(|courses| serde_json::to_value(courses).ok());
+        (courses, week.ok().flatten())
     };
     let classroom_reads = async {
         let Ok(classroom) = classroom else {
@@ -891,9 +914,10 @@ async fn check(config: &Config) -> Report {
         };
         (timeline, submissions, materials)
     };
-    let (courses, (timeline, submissions, materials)) = tokio::join!(read, classroom_reads);
+    let ((courses, week), (timeline, submissions, materials)) = tokio::join!(read, classroom_reads);
     let fetched = Fetched {
         courses,
+        week,
         timeline,
         submissions,
         materials,
@@ -938,6 +962,7 @@ mod tests {
     fn fetched(fixture: &Fixture) -> Fetched {
         Fetched {
             courses: Some(fixture.courses.clone()),
+            week: Some(12.0),
             timeline: Some(fixture.timeline.clone()),
             submissions: Some(fixture.submissions.clone()),
             materials: Some(fixture.materials.clone()),
@@ -955,6 +980,37 @@ mod tests {
         );
         assert_eq!(plan.notices, fixture.expected.notices);
         assert_eq!(plan.seen.as_deref(), Some(&fixture.expected.seen[..]));
+    }
+
+    #[test]
+    fn plans_no_weekly_classes_after_the_lectures() {
+        let config: Config = serde_json::from_value(fixture().config).unwrap();
+        let slot = |date: Option<&str>| {
+            serde_json::json!({
+                "nama_hari": "Senin", "nama_hari_en": "Monday", "tanggal": date,
+                "jam_mulai": "07:00", "jam_selesai": "09:30", "kode_ruang": "IF-101",
+            })
+        };
+        let courses: Vec<Course> = serde_json::from_value(serde_json::json!([{
+            "nama_mk": "Basis Data", "nama_mk_en": null, "kode_mk": "IF1", "kelas": "A",
+            "jadwal_berulang": [slot(None)],
+            "jadwal_khusus": [slot(Some("2026-12-31"))],
+        }]))
+        .unwrap();
+        let today = days_from_civil(2026, 12, 30);
+        let planned = |week| {
+            class_events(&config, &courses, week, today)
+                .into_iter()
+                .map(|event| event.id)
+                .collect::<Vec<_>>()
+        };
+        let dated = "mia-IF1-A-dated-0";
+        let (this, next) = ("mia-IF1-A-recurring-0", "mia-IF1-A-recurring-0-1");
+        assert_eq!(planned(Some(15.0)), [dated, this, next]);
+        assert_eq!(planned(Some(16.0)), [dated, this]);
+        assert_eq!(planned(Some(17.0)), [dated]);
+        assert_eq!(planned(Some(0.0)), [dated]);
+        assert_eq!(planned(None), [dated, this, next]);
     }
 
     #[test]

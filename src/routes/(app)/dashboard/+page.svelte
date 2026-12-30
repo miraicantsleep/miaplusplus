@@ -26,7 +26,6 @@
    * run out of absences and what lecturers posted.
    */
   const ws = getWorkspace();
-  $effect(() => ws.ensureTeachingWeek());
 
   const view = $derived(overview(ws.calendarEvents, ws.today, ws.now));
   /** Until MIA answers, the lead waits: a deadline is never "next" while an
