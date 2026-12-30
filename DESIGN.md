@@ -32,99 +32,99 @@ colors:
 typography:
   display:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "2.5rem"
+    fontSize: "2.25rem"
     fontWeight: 400
     lineHeight: 1.1
     letterSpacing: "-0.02em"
   heading:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "1.875rem"
+    fontSize: "1.75rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   lead:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "1.875rem"
+    fontSize: "1.75rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   card-name:
     fontFamily: "Geist Serif, ui-serif, Georgia, Times New Roman, serif"
-    fontSize: "1.5rem"
+    fontSize: "1.375rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   standing:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "2.5rem"
+    fontSize: "2.25rem"
     fontWeight: 600
     lineHeight: 1.12
     letterSpacing: "-0.025em"
     fontFeature: "tnum"
   figure:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1.875rem"
+    fontSize: "1.75rem"
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "-0.02em"
     fontFeature: "tnum"
   title:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1.125rem"
+    fontSize: "1.0625rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.011em"
   time:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1.125rem"
+    fontSize: "1.0625rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.01em"
     fontFeature: "tnum"
   body:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1rem"
+    fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.5
   name:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "1rem"
+    fontSize: "0.9375rem"
     fontWeight: 500
     lineHeight: 1.4
   control:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "0.875rem"
     fontWeight: 500
     lineHeight: 1
   second:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.4
   meta:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
   mark:
     fontFamily: "Geist, ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1
   plate:
     fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 500
     lineHeight: 1.2
   code:
     fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "0.02em"
   keycap:
     fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
-    fontSize: "0.75rem"
+    fontSize: "0.6875rem"
     fontWeight: 500
     lineHeight: 1
 rounded:

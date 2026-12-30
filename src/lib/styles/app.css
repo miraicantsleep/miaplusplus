@@ -520,7 +520,7 @@
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--tag-md);
   padding: var(--space-0-5) var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-xs);
