@@ -1,5 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  classEntries,
+  deadlineEntries,
+  timetableSlots,
+} from "../calendar/entries";
 import { CourseNames } from "../classroom/course-names";
 import {
   assignmentEvents,
@@ -98,13 +103,21 @@ function appPlan() {
       (name) => names.classroomName(language, name),
     ),
     seen,
+    calendar: { deadlines: true },
   });
+  const from = Date.parse(`${jakartaToday(new Date(now))}T00:00:00+07:00`);
   return {
     config,
     expected: {
       reminders,
       notices,
       seen: [...new Set([...fixture.seen, ...materialIds(fixture.materials)])],
+      calendar: {
+        from,
+        classes: classEntries(events, [], from),
+        slots: timetableSlots(fixture.courses),
+        deadlines: deadlineEntries(events, from, language),
+      },
     },
   };
 }
@@ -120,7 +133,8 @@ describe("background check fixture", () => {
 
   it("matches what the app plans", () => {
     expect(fixture.config).toEqual(plan.config);
-    expect(fixture.expected).toEqual(plan.expected);
+    // As JSON, which has no undefined.
+    expect(fixture.expected).toEqual(JSON.parse(JSON.stringify(plan.expected)));
   });
 
   it("covers every kind of reminder and notice", () => {

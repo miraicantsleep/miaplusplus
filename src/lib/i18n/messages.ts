@@ -184,6 +184,28 @@ export const indonesian = {
   "Presensi is open. Enter the code from your lecturer in MIA++.":
     "Presensi sudah dibuka. Masukkan kode dari dosen di MIA++.",
   "New materials": "Materi baru",
+  "Phone calendar": "Kalender HP",
+  "Shows your classes, exams and deadlines in a calendar on this phone. If that calendar syncs with Google, they appear on your other devices too.":
+    "Menampilkan kelas, ujian, dan deadline di kalender HP ini. Kalau kalendernya tersinkron dengan Google, semuanya juga muncul di perangkat lain.",
+  "MIA++ only changes events it added. It updates them when you open the app and a few times a day in the background.":
+    "MIA++ hanya mengubah acara yang ditambahkannya sendiri. Pembaruan berjalan saat aplikasi dibuka dan beberapa kali sehari di latar belakang.",
+  "Choose a calendar": "Pilih kalender",
+  "Add to this calendar": "Tambahkan ke kalender ini",
+  "Deadlines too": "Termasuk deadline",
+  "Turn off and remove events": "Matikan dan hapus acaranya",
+  "Due: {title}": "Deadline: {title}",
+  "MIA++ may not use your calendar. Allow it in Settings › Apps › MIA++ › Permissions, then try again.":
+    "MIA++ belum boleh memakai kalender kamu. Izinkan di Setelan › Aplikasi › MIA++ › Izin, lalu coba lagi.",
+  "This phone has no calendar to write to. Add an account in the phone's settings, then try again.":
+    "Tidak ada kalender yang bisa diisi di HP ini. Tambahkan akun di setelan HP, lalu coba lagi.",
+  "Could not read your calendars. Try again.":
+    "Gagal membaca kalender kamu. Coba lagi.",
+  "Could not change your calendar. Try again.":
+    "Gagal mengubah kalender kamu. Coba lagi.",
+  "MIA++ may no longer use your calendar, so it stopped.":
+    "MIA++ tidak lagi boleh memakai kalender kamu, jadi fitur ini berhenti.",
+  "The calendar MIA++ wrote to is gone. Choose another one.":
+    "Kalender yang diisi MIA++ sudah tidak ada. Pilih kalender lain.",
   "New material in {course}": "Materi baru di {course}",
   "{count} new materials in {course}": "{count} materi baru di {course}",
   "{first} and {second}": "{first} dan {second}",

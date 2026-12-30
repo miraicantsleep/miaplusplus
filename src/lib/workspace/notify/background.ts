@@ -1,4 +1,5 @@
 import { activityLabels } from "../assignments/status";
+import { dueTitle } from "../calendar/entries";
 import { relativeTime } from "../format";
 import { translate, type Language } from "../../i18n/messages";
 import { deadlineLeads, noticeText, type NotifyPrefs } from "./notify";
@@ -30,6 +31,8 @@ export type BackgroundConfig = {
   courseNames: Record<string, string>;
   /** Material ids already seen, or `null` before the first quiet baseline. */
   seen: number[] | null;
+  /** For the phone's calendar; `null` while the student has that off. */
+  calendar: { deadlines: boolean; dueTitle: string } | null;
 };
 
 /** The names to hand over: each Classroom name the app renames. */
@@ -51,6 +54,7 @@ export function backgroundConfig(options: {
   prefs: NotifyPrefs & { enabled: boolean };
   courseNames: Record<string, string>;
   seen: ReadonlySet<number> | null;
+  calendar: { deadlines: boolean } | null;
 }): BackgroundConfig {
   const { language } = options;
   const text = (message: Parameters<typeof translate>[1]) =>
@@ -84,5 +88,9 @@ export function backgroundConfig(options: {
     },
     courseNames: options.courseNames,
     seen: options.seen ? [...options.seen] : null,
+    calendar: options.calendar && {
+      deadlines: options.calendar.deadlines,
+      dueTitle: text(dueTitle),
+    },
   };
 }

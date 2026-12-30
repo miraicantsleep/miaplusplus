@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { errorMessage } from "$lib/errors";
 import { notifications } from "$lib/workspace/notify/notifications.svelte";
+import { phoneCalendar } from "$lib/workspace/calendar/phone.svelte";
 import { listen } from "@tauri-apps/api/event";
 import { untrack } from "svelte";
 
@@ -88,6 +89,7 @@ export class AuthSession {
         // it is open, but this runs from the login page.
         void notifications.schedule([]);
         void notifications.configureBackground(null);
+        phoneCalendar.forget();
       }
       this.#apply(next);
     } catch (error) {
