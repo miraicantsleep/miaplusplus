@@ -192,6 +192,9 @@ export const indonesian = {
   "Choose a calendar": "Pilih kalender",
   "Add to this calendar": "Tambahkan ke kalender ini",
   "Deadlines too": "Termasuk deadline",
+  "Alerts from the calendar": "Pengingat dari kalender",
+  "MIA++ notifies you too, so you may get two.":
+    "MIA++ juga memberi notifikasi, jadi bisa muncul dua kali.",
   "Turn off and remove events": "Matikan dan hapus acaranya",
   "Due: {title}": "Deadline: {title}",
   "MIA++ may not use your calendar. Allow it in Settings › Apps › MIA++ › Permissions, then try again.":

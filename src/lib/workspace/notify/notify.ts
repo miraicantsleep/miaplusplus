@@ -12,7 +12,8 @@ import { translate, type Language, type Message } from "../../i18n/messages";
 const minute = 60_000;
 const hour = 60 * minute;
 
-/** How long before a class starts to remind the student. */
+/** How long before a class starts to remind the student. The alerts in the
+ *  phone's calendar (PhoneCalendar.kt) come at these times too. */
 export const classLead = 30 * minute;
 /** Reminders before a deadline, nearest first. */
 export const deadlineLeads = [hour, 24 * hour] as const;

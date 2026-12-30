@@ -161,12 +161,15 @@ export type CalendarPrefs = {
   /** The calendar the events go to; null while this is off. */
   calendar: { id: string; name: string } | null;
   deadlines: boolean;
+  /** Whether the calendar itself reminds, next to MIA++'s notifications. */
+  alerts: boolean;
 };
 
 export function savedCalendarPrefs(saved: unknown): CalendarPrefs {
-  const { calendar, deadlines } = (saved ?? {}) as {
+  const { calendar, deadlines, alerts } = (saved ?? {}) as {
     calendar?: { id?: unknown; name?: unknown } | null;
     deadlines?: unknown;
+    alerts?: unknown;
   };
   return {
     calendar:
@@ -174,5 +177,6 @@ export function savedCalendarPrefs(saved: unknown): CalendarPrefs {
         ? { id: calendar.id, name: calendar.name }
         : null,
     deadlines: deadlines !== false,
+    alerts: alerts !== false,
   };
 }

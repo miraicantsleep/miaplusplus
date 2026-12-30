@@ -171,12 +171,18 @@ describe("the saved choice", () => {
       expect(savedCalendarPrefs(saved)).toEqual({
         calendar: null,
         deadlines: true,
+        alerts: true,
       });
     expect(
       savedCalendarPrefs({
         calendar: { id: "4", name: "Kuliah" },
         deadlines: false,
+        alerts: false,
       }),
-    ).toEqual({ calendar: { id: "4", name: "Kuliah" }, deadlines: false });
+    ).toEqual({
+      calendar: { id: "4", name: "Kuliah" },
+      deadlines: false,
+      alerts: false,
+    });
   });
 });

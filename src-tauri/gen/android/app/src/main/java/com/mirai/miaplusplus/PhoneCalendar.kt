@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
+import android.provider.CalendarContract.Reminders
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,6 +32,13 @@ object PhoneCalendar {
   private const val ZONE = "Asia/Jakarta"
   private const val BATCH = 100
   private val lock = Any()
+
+  /** Minutes before an event starts, at the moments MIA++ itself reminds
+   *  (src/lib/workspace/notify/notify.ts): half an hour before a class, and
+   *  an hour and a day before a deadline, whose event starts half an hour
+   *  ahead of it. */
+  private val CLASS_ALERTS = setOf(30)
+  private val DEADLINE_ALERTS = setOf(30, 23 * 60 + 30)
 
   /** Kept out of backups: event numbers mean nothing on another phone. */
   private fun file(context: Context) = File(context.noBackupFilesDir, "calendar.json")
@@ -148,6 +156,28 @@ object PhoneCalendar {
     16
   )
 
+  /** Replaces the alerts MIA++ put on an event, and none of the student's. */
+  private fun alertChange(id: Long, old: Set<Int>, next: Set<Int>) = buildList {
+    if (old.isNotEmpty()) {
+      add(
+        ContentProviderOperation.newDelete(Reminders.CONTENT_URI).withSelection(
+          "${Reminders.EVENT_ID} = ? AND ${Reminders.METHOD} = ${Reminders.METHOD_ALERT} AND " +
+            "${Reminders.MINUTES} IN (${old.joinToString()})",
+          arrayOf(id.toString())
+        ).build()
+      )
+    }
+    for (minutes in next) {
+      add(
+        ContentProviderOperation.newInsert(Reminders.CONTENT_URI)
+          .withValue(Reminders.EVENT_ID, id)
+          .withValue(Reminders.METHOD, Reminders.METHOD_ALERT)
+          .withValue(Reminders.MINUTES, minutes)
+          .build()
+      )
+    }
+  }
+
   /** Everything the page knows: "ok", "denied" or "gone". */
   fun sync(context: Context, calendar: Long, plan: JSONObject): String = synchronized(lock) {
     if (!allowed(context)) return "denied"
@@ -219,6 +249,8 @@ object PhoneCalendar {
     val entries = saved.getJSONObject("entries")
     val declined = saved.getJSONObject("declined")
     val marks = marked(context, calendar, user)
+    if (whole) saved.put("alerts", plan.optBoolean("alerts"))
+    val alerting = saved.optBoolean("alerts")
 
     // An event that is missing was deleted by the student, or made their own
     // by taking its mark out, and is not added again.
@@ -249,6 +281,9 @@ object PhoneCalendar {
     /** The entries to note down once their operation went through. */
     val added = mutableMapOf<Int, Pair<String, JSONObject>>()
     val wanted = mutableSetOf<String>()
+    /** The alerts each event has from MIA++, by key; the student may have
+     *  changed them since, and only a change of the setting changes them. */
+    val alerts = mutableMapOf<String, Set<Int>>()
     fun note(id: Long, entry: JSONObject) = JSONObject()
       .put("id", id)
       .put("kind", entry.getString("kind"))
@@ -259,6 +294,11 @@ object PhoneCalendar {
     for (entry in classes.orEmpty() + deadlines.orEmpty()) {
       val key = entry.getString("key")
       if (!wanted.add(key) || declined.has(key)) continue
+      val alert = when {
+        !alerting -> emptySet()
+        entry.getString("kind") == "deadline" -> DEADLINE_ALERTS
+        else -> CLASS_ALERTS
+      }
       val mark = markOf(user, key)
       val old = entries.optJSONObject(key)
       if (!whole && old != null && old.getString("kind") != entry.getString("kind")) continue
@@ -267,13 +307,17 @@ object PhoneCalendar {
       if (id == null) {
         if (!whole && entry.getString("kind") == "class" && entry.optString("slot") in known) continue
         added[operations.size] = key to entry
+        alerts[key] = alert
         operations += ContentProviderOperation.newInsert(Events.CONTENT_URI)
           .withValues(values(entry, mark).apply { put(Events.CALENDAR_ID, calendar) })
           .build()
       } else if (id != old?.getLong("id") || old.getString("content") != contentOf(entry)) {
         operations += ContentProviderOperation.newUpdate(event(id)).withValues(values(entry, mark)).build()
-        entries.put(key, note(id, entry))
+        // One found by its mark alone may have any of them.
+        val had = if (old == null) JSONArray(CLASS_ALERTS + DEADLINE_ALERTS) else old.optJSONArray("alerts")
+        entries.put(key, note(id, entry).put("alerts", had))
       }
+      if (id != null) alerts[key] = alert
     }
 
     for (key in entries.keys().asSequence().toList()) {
@@ -311,6 +355,16 @@ object PhoneCalendar {
       val id = results.getOrNull(index)?.uri?.let(ContentUris::parseId) ?: continue
       entries.put(item.first, note(id, item.second))
     }
+    // Only now is the number of a new event known.
+    val changes = alerts.flatMap { (key, next) ->
+      val entry = entries.optJSONObject(key) ?: return@flatMap emptyList()
+      val old = entry.optJSONArray("alerts")
+        ?.let { list -> (0 until list.length()).map(list::getInt).toSet() } ?: emptySet()
+      if (old == next) return@flatMap emptyList()
+      entry.put("alerts", JSONArray(next))
+      alertChange(entry.getLong("id"), old, next)
+    }
+    run(context, changes)
     save(context, saved)
   }
 }

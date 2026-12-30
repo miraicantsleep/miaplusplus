@@ -22,6 +22,8 @@ export type CalendarPlan = {
   classes: CalendarEntry[] | null;
   slots: string[];
   deadlines: CalendarEntry[] | null;
+  /** Whether the calendar alerts, at the times PhoneCalendar.kt has. */
+  alerts: boolean;
 };
 
 /**
@@ -83,6 +85,10 @@ class CalendarSync {
 
   setDeadlines(deadlines: boolean) {
     this.#save({ ...this.prefs, deadlines });
+  }
+
+  setAlerts(alerts: boolean) {
+    this.#save({ ...this.prefs, alerts });
   }
 
   /** Takes every MIA++ event out of the calendar again. */
