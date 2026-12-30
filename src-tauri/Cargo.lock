@@ -2419,7 +2419,7 @@ dependencies = [
 
 [[package]]
 name = "miaplusplus"
-version = "0.1.0-alpha.11"
+version = "0.1.0-alpha.12"
 dependencies = [
  "android-native-keyring-store",
  "auto-launch",
